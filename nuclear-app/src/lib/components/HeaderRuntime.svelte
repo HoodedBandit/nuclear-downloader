@@ -49,7 +49,7 @@
           {backendDraining ? 'Cancelling work…' : 'Maintenance active'}
         </span>
       {/if}
-      {#if runtimeState.updateCheck?.updateAvailable}
+      {#if runtimeState.updateCheck?.updateAvailable || runtimeState.status?.state === 'repair_required'}
         <button
           type="button"
           class="badge-button"
@@ -57,9 +57,13 @@
           disabled={maintenanceActive || hasUpdateBlockingWork()}
           title={hasUpdateBlockingWork()
             ? 'Finish or cancel queued downloads first'
-            : (runtimeState.updateCheck.message ?? '')}
+            : (runtimeState.updateCheck?.message ?? '')}
         >
-          {runtimeState.updateRunning ? 'Runtime...' : 'Update Runtime'}
+          {runtimeState.updateRunning
+            ? 'Runtime...'
+            : runtimeState.status?.state === 'repair_required'
+              ? 'Repair Runtime'
+              : 'Update Runtime'}
         </button>
       {/if}
       {#if appUpdateState.info?.hasUpdate && appUpdateState.info.latestVersion}

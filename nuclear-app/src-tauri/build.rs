@@ -62,7 +62,8 @@ fn main() {
 
     if profile == "release" && (target_os != "windows" || target != WINDOWS_X64_TARGET) {
         panic!(
-            "Nuclear Downloader 0.7.9 release builds support only {WINDOWS_X64_TARGET}; got {target}"
+            "Nuclear Downloader {} release builds support only {WINDOWS_X64_TARGET}; got {target}",
+            env!("CARGO_PKG_VERSION")
         );
     }
     validate_update_key_environment(&profile);

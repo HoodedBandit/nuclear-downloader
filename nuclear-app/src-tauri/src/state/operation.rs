@@ -91,6 +91,18 @@ impl StateStore {
     }
 
     pub async fn request_cancellation(&self, id: &str) -> Result<StateDelta, AppError> {
+        self.mark_cancelling(id, false)
+            .await
+            .map(|(delta, _)| delta)
+    }
+
+    // A single cancellation must own the pending entry before a worker can
+    // observe Cancelling. Drains retain their pending IDs for batch recovery.
+    pub(crate) async fn mark_cancelling(
+        &self,
+        id: &str,
+        take_pending: bool,
+    ) -> Result<(StateDelta, bool), AppError> {
         let _mutation = self.inner.mutation_gate.lock().await;
         let mut state = self.lock()?;
         let operation = state
@@ -107,13 +119,14 @@ impl StateStore {
         operation.updated_at_ms = now_ms();
         operation.error = None;
         let operation = operation.snapshot();
+        let pending = take_pending && super::pending::remove_operation(&mut state, id);
         let delta = next_operation_delta(&mut state, operation);
         let latest_sequence = state.sequence;
         drop(state);
         self.inner
             .outbox
             .enqueue(vec![delta.clone()], latest_sequence);
-        Ok(delta)
+        Ok((delta, pending))
     }
 
     pub async fn apply_download_progress(

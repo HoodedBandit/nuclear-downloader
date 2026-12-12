@@ -443,10 +443,10 @@ async fn stalled_inspection_hits_deadline_without_becoming_user_cancelled() {
     let error = with_inspection_timeout(
         &job,
         Duration::from_millis(10),
-        std::future::pending::<Result<(), String>>(),
+        std::future::pending::<Result<(), crate::app_error::AppError>>(),
     )
     .await
     .unwrap_err();
-    assert_eq!(error, "process_timeout: inspection timed out");
+    assert_eq!(error.code, "inspection_timeout");
     assert!(!job.is_cancelled());
 }

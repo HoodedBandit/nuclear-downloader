@@ -154,15 +154,21 @@ fn plan_rows(
     let existing = state
         .queue
         .values()
-        .map(|item| (item.source_url.clone(), item.selection.clone()))
-        .collect::<Vec<_>>();
+        .map(|item| {
+            (
+                item.source_url.clone(),
+                item.selection.as_ref().map(|s| s.entry_id.clone()),
+                item.selection.as_ref().map(|s| s.extractor_key.clone()),
+            )
+        })
+        .collect::<HashSet<_>>();
     let mut identities = HashSet::new();
     let mut rows = Vec::new();
     let mut skipped_count = 0usize;
     for index in &request.entry_indices {
         let row = prepare_row(&playlist.entries[*index], input, reuse)?;
         let identity = row_identity(&row);
-        if !identities.insert(identity.clone()) || existing_identity(&existing, &identity) {
+        if existing.contains(&identity) || !identities.insert(identity) {
             skipped_count = skipped_count.saturating_add(1);
         } else {
             rows.push(row);
@@ -260,22 +266,6 @@ fn row_identity(row: &PlannedRow) -> RowIdentity {
             .as_ref()
             .map(|value| value.extractor_key.clone()),
     )
-}
-
-fn existing_identity(
-    existing: &[(String, Option<MediaSelection>)],
-    identity: &RowIdentity,
-) -> bool {
-    existing.iter().any(|(url, candidate)| {
-        url == &identity.0
-            && match (candidate.as_ref(), identity.1.as_ref(), identity.2.as_ref()) {
-                (Some(candidate), Some(entry_id), Some(extractor_key)) => {
-                    &candidate.entry_id == entry_id && &candidate.extractor_key == extractor_key
-                }
-                (None, None, None) => true,
-                _ => false,
-            }
-    })
 }
 
 fn apply_plan(
@@ -383,6 +373,7 @@ fn new_queue_item(
             QueueItemState::Inert
         },
         latest_operation_id: operation_id,
+        published_output: None,
         created_at_ms: now,
         updated_at_ms: now,
     }

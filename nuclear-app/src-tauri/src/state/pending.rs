@@ -1,6 +1,6 @@
 use super::data::{SharedRecord, StateData};
 use super::reducers::{
-    ensure_operation_capacity, next_delta, next_operation_delta, pending_download_available,
+    ensure_operation_capacity, next_delta, next_operation_delta, pending_download_index,
 };
 use super::{QueuedDownload, StateStore, MAX_ACTIVE_OPERATIONS};
 use crate::app_error::AppError;
@@ -43,14 +43,19 @@ impl StateStore {
             .unwrap_or_default()
     }
 
+    #[cfg(test)]
     pub async fn wait_pending_available(&self) {
+        self.wait_transfer(true).await
+    }
+
+    pub(crate) async fn wait_transfer(&self, allow_webm: bool) {
         loop {
             let notified = self.inner.pending_notify.notified();
             tokio::pin!(notified);
             notified.as_mut().enable();
             if self
                 .lock()
-                .is_ok_and(|state| pending_download_available(&state))
+                .is_ok_and(|state| pending_download_index(&state, allow_webm).is_some())
             {
                 return;
             }
@@ -58,10 +63,25 @@ impl StateStore {
         }
     }
 
+    #[cfg(test)]
     pub async fn take_next_pending(&self) -> Option<QueuedDownload> {
+        self.take_transfer(true).await
+    }
+
+    pub(crate) async fn take_transfer(&self, allow_webm: bool) -> Option<QueuedDownload> {
         let _mutation = self.inner.mutation_gate.lock().await;
         let mut state = self.lock().ok()?;
-        take_next(&mut state, false)
+        let index = pending_download_index(&state, allow_webm)?;
+        let operation_id = state.pending_downloads.remove(index)?;
+        let item = state
+            .operations
+            .get(&operation_id)?
+            .queue_item_id
+            .as_ref()?;
+        Some(QueuedDownload {
+            operation_id,
+            queue_item: state.queue.get(item)?.snapshot(),
+        })
     }
 
     pub async fn wait_preparation_available(&self) {
@@ -79,7 +99,7 @@ impl StateStore {
     pub async fn take_next_preparation(&self) -> Option<QueuedDownload> {
         let _mutation = self.inner.mutation_gate.lock().await;
         let mut state = self.lock().ok()?;
-        take_next(&mut state, true)
+        take_preparation(&mut state)
     }
 
     pub async fn cancel_pending(&self, operation_id: &str) -> bool {
@@ -87,8 +107,26 @@ impl StateStore {
         let Ok(mut state) = self.lock() else {
             return false;
         };
-        remove_pending(&mut state.pending_downloads, operation_id)
-            | remove_pending(&mut state.pending_preparations, operation_id)
+        remove_operation(&mut state, operation_id)
+    }
+
+    pub(crate) async fn take_pending_preparations(
+        &self,
+        ids: &[String],
+    ) -> Result<Vec<String>, AppError> {
+        let _mutation = self.inner.mutation_gate.lock().await;
+        let mut state = self.lock()?;
+        let requested = ids.iter().collect::<HashSet<_>>();
+        let mut taken = Vec::new();
+        state.pending_preparations.retain(|id| {
+            if requested.contains(id) {
+                taken.push(id.clone());
+                false
+            } else {
+                true
+            }
+        });
+        Ok(taken)
     }
 }
 
@@ -157,6 +195,7 @@ fn append_attempts(
             .ok_or_else(|| AppError::not_found("queue item"))?;
         item.state = QueueItemState::Queued;
         item.latest_operation_id = Some(operation_id.clone());
+        item.published_output = None;
         item.updated_at_ms = now;
         let item = item.snapshot();
         deltas.push(next_delta(
@@ -235,18 +274,13 @@ fn preparation_available(state: &StateData) -> bool {
     })
 }
 
-fn take_next(state: &mut StateData, preparation: bool) -> Option<QueuedDownload> {
+fn take_preparation(state: &mut StateData) -> Option<QueuedDownload> {
     loop {
-        let operation_id = if preparation {
-            state.pending_preparations.pop_front()?
-        } else {
-            state.pending_downloads.pop_front()?
-        };
+        let operation_id = state.pending_preparations.pop_front()?;
         let Some(operation) = state.operations.get(&operation_id) else {
             continue;
         };
-        if operation.state != OperationState::Queued
-            || (preparation && operation.kind != OperationKind::Inspection)
+        if operation.state != OperationState::Queued || operation.kind != OperationKind::Inspection
         {
             continue;
         }
@@ -267,4 +301,9 @@ fn remove_pending(pending: &mut VecDeque<String>, operation_id: &str) -> bool {
     let before = pending.len();
     pending.retain(|candidate| candidate != operation_id);
     before != pending.len()
+}
+
+pub(super) fn remove_operation(state: &mut StateData, id: &str) -> bool {
+    remove_pending(&mut state.pending_downloads, id)
+        | remove_pending(&mut state.pending_preparations, id)
 }

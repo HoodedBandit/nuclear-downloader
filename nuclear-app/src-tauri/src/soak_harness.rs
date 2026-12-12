@@ -1218,6 +1218,7 @@ fn fixture_queue(output_root: &Path) -> Vec<QueueItemRecord> {
             selection: None,
             state: QueueItemState::Inert,
             latest_operation_id: None,
+            published_output: None,
             created_at_ms: 1_700_000_000_000 + index as u64,
             updated_at_ms: 1_700_000_000_000 + index as u64,
         })

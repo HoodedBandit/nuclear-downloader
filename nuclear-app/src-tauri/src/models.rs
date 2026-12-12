@@ -303,10 +303,29 @@ pub struct QueueItemRecord {
     pub preparation_operation_id: Option<String>,
     pub state: QueueItemState,
     pub latest_operation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional = nullable)]
+    pub published_output: Option<PublishedOutput>,
     #[ts(type = "number")]
     pub created_at_ms: u64,
     #[ts(type = "number")]
     pub updated_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../src/lib/bindings/")]
+pub struct OutputDirectoryUpdateResult {
+    pub output_dir: String,
+    pub updated_item_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../src/lib/bindings/")]
+pub enum QueueDefault {
+    Format(String),
+    Quality(String),
 }
 
 impl QueueItemRecord {
@@ -417,7 +436,14 @@ pub struct UpdateQueueItemInput {
     #[ts(optional = nullable)]
     pub output_dir: Option<String>,
     #[ts(optional, type = "string | null")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub filename_override: Option<Option<String>>,
+    #[ts(optional = nullable, as = "Option<CookieConfig>")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cookie_config: Option<Option<CookieConfig>>,
+    #[ts(optional, type = "string | null")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compat_config_path: Option<Option<String>>,
 }
 
 impl<'de> Deserialize<'de> for UpdateQueueItemInput {
@@ -433,6 +459,10 @@ impl<'de> Deserialize<'de> for UpdateQueueItemInput {
             output_dir: Option<String>,
             #[serde(default, deserialize_with = "deserialize_double_option")]
             filename_override: Option<Option<String>>,
+            #[serde(default, deserialize_with = "deserialize_double_option")]
+            cookie_config: Option<Option<CookieConfig>>,
+            #[serde(default, deserialize_with = "deserialize_double_option")]
+            compat_config_path: Option<Option<String>>,
         }
 
         let wire = WireInput::deserialize(deserializer)?;
@@ -441,6 +471,8 @@ impl<'de> Deserialize<'de> for UpdateQueueItemInput {
             quality: wire.quality,
             output_dir: wire.output_dir,
             filename_override: wire.filename_override,
+            cookie_config: wire.cookie_config,
+            compat_config_path: wire.compat_config_path,
         })
     }
 }

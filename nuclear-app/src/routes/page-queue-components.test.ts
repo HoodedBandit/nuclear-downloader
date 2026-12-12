@@ -149,6 +149,79 @@ afterEach(() => {
 });
 
 describe('mounted page queue component boundary', () => {
+  it('lets a failed row change format and quality, then retry with a named icon button', async () => {
+    const saved = snapshot(1);
+    saved.queue[0].state = 'failed';
+    saved.queue[0].quality = '720p';
+    ipc.invoke.mockImplementation(async (command: string) =>
+      command === 'get_app_snapshot' ? saved : commandResult(command)
+    );
+    const view = render(Page);
+    const format = await view.findByRole('combobox', { name: 'Format for Queue item 0' });
+    const quality = view.getByRole('combobox', {
+      name: 'Quality for Queue item 0'
+    }) as HTMLSelectElement;
+    expect(quality.value).toBe('720p');
+    await fireEvent.change(format, { target: { value: 'mkv' } });
+    await fireEvent.change(quality, { target: { value: '1080p' } });
+    const retry = view.getByRole('button', { name: 'Retry Queue item 0' });
+    // The narrow layout hides the caption; the icon-only button must retain its name.
+    retry.querySelector('span')!.style.display = 'none';
+    await waitFor(() => expect((retry as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(view.getByRole('button', { name: 'Retry Queue item 0' }));
+    await waitFor(() =>
+      expect(ipc.invoke).toHaveBeenCalledWith('enqueue_queue_items', {
+        itemIds: [validId(0)],
+        priority: 'front'
+      })
+    );
+    expect(ipc.invoke).toHaveBeenCalledWith('update_queue_item', {
+      itemId: validId(0),
+      input: { format: 'mkv' }
+    });
+    expect(ipc.invoke).toHaveBeenCalledWith('update_queue_item', {
+      itemId: validId(0),
+      input: { quality: '1080p' }
+    });
+  });
+
+  it('offers quality caps and audio formats before a cancelled metadata read is retried', async () => {
+    const saved = snapshot(1);
+    Object.assign(saved.queue[0], {
+      state: 'cancelled',
+      preparation: 'pending',
+      availableQualities: [],
+      hasAudio: false
+    });
+    ipc.invoke.mockImplementation(async (command: string) =>
+      command === 'get_app_snapshot' ? saved : commandResult(command)
+    );
+    const view = render(Page);
+    const quality = await view.findByRole('combobox', { name: 'Quality for Queue item 0' });
+    const format = view.getByRole('combobox', { name: 'Format for Queue item 0' });
+    expect((format.querySelector('option[value="mp3"]') as HTMLOptionElement).disabled).toBe(false);
+    await fireEvent.change(quality, { target: { value: '480p' } });
+    await waitFor(() =>
+      expect(ipc.invoke).toHaveBeenCalledWith('update_queue_item', {
+        itemId: validId(0),
+        input: { quality: '480p' }
+      })
+    );
+  });
+
+  it('disables Clear completed when only cancelled rows remain', async () => {
+    const saved = snapshot(1);
+    saved.queue[0].state = 'cancelled';
+    ipc.invoke.mockImplementation(async (command: string) =>
+      command === 'get_app_snapshot' ? saved : commandResult(command)
+    );
+    const view = render(Page);
+    await view.findByRole('button', { name: 'Retry Queue item 0' });
+    expect(
+      (view.getByText('Clear completed').closest('button') as HTMLButtonElement).disabled
+    ).toBe(true);
+  });
+
   it('opens the filename editor with a single click on a waiting download', async () => {
     const waiting = snapshot(1);
     waiting.queue[0].state = 'queued';

@@ -6,7 +6,6 @@ import {
   isUpdateBlockingStatus,
   redactDiagnosticText,
   resolveAvailableFormat,
-  resolveAvailableQuality,
   type QueueLifecycleStatus
 } from './queue-logic';
 
@@ -27,13 +26,6 @@ describe('update safety gating', () => {
       expect(isUpdateBlockingStatus(status)).toBe(false);
     }
   );
-});
-
-describe('quality selection', () => {
-  it('falls back to best when a global quality is unavailable', () => {
-    expect(resolveAvailableQuality('2160p', ['best', '1080p', '720p'])).toBe('best');
-    expect(resolveAvailableQuality('1080p', ['best', '1080p', '720p'])).toBe('1080p');
-  });
 });
 
 describe('format capability gating', () => {

@@ -17,10 +17,11 @@ export function collectInterfaceErrors({
   themeError: string | null;
   queueState: QueuePresentationState;
 }): ErrorSource[] {
+  // Reading the entire reactive snapshot here would invalidate every error
+  // source on each progress delta. Row projection retains the terminal ID.
   return [
     { key: 'link', context: 'Reading a link', detail: inspectionState.urlError },
     { key: 'queue', context: 'Updating downloads', detail: queueActionState.queueActionError },
-    { key: 'cancel', context: 'Stopping downloads', detail: queueActionState.cancelAllError },
     {
       key: 'runtime',
       context: 'Download tools',
@@ -29,10 +30,16 @@ export function collectInterfaceErrors({
     { key: 'appearance', context: 'Saving appearance', detail: themeError },
     ...queueState.items
       .filter((item) => item.error)
-      .map((item) => ({
-        key: 'download-' + item.id + '-' + item.downloadId,
-        context: getQueueItemDisplayTitle(item),
-        detail: [item.error, item.errorCode, item.errorDetail].filter(Boolean).join('\n')
-      }))
+      .map((item) => {
+        const attempt = item.downloadId ?? item.latestOperationId;
+        return {
+          key: 'download-' + item.id,
+          occurrence: attempt
+            ? `download-${item.id}:${attempt}:${item.errorCode ?? ''}`
+            : undefined,
+          context: getQueueItemDisplayTitle(item),
+          detail: [item.error, item.errorCode, item.errorDetail].filter(Boolean).join('\n')
+        };
+      })
   ];
 }

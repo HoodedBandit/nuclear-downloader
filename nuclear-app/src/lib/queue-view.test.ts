@@ -54,3 +54,13 @@ describe('live queue view', () => {
     expect(filterQueue(queue, 'completed', 'renamed')).toHaveLength(0);
   });
 });
+
+it('clears hidden selections when the search changes', () => {
+  const queue = items(2);
+  const state = createQueueViewState();
+  const controller = new QueueViewController(state, () => queue);
+  controller.selectVisible();
+  state.search.query = 'Item 1';
+  controller.searchChanged();
+  expect(controller.selectedCount()).toBe(0);
+});

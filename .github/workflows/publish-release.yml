@@ -8,12 +8,12 @@ on:
         required: true
         type: string
       release_version:
-        description: Exact application version (this workflow is pinned to 0.7.9)
+        description: Exact application version (this workflow is pinned to 0.7.10)
         required: true
-        default: 0.7.9
+        default: 0.7.10
         type: string
       confirmation:
-        description: Type PUBLISH v0.7.9, or PUBLISH v0.7.9 WITH MANUAL CHECKS PENDING for pending qualification
+        description: Type PUBLISH v0.7.10, or PUBLISH v0.7.10 WITH MANUAL CHECKS PENDING for pending qualification
         required: true
         type: string
       manual_qualification:
@@ -60,16 +60,16 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          if ($env:INPUT_RELEASE_VERSION -cne '0.7.9') {
-            throw 'This workflow is pinned to application version 0.7.9.'
+          if ($env:INPUT_RELEASE_VERSION -cne '0.7.10') {
+            throw 'This workflow is pinned to application version 0.7.10.'
           }
           if ($env:INPUT_MANUAL_QUALIFICATION -cnotin @('complete', 'pending')) {
             throw 'Select complete or pending manual qualification explicitly.'
           }
           $expectedConfirmation = if ($env:INPUT_MANUAL_QUALIFICATION -ceq 'pending') {
-            'PUBLISH v0.7.9 WITH MANUAL CHECKS PENDING'
+            'PUBLISH v0.7.10 WITH MANUAL CHECKS PENDING'
           } else {
-            'PUBLISH v0.7.9'
+            'PUBLISH v0.7.10'
           }
           if ($env:INPUT_CONFIRMATION -cne $expectedConfirmation) {
             throw 'The publish confirmation text is not exact.'
@@ -116,7 +116,7 @@ jobs:
       - name: Download the candidate by run ID
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: nuclear-downloader-0.7.9-candidate
+          name: nuclear-downloader-0.7.10-candidate
           path: candidate
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
@@ -125,7 +125,7 @@ jobs:
       - name: Download exact-run acceptance evidence
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: nuclear-downloader-0.7.9-acceptance
+          name: nuclear-downloader-0.7.10-acceptance
           path: acceptance
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
@@ -216,7 +216,7 @@ jobs:
       - name: Retain private qualification record
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: nuclear-downloader-0.7.9-qualification
+          name: nuclear-downloader-0.7.10-qualification
           path: qualification/*.json
           if-no-files-found: error
           compression-level: 0
@@ -232,7 +232,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $tag = 'v0.7.9'
+          $tag = 'v0.7.10'
           function Get-CandidateDraft {
             # The tag endpoint only finds published releases, not untagged drafts.
             $pages = gh api "repos/$env:GH_REPO/releases?per_page=100" --paginate --slurp | ConvertFrom-Json -DateKind String
@@ -269,28 +269,20 @@ jobs:
           }
 
           $releaseNotes = @(
-            '**Meet Clarity.** Nuclear Downloader 0.7.9 brings a completely new interface, a beautifully matched dark theme, a new Nuclear icon, and a major refactor underneath it all. This is the biggest visual upgrade to Nuclear Downloader yet.'
+            '**Big playlists, less waiting.** Nuclear Downloader 0.7.10 processed queue updates **about 41.7× faster** in our 1,000-item playlist benchmark. Median processing time dropped from 3.79 seconds to 91 milliseconds.'
             ''
             '### Highlights'
             ''
-            '- **A whole new UI:** a dedicated sidebar, clear download states, search, cleaner queue rows, focused controls, and consistent spacing and typography.'
-            '- **Dark mode done properly:** choose Light, Dark, or System in Settings. Your preference stays with you after restart.'
-            '- **The new Nuclear identity:** refreshed icons across the app, window, taskbar, shortcuts, and installer.'
-            '- **Settings earns its place:** advanced access options, app and tool updates, runtime health, diagnostics, and detailed errors now live together.'
-            '- **Less noise when something goes wrong:** friendly main-screen messages and a red Settings notification dot that clears automatically when you open it.'
-            '- **Click. Rename. Download.** Single-click filename editing works before submission and while waiting behind active downloads. Keyboard controls, saved drafts, and atomic queue updates keep names reliable.'
-            '- **Rebuilt underneath:** focused session, queue-view, filename, presentation, and error-reporting controllers replace tangled ownership and retired UI paths.'
-            '- **Reliability fixes throughout:** recovery restores download controls, repeated errors are tracked correctly, dialog failures reach Settings, and tool-update progress settles properly.'
-            '- **Stronger queue foundations:** durable playlist admission, bounded background metadata preparation, reliable worker startup, and safe concurrent staging-folder creation.'
-            '- **Dependency security:** updated Rustls to 0.23.45 and WebPKI to 0.103.15 to address [RUSTSEC-2026-0285](https://rustsec.org/advisories/RUSTSEC-2026-0285.html), caught by the release gate.'
+            '- **Keep downloading during conversion.** Other downloads can move ahead while a WebM file finishes converting.'
+            '- **Preserve video quality.** Compatible WebM files skip re-encoding. When only the audio needs converting, the video stays untouched.'
+            '- **See where each file goes.** Check the destination folder and cookie settings on individual queue items before you start.'
+            '- **Stay in control of large queues.** Search and filters clear hidden selections, and cancel, retry, and restart keep your queue in sync.'
             ''
             '### Get the update'
             ''
-            'Use the **x64 setup executable** for a normal installation, or extract the entire **x64 portable ZIP** into one folder. Existing supported installations can check for updates in Settings.'
+            'Open **Settings** to check for updates, or download the **x64 setup executable** below. For a portable installation, extract the entire **x64 portable ZIP** into one folder.'
             ''
-            'Windows 11 x64 is the supported client platform. Release bundles include the downloader and media tools. SHA256SUMS covers the public assets; app and runtime update descriptors are signed. The installer itself is not Authenticode-signed.'
-            ''
-            'The preview completed 236 frontend tests, 396 Rust tests, 31 browser checks, and real local-media rename/download/restart testing. Those preview results are separate from the exact release-artifact acceptance below. Native 150% Windows display scaling remains unverified; browser 150% emulation passed. One existing frontend skip and four Rust ignored tests remain.'
+            'Both downloads include the media tools for Windows 11 x64. The app and runtime update manifests are signed. You can verify the release files against `SHA256SUMS`. The installer itself is not Authenticode-signed.'
           ) -join "`n"
           $qualificationNote = switch -CaseSensitive ($env:MANUAL_QUALIFICATION) {
             'complete' { 'Automated acceptance and the recorded manual qualification checks passed for these exact artifacts.' }
@@ -305,7 +297,7 @@ jobs:
             & gh release create $tag @assetPaths `
               --repo $env:GH_REPO `
               --target $env:EXPECTED_COMMIT_SHA `
-              --title 'Nuclear Downloader 0.7.9' `
+              --title 'Nuclear Downloader 0.7.10' `
               --notes-file $releaseNotesPath `
               --draft
             if ($LASTEXITCODE -ne 0) {
@@ -321,7 +313,7 @@ jobs:
           if ($release.draft -ne $true -or $release.prerelease -ne $false -or
               [string]$release.id -cne [string]$draft.id -or
               [string]$release.tag_name -cne $tag -or
-              [string]$release.name -cne 'Nuclear Downloader 0.7.9' -or
+              [string]$release.name -cne 'Nuclear Downloader 0.7.10' -or
               [string]$release.target_commitish -cne $env:EXPECTED_COMMIT_SHA -or
               [string]$release.body -cne $releaseNotes -or
               @($release.assets).Count -ne $assetPaths.Count) {

@@ -195,3 +195,18 @@ describe('RuntimeWorkflowController', () => {
     ).toBe('7.1');
   });
 });
+
+it('retries failed release discovery on a manual runtime check', async () => {
+  const invoke = vi
+    .fn()
+    .mockRejectedValueOnce(Error('offline'))
+    .mockResolvedValueOnce(runtimeStatus)
+    .mockResolvedValueOnce({ updateAvailable: true });
+  const controller = new RuntimeWorkflowController(
+    createRuntimeWorkflowState(),
+    dependencies({ invoke: invoke as unknown as typeof invokeCommand })
+  );
+  await controller.checkForUpdate();
+  await controller.recheck();
+  expect(controller.state.updateCheck?.updateAvailable).toBe(true);
+});

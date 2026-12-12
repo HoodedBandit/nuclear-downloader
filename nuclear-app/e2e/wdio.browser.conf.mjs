@@ -97,6 +97,7 @@ export const config = {
         ...(chromeBinary ? { binary: chromeBinary } : {}),
         args: [
           '--headless=new',
+          '--mute-audio',
           '--window-size=1440,1000',
           '--no-first-run',
           '--disable-default-apps',
@@ -122,7 +123,8 @@ export const config = {
   connectionRetryCount: 0,
   mochaOpts: {
     ui: 'bdd',
-    timeout: 150_000
+    // WDIO wraps the Mocha test before the visual spec sets its own timeout.
+    timeout: process.env.NUCLEAR_VISUAL_OUTPUT_DIRECTORY ? 15 * 60_000 : 150_000
   },
   onPrepare: async () => {
     try {

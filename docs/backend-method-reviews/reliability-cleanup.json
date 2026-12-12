@@ -1,0 +1,985 @@
+{
+  "schemaVersion": 1,
+  "reviewer": "codex-reliability-cleanup-review",
+  "scope": [
+    "src/journal.rs",
+    "src/journal/tests.rs",
+    "src/lib.rs",
+    "src/outbox/tests.rs",
+    "src/services/queue.rs",
+    "src/state/pending.rs",
+    "src/state/playlist.rs",
+    "src/state/queue_destination.rs",
+    "src/state/tests/playlist_tests.rs",
+    "src/state/tests/queue_destination_tests.rs",
+    "src/state/tests/queue_output_tests.rs"
+  ],
+  "entries": [
+    {
+      "id": "src/journal.rs::journal::impl PersistentJournal::backfill_completed_outputs[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/journal.rs",
+      "line": 202,
+      "endLine": 224,
+      "symbol": "backfill_completed_outputs",
+      "qualifiedName": "journal::impl PersistentJournal::backfill_completed_outputs",
+      "signature": "fn backfill_completed_outputs(&mut self) -> bool",
+      "sourceDigest": "77f8ce474f1f7428836f614649dcdc406109b49a4c6178a0ac11cdbdc355679f",
+      "cfg": [],
+      "callers": [
+        "PersistentJournal::prune_and_repair_latest_references."
+      ],
+      "inputs": [
+        "fn backfill_completed_outputs(&mut self) -> bool"
+      ],
+      "sideEffects": [
+        "Mutates only the in-memory journal candidate."
+      ],
+      "errors": [
+        "none"
+      ],
+      "ownership": [
+        "Owned candidate state; no borrowed lock guards cross unrelated work."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Requires queue completion, latest ID, matching queue owner and download kind.",
+        "Existing output is preserved; already-pruned output is never guessed."
+      ],
+      "tests": [
+        "Rust state, journal, service and public-boundary regression suites."
+      ],
+      "evidence": [
+        "Reviewed current source span src/journal.rs:202-224 with digest 77f8ce474f1f7428836f614649dcdc406109b49a4c6178a0ac11cdbdc355679f",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Copy legacy completed output only from the matching completed download operation.",
+      "output": "Whether any completed output was backfilled.",
+      "cancellation": "Synchronous in-memory normalization.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/journal.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/journal/tests.rs::journal::tests::completed_output_is_backfilled_before_age_retention_prunes_its_operation[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/journal/tests.rs",
+      "line": 149,
+      "endLine": 175,
+      "symbol": "completed_output_is_backfilled_before_age_retention_prunes_its_operation",
+      "qualifiedName": "journal::tests::completed_output_is_backfilled_before_age_retention_prunes_its_operation",
+      "signature": "fn completed_output_is_backfilled_before_age_retention_prunes_its_operation()",
+      "sourceDigest": "2d29ea319786427ff25c4a995dfc8eb2e953db5f7712de30120b6cb4b9c95c10",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "fn completed_output_is_backfilled_before_age_retention_prunes_its_operation()"
+      ],
+      "sideEffects": [
+        "Isolated test fixture writes."
+      ],
+      "errors": [
+        "Assertions fail the test."
+      ],
+      "ownership": [
+        "Locally owned fixture data."
+      ],
+      "locks": [
+        "Existing StateStore mutation gate for durable queue changes; test pauses explicitly order concurrent tasks."
+      ],
+      "invariants": [
+        "Tests do not read personal cookies or use public media."
+      ],
+      "tests": [
+        "Rust state, journal, service and public-boundary regression suites."
+      ],
+      "evidence": [
+        "Reviewed current source span src/journal/tests.rs:149-175 with digest 2d29ea319786427ff25c4a995dfc8eb2e953db5f7712de30120b6cb4b9c95c10",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Exercise completed output is backfilled before age retention prunes its operation using isolated test fixtures.",
+      "output": "Assertions and fixture data.",
+      "cancellation": "Existing tracked admission and durable commit ownership are preserved; no new detached work.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/journal/tests.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/journal/tests.rs::journal::tests::completed_output_survives_count_retention_and_missing_legacy_output_is_not_guessed[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/journal/tests.rs",
+      "line": 178,
+      "endLine": 197,
+      "symbol": "completed_output_survives_count_retention_and_missing_legacy_output_is_not_guessed",
+      "qualifiedName": "journal::tests::completed_output_survives_count_retention_and_missing_legacy_output_is_not_guessed",
+      "signature": "fn completed_output_survives_count_retention_and_missing_legacy_output_is_not_guessed()",
+      "sourceDigest": "b8212e34ac6471d79b72df5571df62d4931ea46982c294b479eb43e7272f61b0",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "fn completed_output_survives_count_retention_and_missing_legacy_output_is_not_guessed()"
+      ],
+      "sideEffects": [
+        "Isolated test fixture writes."
+      ],
+      "errors": [
+        "Assertions fail the test."
+      ],
+      "ownership": [
+        "Locally owned fixture data."
+      ],
+      "locks": [
+        "Existing StateStore mutation gate for durable queue changes; test pauses explicitly order concurrent tasks."
+      ],
+      "invariants": [
+        "Tests do not read personal cookies or use public media."
+      ],
+      "tests": [
+        "Rust state, journal, service and public-boundary regression suites."
+      ],
+      "evidence": [
+        "Reviewed current source span src/journal/tests.rs:178-197 with digest b8212e34ac6471d79b72df5571df62d4931ea46982c294b479eb43e7272f61b0",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Exercise completed output survives count retention and missing legacy output is not guessed using isolated test fixtures.",
+      "output": "Assertions and fixture data.",
+      "cancellation": "Existing tracked admission and durable commit ownership are preserved; no new detached work.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/journal/tests.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/lib.rs::update_queue_output_directory[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/lib.rs",
+      "line": 126,
+      "endLine": 131,
+      "symbol": "update_queue_output_directory",
+      "qualifiedName": "update_queue_output_directory",
+      "signature": "async fn update_queue_output_directory( state: State<'_, AppState>, output_dir: String, ) -> Result<models::OutputDirectoryUpdateResult, AppError>",
+      "sourceDigest": "8db77406b9b753969e6f9ae34ba431524fc2d3cbd71a39941b7ce6bdbcce14c0",
+      "cfg": [],
+      "callers": [
+        "Typed queue command or state lifecycle owner."
+      ],
+      "inputs": [
+        "async fn update_queue_output_directory( state: State<'_, AppState>, output_dir: String, ) -> Result<models::OutputDirectoryUpdateResult, AppError>"
+      ],
+      "sideEffects": [
+        "Candidate state and durable queue journal publication as described in purpose."
+      ],
+      "errors": [
+        "Validation and persistence failures propagate as AppError."
+      ],
+      "ownership": [
+        "Owned candidate state; no borrowed lock guards cross unrelated work."
+      ],
+      "locks": [
+        "Existing StateStore mutation gate for durable queue changes; test pauses explicitly order concurrent tasks."
+      ],
+      "invariants": [
+        "No application logic or filesystem access in the IPC adapter."
+      ],
+      "tests": [
+        "Rust state, journal, service and public-boundary regression suites."
+      ],
+      "evidence": [
+        "Reviewed current source span src/lib.rs:118-123 with digest 8db77406b9b753969e6f9ae34ba431524fc2d3cbd71a39941b7ce6bdbcce14c0",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Forward the typed folder transaction command to the queue service.",
+      "output": "Owned transaction result or updated state deltas.",
+      "cancellation": "Existing tracked admission and durable commit ownership are preserved; no new detached work.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/lib.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/outbox/tests.rs::outbox::tests::max_length_queue_fields_overflow_to_resync_instead_of_remaining_buffered[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/outbox/tests.rs",
+      "line": 86,
+      "endLine": 145,
+      "symbol": "max_length_queue_fields_overflow_to_resync_instead_of_remaining_buffered",
+      "qualifiedName": "outbox::tests::max_length_queue_fields_overflow_to_resync_instead_of_remaining_buffered",
+      "signature": "fn max_length_queue_fields_overflow_to_resync_instead_of_remaining_buffered()",
+      "sourceDigest": "38c7f07c4f131481198c002633799c6aee9ecdb0f72a1fcf08e7c53caaac3257",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness invokes this test."
+      ],
+      "inputs": [
+        "No external input; creates bounded fixture records."
+      ],
+      "sideEffects": [
+        "Allocates test deltas, enqueues them, and consumes the resulting publication."
+      ],
+      "errors": [
+        "Panics on invalid UTF-8 fixture or failed assertions."
+      ],
+      "ownership": [
+        "Owns isolated outbox, reader, and fixture vectors."
+      ],
+      "locks": [
+        "No shared test lock; StateOutbox uses its internal Mutex."
+      ],
+      "invariants": [
+        "Tests do not read personal cookies or use public media."
+      ],
+      "tests": [
+        "This is the regression test itself; it passed in the supplied 379-test Rust log."
+      ],
+      "evidence": [
+        "Reviewed current source span src/outbox/tests.rs:86-145 with digest 38c7f07c4f131481198c002633799c6aee9ecdb0f72a1fcf08e7c53caaac3257",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Exercise max length queue fields overflow to resync instead of remaining buffered using isolated test fixtures.",
+      "output": "Unit after assertions.",
+      "cancellation": "Synchronous isolated regression test with no await or cancellation behavior.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/outbox/tests.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/services/queue.rs::services::queue::update_queue_output_directory[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/services/queue.rs",
+      "line": 25,
+      "endLine": 42,
+      "symbol": "update_queue_output_directory",
+      "qualifiedName": "services::queue::update_queue_output_directory",
+      "signature": "pub(crate) async fn update_queue_output_directory( backend: Backend, output_dir: String, ) -> Result<OutputDirectoryUpdateResult, AppError>",
+      "sourceDigest": "d274ec8f00d384bae34805b0aa97a1f11807a4407c833f02b0702756b1ba11ea",
+      "cfg": [],
+      "callers": [
+        "Typed queue command or state lifecycle owner."
+      ],
+      "inputs": [
+        "pub(crate) async fn update_queue_output_directory( backend: Backend, output_dir: String, ) -> Result<OutputDirectoryUpdateResult, AppError>"
+      ],
+      "sideEffects": [
+        "Candidate state and durable queue journal publication as described in purpose."
+      ],
+      "errors": [
+        "Validation and persistence failures propagate as AppError."
+      ],
+      "ownership": [
+        "Owned candidate state; no borrowed lock guards cross unrelated work."
+      ],
+      "locks": [
+        "Existing StateStore mutation gate for durable queue changes; test pauses explicitly order concurrent tasks."
+      ],
+      "invariants": [
+        "Only the destination is validated; stale cookie paths cannot prevent destination repair.",
+        "Return normalized display path and IDs only after the durable state commit."
+      ],
+      "tests": [
+        "Rust state, journal, service and public-boundary regression suites."
+      ],
+      "evidence": [
+        "Reviewed current source span src/services/queue.rs:14-31 with digest d274ec8f00d384bae34805b0aa97a1f11807a4407c833f02b0702756b1ba11ea",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Validate and canonicalize the destination once, then apply the queue transaction under tracked admission.",
+      "output": "Owned transaction result or updated state deltas.",
+      "cancellation": "Existing tracked admission and durable commit ownership are preserved; no new detached work.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/services/queue.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/services/queue.rs::services::queue::update_queue_output_directory::async_block#1@30[cfg=all]",
+      "kind": "async_block",
+      "classification": "production",
+      "file": "src/services/queue.rs",
+      "line": 30,
+      "endLine": 40,
+      "symbol": "async_block#1",
+      "qualifiedName": "services::queue::update_queue_output_directory::async_block#1",
+      "signature": "async move",
+      "sourceDigest": "283b6ad1bd02a0436fcd9eee65ee1396b3d5bc3350286d2a2617cf88f8bf39bf",
+      "cfg": [],
+      "ownerCall": null,
+      "callers": [
+        "Typed queue command or state lifecycle owner."
+      ],
+      "inputs": [
+        "async move"
+      ],
+      "sideEffects": [
+        "Candidate state and durable queue journal publication as described in purpose."
+      ],
+      "errors": [
+        "Validation and persistence failures propagate as AppError."
+      ],
+      "ownership": [
+        "Owned candidate state; no borrowed lock guards cross unrelated work."
+      ],
+      "locks": [
+        "Existing StateStore mutation gate for durable queue changes; test pauses explicitly order concurrent tasks."
+      ],
+      "invariants": [
+        "Only the destination is validated; stale cookie paths cannot prevent destination repair.",
+        "Return normalized display path and IDs only after the durable state commit."
+      ],
+      "tests": [
+        "Rust state, journal, service and public-boundary regression suites."
+      ],
+      "evidence": [
+        "Reviewed current source span src/services/queue.rs:19-29 with digest 283b6ad1bd02a0436fcd9eee65ee1396b3d5bc3350286d2a2617cf88f8bf39bf",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Validate and canonicalize the destination once, then apply the queue transaction under tracked admission.",
+      "output": "Owned transaction result or updated state deltas.",
+      "cancellation": "Existing tracked admission and durable commit ownership are preserved; no new detached work.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/services/queue.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately."
+    },
+    {
+      "id": "src/state/pending.rs::state::pending::append_attempts[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/state/pending.rs",
+      "line": 181,
+      "endLine": 219,
+      "symbol": "append_attempts",
+      "qualifiedName": "state::pending::append_attempts",
+      "signature": "fn append_attempts( state: &mut StateData, deltas: &mut Vec<StateDelta>, ids: &[String], priority: QueuePriority, now: u64, ) -> Result<Vec<QueuedDownload>, AppError>",
+      "sourceDigest": "95a05ab1f7c29457fb10375197acb3e2647f25b5e7768116330d3687f6de8dbb",
+      "cfg": [],
+      "callers": [
+        "StateStore::enqueue"
+      ],
+      "inputs": [
+        "fn append_attempts( state: &mut StateData, deltas: &mut Vec<StateDelta>, ids: &[String], priority: QueuePriority, now: u64, ) -> Result<Vec<QueuedDownload>, AppError>"
+      ],
+      "sideEffects": [
+        "mutates only the candidate or guarded live state described by the signature",
+        "may allocate records/deltas and publish or persist where stated in purpose"
+      ],
+      "errors": [
+        "returns AppError for validation, poisoned state, missing records, invalid transitions, or persistence failures applicable to this path"
+      ],
+      "ownership": [
+        "borrowed IDs/inputs are cloned only when retained; candidate owns all committed records"
+      ],
+      "locks": [
+        "none in helper; synchronization is provided by the calling StateStore method"
+      ],
+      "invariants": [
+        "Operation identity and queue order remain unchanged by output-field initialization."
+      ],
+      "tests": [
+        "enqueue delta and operation linkage tests in state/tests.rs"
+      ],
+      "evidence": [
+        "Reviewed current source span src/state/pending.rs:143-181 with digest 95a05ab1f7c29457fb10375197acb3e2647f25b5e7768116330d3687f6de8dbb",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Clear old published output when creating a new download attempt.",
+      "output": "Result<Vec<QueuedDownload>, AppError>",
+      "cancellation": "Synchronous callable with no cancellation point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/state/pending.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/playlist.rs::state::playlist::new_queue_item[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/state/playlist.rs",
+      "line": 337,
+      "endLine": 380,
+      "symbol": "new_queue_item",
+      "qualifiedName": "state::playlist::new_queue_item",
+      "signature": "fn new_queue_item( id: String, input: &AddQueueItemInput, row: PlannedRow, operation_id: Option<String>, now: u64, ) -> QueueItemRecord",
+      "sourceDigest": "974780dd95f0020f25aa42f80bf786edec851495c68039fa5c0895df1a04c721",
+      "cfg": [],
+      "callers": [
+        "append_row calls this constructor for each accepted row."
+      ],
+      "inputs": [
+        "Parameters in signature: fn new_queue_item( id: String, input: &AddQueueItemInput, row: PlannedRow, operation_id: Option<String>, now: u64, ) -> QueueItemRecord."
+      ],
+      "sideEffects": [
+        "Performs only the state, lifecycle, process, or candidate mutations described in purpose; nested calls were followed to their durable boundary."
+      ],
+      "errors": [
+        "Returns or propagates typed AppError for validation, lifecycle, persistence, timeout, cancellation, or identity failures applicable to this span."
+      ],
+      "ownership": [
+        "Consumes constructor values and clones only captured immutable queue configuration where shown."
+      ],
+      "locks": [
+        "Pure constructor; no lock."
+      ],
+      "invariants": [
+        "Existing playlist identity and preparation lifecycle are preserved."
+      ],
+      "tests": [
+        "state playlist ready/pending and restart tests assert constructed fields and links."
+      ],
+      "evidence": [
+        "Reviewed current source span src/state/playlist.rs:347-390 with digest 974780dd95f0020f25aa42f80bf786edec851495c68039fa5c0895df1a04c721",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Initialize the optional queue output field to absent for a newly admitted playlist item.",
+      "output": "QueueItemRecord.",
+      "cancellation": "Pure constructor.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/state/playlist.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/queue_destination.rs::state::queue_destination::impl StateStore::update_queue_output_directory[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/state/queue_destination.rs",
+      "line": 11,
+      "endLine": 28,
+      "symbol": "update_queue_output_directory",
+      "qualifiedName": "state::queue_destination::impl StateStore::update_queue_output_directory",
+      "signature": "pub async fn update_queue_output_directory( &self, output_dir: String, ) -> Result<Vec<String>, AppError>",
+      "sourceDigest": "23521fd146a2a8cfc3ccb8adb4e05c8540c53add905fafa875523bae7365aef6",
+      "cfg": [],
+      "callers": [
+        "Typed queue command or state lifecycle owner."
+      ],
+      "inputs": [
+        "pub async fn update_queue_output_directory( &self, output_dir: String, ) -> Result<Vec<String>, AppError>"
+      ],
+      "sideEffects": [
+        "Candidate state and durable queue journal publication as described in purpose."
+      ],
+      "errors": [
+        "Validation and persistence failures propagate as AppError."
+      ],
+      "ownership": [
+        "Owned candidate state; no borrowed lock guards cross unrelated work."
+      ],
+      "locks": [
+        "Existing StateStore mutation gate for durable queue changes; test pauses explicitly order concurrent tasks."
+      ],
+      "invariants": [
+        "Download claims and destination changes serialize on the mutation gate.",
+        "Pending metadata reads may adopt the new folder. Completed and submitted downloads keep their destination.",
+        "Unchanged paths produce no per-row delta."
+      ],
+      "tests": [
+        "state::tests::queue_destination_tests",
+        "services::queue::tests::access_update_validates_replacement_instead_of_the_obsolete_cookie_file",
+        "changing_folder_during_playlist_preparation_applies_to_every_later_download"
+      ],
+      "evidence": [
+        "Reviewed src/state/queue_destination.rs lines 11 through 28 and its queue callers.",
+        "Verified with the locked all-features Rust suite."
+      ],
+      "purpose": "Apply the new destination to editable rows and in-progress metadata preparations in one queue transaction.",
+      "output": "Owned transaction result or updated state deltas.",
+      "cancellation": "Existing tracked admission and durable commit ownership are preserved; no new detached work.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/state/queue_destination.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-11-19T03:20:55Z",
+      "status": "reviewed",
+      "notes": "Reviewed with the queue Retry and playlist workflow changes.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/playlist_tests.rs::state::tests::playlist_tests::playlist_capacity_failure_adds_nothing[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/playlist_tests.rs",
+      "line": 789,
+      "endLine": 834,
+      "symbol": "playlist_capacity_failure_adds_nothing",
+      "qualifiedName": "state::tests::playlist_tests::playlist_capacity_failure_adds_nothing",
+      "signature": "async fn playlist_capacity_failure_adds_nothing()",
+      "sourceDigest": "e9b77df2d8d046df24a5ca89ba547f1c25976b3f0b5a0db14562380e06d711c1",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "async fn playlist_capacity_failure_adds_nothing()"
+      ],
+      "sideEffects": [
+        "uses a UUID-isolated temporary StateStore and may create/remove its test journal and diagnostics files"
+      ],
+      "errors": [
+        "unexpected Result errors panic through unwrap; expected failures are asserted by code/summary or is_err"
+      ],
+      "ownership": [
+        "test/helper owns constructed inputs; production snapshots returned from the store are owned values"
+      ],
+      "locks": [
+        "no direct production lock is held across await; direct test-only state locks are scoped before later awaits"
+      ],
+      "invariants": [
+        "Tests do not read personal cookies or use public media."
+      ],
+      "tests": [
+        "playlist_capacity_failure_adds_nothing"
+      ],
+      "evidence": [
+        "Reviewed current source span src/state/tests/playlist_tests.rs:673-718 with digest e9b77df2d8d046df24a5ca89ba547f1c25976b3f0b5a0db14562380e06d711c1",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Exercise playlist capacity failure adds nothing using isolated test fixtures.",
+      "output": "Test passes only if every explicit assertion and unwrap expectation holds.",
+      "cancellation": "The test awaits each state transition; timeout/barrier/pause points make the relevant cancellation or publication boundary observable.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/playlist_tests.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/queue_destination_tests.rs::state::tests::queue_destination_tests::destination_change_includes_retryable_states_and_survives_restart[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/queue_destination_tests.rs",
+      "line": 4,
+      "endLine": 51,
+      "symbol": "destination_change_includes_retryable_states_and_survives_restart",
+      "qualifiedName": "state::tests::queue_destination_tests::destination_change_includes_retryable_states_and_survives_restart",
+      "signature": "async fn destination_change_includes_retryable_states_and_survives_restart()",
+      "sourceDigest": "34d0dbe7d4fc881c3d6a614d9ab69455444f2872c5719a07b08dbfad5949ca95",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "async fn destination_change_includes_retryable_states_and_survives_restart()"
+      ],
+      "sideEffects": [
+        "Isolated test fixture writes."
+      ],
+      "errors": [
+        "Assertions fail the test."
+      ],
+      "ownership": [
+        "Locally owned fixture data."
+      ],
+      "locks": [
+        "Existing StateStore mutation gate for durable queue changes; test pauses explicitly order concurrent tasks."
+      ],
+      "invariants": [
+        "Tests do not read personal cookies or use public media."
+      ],
+      "tests": [
+        "Rust state, journal, service and public-boundary regression suites."
+      ],
+      "evidence": [
+        "Reviewed current source span src/state/tests/queue_destination_tests.rs:4-51 with digest 34d0dbe7d4fc881c3d6a614d9ab69455444f2872c5719a07b08dbfad5949ca95",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Exercise destination change includes retryable states and survives restart using isolated test fixtures.",
+      "output": "Assertions and fixture data.",
+      "cancellation": "Existing tracked admission and durable commit ownership are preserved; no new detached work.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/queue_destination_tests.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/queue_destination_tests.rs::state::tests::queue_destination_tests::destination_change_is_atomic_and_excludes_submitted_items[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/queue_destination_tests.rs",
+      "line": 54,
+      "endLine": 97,
+      "symbol": "destination_change_is_atomic_and_excludes_submitted_items",
+      "qualifiedName": "state::tests::queue_destination_tests::destination_change_is_atomic_and_excludes_submitted_items",
+      "signature": "async fn destination_change_is_atomic_and_excludes_submitted_items()",
+      "sourceDigest": "e93f0eddfc118a47189ad913edc5939337352ded86556239da28cbb9feead03f",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "async fn destination_change_is_atomic_and_excludes_submitted_items()"
+      ],
+      "sideEffects": [
+        "Isolated test fixture writes."
+      ],
+      "errors": [
+        "Assertions fail the test."
+      ],
+      "ownership": [
+        "Locally owned fixture data."
+      ],
+      "locks": [
+        "Existing StateStore mutation gate for durable queue changes; test pauses explicitly order concurrent tasks."
+      ],
+      "invariants": [
+        "Tests do not read personal cookies or use public media."
+      ],
+      "tests": [
+        "Rust state, journal, service and public-boundary regression suites."
+      ],
+      "evidence": [
+        "Reviewed current source span src/state/tests/queue_destination_tests.rs:54-97 with digest e93f0eddfc118a47189ad913edc5939337352ded86556239da28cbb9feead03f",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Exercise destination change is atomic and excludes submitted items using isolated test fixtures.",
+      "output": "Assertions and fixture data.",
+      "cancellation": "Existing tracked admission and durable commit ownership are preserved; no new detached work.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/queue_destination_tests.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/queue_destination_tests.rs::state::tests::queue_destination_tests::admission_waits_for_the_destination_commit[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/queue_destination_tests.rs",
+      "line": 100,
+      "endLine": 131,
+      "symbol": "admission_waits_for_the_destination_commit",
+      "qualifiedName": "state::tests::queue_destination_tests::admission_waits_for_the_destination_commit",
+      "signature": "async fn admission_waits_for_the_destination_commit()",
+      "sourceDigest": "b67617597c338365d8f7463fb9df9e3084396abdc85e3f0877ad9461949870f7",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "async fn admission_waits_for_the_destination_commit()"
+      ],
+      "sideEffects": [
+        "Isolated test fixture writes."
+      ],
+      "errors": [
+        "Assertions fail the test."
+      ],
+      "ownership": [
+        "Locally owned fixture data."
+      ],
+      "locks": [
+        "Existing StateStore mutation gate for durable queue changes; test pauses explicitly order concurrent tasks."
+      ],
+      "invariants": [
+        "Tests do not read personal cookies or use public media."
+      ],
+      "tests": [
+        "Rust state, journal, service and public-boundary regression suites."
+      ],
+      "evidence": [
+        "Reviewed current source span src/state/tests/queue_destination_tests.rs:100-131 with digest b67617597c338365d8f7463fb9df9e3084396abdc85e3f0877ad9461949870f7",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Exercise admission waits for the destination commit using isolated test fixtures.",
+      "output": "Assertions and fixture data.",
+      "cancellation": "Existing tracked admission and durable commit ownership are preserved; no new detached work.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/queue_destination_tests.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/queue_destination_tests.rs::state::tests::queue_destination_tests::admission_waits_for_the_destination_commit::owned_async_closure#1@105[cfg=test]",
+      "kind": "owned_async_closure",
+      "classification": "test",
+      "file": "src/state/tests/queue_destination_tests.rs",
+      "line": 105,
+      "endLine": 109,
+      "symbol": "owned_async_closure#1",
+      "qualifiedName": "state::tests::queue_destination_tests::admission_waits_for_the_destination_commit::owned_async_closure#1",
+      "signature": "async move",
+      "sourceDigest": "12efd06eb0bbad3ee245f317721b6edc2649d1bf346bac3ef7b1c138ea792e3d",
+      "cfg": [
+        "test"
+      ],
+      "ownerCall": "spawn",
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "async move"
+      ],
+      "sideEffects": [
+        "Isolated test fixture writes."
+      ],
+      "errors": [
+        "Assertions fail the test."
+      ],
+      "ownership": [
+        "Locally owned fixture data."
+      ],
+      "locks": [
+        "Existing StateStore mutation gate for durable queue changes; test pauses explicitly order concurrent tasks."
+      ],
+      "invariants": [
+        "Tests do not read personal cookies or use public media."
+      ],
+      "tests": [
+        "Rust state, journal, service and public-boundary regression suites."
+      ],
+      "evidence": [
+        "Reviewed current source span src/state/tests/queue_destination_tests.rs:105-109 with digest 12efd06eb0bbad3ee245f317721b6edc2649d1bf346bac3ef7b1c138ea792e3d",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Exercise owned async closure#1 using isolated test fixtures.",
+      "output": "Assertions and fixture data.",
+      "cancellation": "Existing tracked admission and durable commit ownership are preserved; no new detached work.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/queue_destination_tests.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately."
+    },
+    {
+      "id": "src/state/tests/queue_destination_tests.rs::state::tests::queue_destination_tests::admission_waits_for_the_destination_commit::owned_async_closure#2@112[cfg=test]",
+      "kind": "owned_async_closure",
+      "classification": "test",
+      "file": "src/state/tests/queue_destination_tests.rs",
+      "line": 112,
+      "endLine": 116,
+      "symbol": "owned_async_closure#2",
+      "qualifiedName": "state::tests::queue_destination_tests::admission_waits_for_the_destination_commit::owned_async_closure#2",
+      "signature": "async move",
+      "sourceDigest": "0f0355aedeec90711c2fc3dadd6a50f76dd0917ac2b2690517541bccc548d917",
+      "cfg": [
+        "test"
+      ],
+      "ownerCall": "spawn",
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "async move"
+      ],
+      "sideEffects": [
+        "Isolated test fixture writes."
+      ],
+      "errors": [
+        "Assertions fail the test."
+      ],
+      "ownership": [
+        "Locally owned fixture data."
+      ],
+      "locks": [
+        "Existing StateStore mutation gate for durable queue changes; test pauses explicitly order concurrent tasks."
+      ],
+      "invariants": [
+        "Tests do not read personal cookies or use public media."
+      ],
+      "tests": [
+        "Rust state, journal, service and public-boundary regression suites."
+      ],
+      "evidence": [
+        "Reviewed current source span src/state/tests/queue_destination_tests.rs:112-116 with digest 0f0355aedeec90711c2fc3dadd6a50f76dd0917ac2b2690517541bccc548d917",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Exercise owned async closure#2 using isolated test fixtures.",
+      "output": "Assertions and fixture data.",
+      "cancellation": "Existing tracked admission and durable commit ownership are preserved; no new detached work.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/queue_destination_tests.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately."
+    },
+    {
+      "id": "src/state/tests/queue_output_tests.rs::state::tests::queue_output_tests::queue_output_survives_restart_and_reveal_without_attempt_history[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/queue_output_tests.rs",
+      "line": 4,
+      "endLine": 43,
+      "symbol": "queue_output_survives_restart_and_reveal_without_attempt_history",
+      "qualifiedName": "state::tests::queue_output_tests::queue_output_survives_restart_and_reveal_without_attempt_history",
+      "signature": "async fn queue_output_survives_restart_and_reveal_without_attempt_history()",
+      "sourceDigest": "7d0b53b56cc3d474c77377454ad2b19b81c66b690c6323f1d6f369c95f392cb6",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "async fn queue_output_survives_restart_and_reveal_without_attempt_history()"
+      ],
+      "sideEffects": [
+        "Isolated test fixture writes."
+      ],
+      "errors": [
+        "Assertions fail the test."
+      ],
+      "ownership": [
+        "Locally owned fixture data."
+      ],
+      "locks": [
+        "Existing StateStore mutation gate for durable queue changes; test pauses explicitly order concurrent tasks."
+      ],
+      "invariants": [
+        "Tests do not read personal cookies or use public media."
+      ],
+      "tests": [
+        "Rust state, journal, service and public-boundary regression suites."
+      ],
+      "evidence": [
+        "Reviewed current source span src/state/tests/queue_output_tests.rs:4-43 with digest 7d0b53b56cc3d474c77377454ad2b19b81c66b690c6323f1d6f369c95f392cb6",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Exercise queue output survives restart and reveal without attempt history using isolated test fixtures.",
+      "output": "Assertions and fixture data.",
+      "cancellation": "Existing tracked admission and durable commit ownership are preserved; no new detached work.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/queue_output_tests.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/queue_output_tests.rs::state::tests::queue_output_tests::starting_a_new_attempt_clears_the_previous_output[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/queue_output_tests.rs",
+      "line": 46,
+      "endLine": 76,
+      "symbol": "starting_a_new_attempt_clears_the_previous_output",
+      "qualifiedName": "state::tests::queue_output_tests::starting_a_new_attempt_clears_the_previous_output",
+      "signature": "async fn starting_a_new_attempt_clears_the_previous_output()",
+      "sourceDigest": "43c0228000cd466f8fe1c82bc7b9a173162ff8b0d84182e614cb82bd573caddb",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "async fn starting_a_new_attempt_clears_the_previous_output()"
+      ],
+      "sideEffects": [
+        "Isolated test fixture writes."
+      ],
+      "errors": [
+        "Assertions fail the test."
+      ],
+      "ownership": [
+        "Locally owned fixture data."
+      ],
+      "locks": [
+        "Existing StateStore mutation gate for durable queue changes; test pauses explicitly order concurrent tasks."
+      ],
+      "invariants": [
+        "Tests do not read personal cookies or use public media."
+      ],
+      "tests": [
+        "Rust state, journal, service and public-boundary regression suites."
+      ],
+      "evidence": [
+        "Reviewed current source span src/state/tests/queue_output_tests.rs:46-76 with digest 43c0228000cd466f8fe1c82bc7b9a173162ff8b0d84182e614cb82bd573caddb",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Exercise starting a new attempt clears the previous output using isolated test fixtures.",
+      "output": "Assertions and fixture data.",
+      "cancellation": "Existing tracked admission and durable commit ownership are preserved; no new detached work.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/queue_output_tests.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    }
+  ]
+}

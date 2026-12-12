@@ -82,6 +82,8 @@
     "get_app_snapshot",
     "add_inspection_result_to_queue",
     "update_queue_item",
+    "apply_queue_default",
+    "update_queue_output_directory",
     "remove_queue_items",
     "enqueue_queue_items",
     "cancel_unregistered_operations",

@@ -1,0 +1,979 @@
+{
+  "schemaVersion": 1,
+  "scope": [
+    "src/downloader/errors.rs",
+    "src/downloader/errors/classification.rs",
+    "src/downloader/inspection.rs",
+    "src/models/tests.rs",
+    "src/runtime/verified.rs",
+    "src/services/queue/tests.rs",
+    "src/state/tests/playlist_tests.rs",
+    "src/state/tests/queue_access_tests.rs"
+  ],
+  "reviewer": "codex-cookie-recovery-review",
+  "entries": [
+    {
+      "id": "src/downloader/errors.rs::downloader::errors::tests::inspection_failure_retains_code_and_redacted_diagnostics[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/downloader/errors.rs",
+      "line": 130,
+      "endLine": 141,
+      "symbol": "inspection_failure_retains_code_and_redacted_diagnostics",
+      "qualifiedName": "downloader::errors::tests::inspection_failure_retains_code_and_redacted_diagnostics",
+      "signature": "fn inspection_failure_retains_code_and_redacted_diagnostics()",
+      "sourceDigest": "d833427cc034a0a238117ccd633e5e00335b8a235b72e596848b9cdfa28f2441",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "fn inspection_failure_retains_code_and_redacted_diagnostics()"
+      ],
+      "sideEffects": [
+        "Isolated fixture state only."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "Fixtures are owned by this test; no real cookie data is used."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Existing operation identity, redaction and cancellation boundaries are retained."
+      ],
+      "tests": [
+        "cargo test: cookie classification, typed inspection, retry access persistence, rollback and waiting-item rejection."
+      ],
+      "evidence": [
+        "Current source reviewed: src/downloader/errors.rs:130-141; SHA256 d833427cc034a0a238117ccd633e5e00335b8a235b72e596848b9cdfa28f2441",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Exercise inspection failure retains code and redacted diagnostics with isolated synthetic state and no user browser credentials.",
+      "output": "Assertions or fixture data.",
+      "cancellation": "Test-owned tasks finish before fixture cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/downloader/errors.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/errors.rs::downloader::errors::tests::distinguishes_cookie_failures_and_server_denials[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/downloader/errors.rs",
+      "line": 144,
+      "endLine": 182,
+      "symbol": "distinguishes_cookie_failures_and_server_denials",
+      "qualifiedName": "downloader::errors::tests::distinguishes_cookie_failures_and_server_denials",
+      "signature": "fn distinguishes_cookie_failures_and_server_denials()",
+      "sourceDigest": "6e06233d6a461d3bb7fd3c881e3c15a05dc43b4a132103eba69be41d262da96b",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "fn distinguishes_cookie_failures_and_server_denials()"
+      ],
+      "sideEffects": [
+        "Isolated fixture state only."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "Fixtures are owned by this test; no real cookie data is used."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Existing operation identity, redaction and cancellation boundaries are retained."
+      ],
+      "tests": [
+        "cargo test: cookie classification, typed inspection, retry access persistence, rollback and waiting-item rejection."
+      ],
+      "evidence": [
+        "Current source reviewed: src/downloader/errors.rs:144-182; SHA256 6e06233d6a461d3bb7fd3c881e3c15a05dc43b4a132103eba69be41d262da96b",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Exercise distinguishes cookie failures and server denials with isolated synthetic state and no user browser credentials.",
+      "output": "Assertions or fixture data.",
+      "cancellation": "Test-owned tasks finish before fixture cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/downloader/errors.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/errors.rs::downloader::errors::tests::a_warning_about_tokens_does_not_hide_the_actual_http_failure[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/downloader/errors.rs",
+      "line": 185,
+      "endLine": 192,
+      "symbol": "a_warning_about_tokens_does_not_hide_the_actual_http_failure",
+      "qualifiedName": "downloader::errors::tests::a_warning_about_tokens_does_not_hide_the_actual_http_failure",
+      "signature": "fn a_warning_about_tokens_does_not_hide_the_actual_http_failure()",
+      "sourceDigest": "8690e06bfd5faf3d02539f3fea6660c32dc81574da0348e22eb2cb7fcc4ab4ac",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "fn a_warning_about_tokens_does_not_hide_the_actual_http_failure()"
+      ],
+      "sideEffects": [
+        "Isolated fixture state only."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "Fixtures are owned by this test; no real cookie data is used."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Existing operation identity, redaction and cancellation boundaries are retained."
+      ],
+      "tests": [
+        "cargo test: cookie classification, typed inspection, retry access persistence, rollback and waiting-item rejection."
+      ],
+      "evidence": [
+        "Current source reviewed: src/downloader/errors.rs:185-192; SHA256 8690e06bfd5faf3d02539f3fea6660c32dc81574da0348e22eb2cb7fcc4ab4ac",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Exercise a warning about tokens does not hide the actual http failure with isolated synthetic state and no user browser credentials.",
+      "output": "Assertions or fixture data.",
+      "cancellation": "Test-owned tasks finish before fixture cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/downloader/errors.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/errors/classification.rs::downloader::errors::classification::classify[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/downloader/errors/classification.rs",
+      "line": 3,
+      "endLine": 18,
+      "symbol": "classify",
+      "qualifiedName": "downloader::errors::classification::classify",
+      "signature": "pub(super) fn classify(stderr: &str, format: Option<&str>) -> Option<Failure>",
+      "sourceDigest": "6f1cfb8d029269cde7298cc7182fb00cade54139f703f2a19778171e6cdfa71c",
+      "cfg": [],
+      "callers": [
+        "Downloader process-error boundary."
+      ],
+      "inputs": [
+        "pub(super) fn classify(stderr: &str, format: Option<&str>) -> Option<Failure>"
+      ],
+      "sideEffects": [
+        "none"
+      ],
+      "errors": [
+        "Unknown causes retain the original summary; AppError sanitizes details before IPC."
+      ],
+      "ownership": [
+        "Borrowed input; returned text is owned or static."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Existing operation identity, redaction and cancellation boundaries are retained."
+      ],
+      "tests": [
+        "cargo test: cookie classification, typed inspection, retry access persistence, rollback and waiting-item rejection."
+      ],
+      "evidence": [
+        "Current source reviewed: src/downloader/errors/classification.rs:3-18; SHA256 6f1cfb8d029269cde7298cc7182fb00cade54139f703f2a19778171e6cdfa71c",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Prefer ERROR lines over incidental warnings when selecting recovery guidance.",
+      "output": "Owned classified failure or optional failure category.",
+      "cancellation": "Synchronous classification; no tasks or subprocesses are started.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/errors/classification.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/errors/classification.rs::downloader::errors::classification::cookie_failure[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/downloader/errors/classification.rs",
+      "line": 20,
+      "endLine": 51,
+      "symbol": "cookie_failure",
+      "qualifiedName": "downloader::errors::classification::cookie_failure",
+      "signature": "fn cookie_failure(cause: &str) -> Option<Failure>",
+      "sourceDigest": "ea396f46b4bb638f696faba7863bdbba9473c3dcda90784625059f08dc53e431",
+      "cfg": [],
+      "callers": [
+        "Downloader process-error boundary."
+      ],
+      "inputs": [
+        "fn cookie_failure(cause: &str) -> Option<Failure>"
+      ],
+      "sideEffects": [
+        "none"
+      ],
+      "errors": [
+        "Unknown causes retain the original summary; AppError sanitizes details before IPC."
+      ],
+      "ownership": [
+        "Borrowed input; returned text is owned or static."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Existing operation identity, redaction and cancellation boundaries are retained."
+      ],
+      "tests": [
+        "cargo test: cookie classification, typed inspection, retry access persistence, rollback and waiting-item rejection."
+      ],
+      "evidence": [
+        "Current source reviewed: src/downloader/errors/classification.rs:20-51; SHA256 ea396f46b4bb638f696faba7863bdbba9473c3dcda90784625059f08dc53e431",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Distinguish decryption, expiry, malformed exports, missing profiles and database locks without treating a cookie flag as a failure.",
+      "output": "Owned classified failure or optional failure category.",
+      "cancellation": "Synchronous classification; no tasks or subprocesses are started.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/errors/classification.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/errors/classification.rs::downloader::errors::classification::access_failure[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/downloader/errors/classification.rs",
+      "line": 53,
+      "endLine": 80,
+      "symbol": "access_failure",
+      "qualifiedName": "downloader::errors::classification::access_failure",
+      "signature": "fn access_failure(cause: &str) -> Option<Failure>",
+      "sourceDigest": "5848c9cd522b54e8d522d219c9b95fca9630ebe9ba2f9db70c1c7f2e31f7dfd9",
+      "cfg": [],
+      "callers": [
+        "Downloader process-error boundary."
+      ],
+      "inputs": [
+        "fn access_failure(cause: &str) -> Option<Failure>"
+      ],
+      "sideEffects": [
+        "none"
+      ],
+      "errors": [
+        "Unknown causes retain the original summary; AppError sanitizes details before IPC."
+      ],
+      "ownership": [
+        "Borrowed input; returned text is owned or static."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Existing operation identity, redaction and cancellation boundaries are retained."
+      ],
+      "tests": [
+        "cargo test: cookie classification, typed inspection, retry access persistence, rollback and waiting-item rejection."
+      ],
+      "evidence": [
+        "Current source reviewed: src/downloader/errors/classification.rs:53-80; SHA256 5848c9cd522b54e8d522d219c9b95fca9630ebe9ba2f9db70c1c7f2e31f7dfd9",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Distinguish HTTP denials, rate limits, account requirements and verification without claiming to bypass remote restrictions.",
+      "output": "Owned classified failure or optional failure category.",
+      "cancellation": "Synchronous classification; no tasks or subprocesses are started.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/errors/classification.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/errors/classification.rs::downloader::errors::classification::media_failure[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/downloader/errors/classification.rs",
+      "line": 82,
+      "endLine": 127,
+      "symbol": "media_failure",
+      "qualifiedName": "downloader::errors::classification::media_failure",
+      "signature": "fn media_failure(cause: &str, format: Option<&str>) -> Option<Failure>",
+      "sourceDigest": "3778ba556cacf39d9f0e86a97ff63e5707bdf0ddcf732643b96fe79228c27419",
+      "cfg": [],
+      "callers": [
+        "Downloader process-error boundary."
+      ],
+      "inputs": [
+        "fn media_failure(cause: &str, format: Option<&str>) -> Option<Failure>"
+      ],
+      "sideEffects": [
+        "none"
+      ],
+      "errors": [
+        "Unknown causes retain the original summary; AppError sanitizes details before IPC."
+      ],
+      "ownership": [
+        "Borrowed input; returned text is owned or static."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Existing operation identity, redaction and cancellation boundaries are retained."
+      ],
+      "tests": [
+        "cargo test: cookie classification, typed inspection, retry access persistence, rollback and waiting-item rejection."
+      ],
+      "evidence": [
+        "Current source reviewed: src/downloader/errors/classification.rs:82-127; SHA256 3778ba556cacf39d9f0e86a97ff63e5707bdf0ddcf732643b96fe79228c27419",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Classify missing runtimes, unavailable formats, region restrictions and postprocessing failures.",
+      "output": "Owned classified failure or optional failure category.",
+      "cancellation": "Synchronous classification; no tasks or subprocesses are started.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/errors/classification.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/inspection.rs::downloader::inspection::inspection_failure[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/downloader/inspection.rs",
+      "line": 156,
+      "endLine": 158,
+      "symbol": "inspection_failure",
+      "qualifiedName": "downloader::inspection::inspection_failure",
+      "signature": "fn inspection_failure(summary: String) -> AppError",
+      "sourceDigest": "9407492f742167859b3598239843af329cf2f2d891f4a10871ddc4a13afe49f0",
+      "cfg": [],
+      "callers": [
+        "Downloader process-error boundary."
+      ],
+      "inputs": [
+        "fn inspection_failure(summary: String) -> AppError"
+      ],
+      "sideEffects": [
+        "none"
+      ],
+      "errors": [
+        "Unknown causes retain the original summary; AppError sanitizes details before IPC."
+      ],
+      "ownership": [
+        "Borrowed input; returned text is owned or static."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Existing operation identity, redaction and cancellation boundaries are retained."
+      ],
+      "tests": [
+        "cargo test: cookie classification, typed inspection, retry access persistence, rollback and waiting-item rejection."
+      ],
+      "evidence": [
+        "Current source reviewed: src/downloader/inspection.rs:156-158; SHA256 9407492f742167859b3598239843af329cf2f2d891f4a10871ddc4a13afe49f0",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Map internal inspection strings through AppError redaction without discarding classified process errors.",
+      "output": "Owned classified failure or optional failure category.",
+      "cancellation": "Synchronous classification; no tasks or subprocesses are started.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/inspection.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/models/tests.rs::models::tests::access_patch_preserves_omitted_cleared_and_replaced_fields_on_roundtrip[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/models/tests.rs",
+      "line": 101,
+      "endLine": 126,
+      "symbol": "access_patch_preserves_omitted_cleared_and_replaced_fields_on_roundtrip",
+      "qualifiedName": "models::tests::access_patch_preserves_omitted_cleared_and_replaced_fields_on_roundtrip",
+      "signature": "fn access_patch_preserves_omitted_cleared_and_replaced_fields_on_roundtrip()",
+      "sourceDigest": "598d5a69de9098beb9b69f50e3f48b6a531cf6f50386d82d4379a0c6e4148f78",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "fn access_patch_preserves_omitted_cleared_and_replaced_fields_on_roundtrip()"
+      ],
+      "sideEffects": [
+        "Isolated fixture state only."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "Fixtures are owned by this test; no real cookie data is used."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Existing operation identity, redaction and cancellation boundaries are retained."
+      ],
+      "tests": [
+        "cargo test: cookie classification, typed inspection, retry access persistence, rollback and waiting-item rejection."
+      ],
+      "evidence": [
+        "Current source reviewed: src/models/tests.rs:101-126; SHA256 598d5a69de9098beb9b69f50e3f48b6a531cf6f50386d82d4379a0c6e4148f78",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Exercise access patch preserves omitted cleared and replaced fields on roundtrip with isolated synthetic state and no user browser credentials.",
+      "output": "Assertions or fixture data.",
+      "cancellation": "Test-owned tasks finish before fixture cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/models/tests.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/runtime/verified.rs::runtime::verified::impl RuntimeToolLease::diagnostic_summary[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/runtime/verified.rs",
+      "line": 34,
+      "endLine": 40,
+      "symbol": "diagnostic_summary",
+      "qualifiedName": "runtime::verified::impl RuntimeToolLease::diagnostic_summary",
+      "signature": "pub(super) fn diagnostic_summary(&self, tool: &str) -> String",
+      "sourceDigest": "406244142aeb43a0a60484439f8806a6d8786774602c05eb0fcd6484d423159b",
+      "cfg": [],
+      "callers": [
+        "runtime::diagnostic_summary; runtime cache regression test."
+      ],
+      "inputs": [
+        "Verified tool lease and static tool name."
+      ],
+      "sideEffects": [
+        "none"
+      ],
+      "errors": [
+        "Unknown causes retain the original summary; AppError sanitizes details before IPC."
+      ],
+      "ownership": [
+        "Borrowed input; returned text is owned or static."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Uses existing verified provenance without subprocesses or path output.",
+        "Bundled app version is labelled as app provenance, not as yt-dlp version."
+      ],
+      "tests": [
+        "runtime::tests::verified_runtime_cache_waits_for_leases_and_blocks_reacquisition"
+      ],
+      "evidence": [
+        "Current source reviewed: src/runtime/verified.rs:34-40; SHA256 406244142aeb43a0a60484439f8806a6d8786774602c05eb0fcd6484d423159b",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Report verified runtime source and release without paths that would swallow the remaining diagnostic line during redaction.",
+      "output": "Owned classified failure or optional failure category.",
+      "cancellation": "Synchronous classification; no tasks or subprocesses are started.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/runtime/verified.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/services/queue/tests.rs::services::queue::tests::access_update_validates_replacement_instead_of_the_obsolete_cookie_file[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/services/queue/tests.rs",
+      "line": 9,
+      "endLine": 77,
+      "symbol": "access_update_validates_replacement_instead_of_the_obsolete_cookie_file",
+      "qualifiedName": "services::queue::tests::access_update_validates_replacement_instead_of_the_obsolete_cookie_file",
+      "signature": "async fn access_update_validates_replacement_instead_of_the_obsolete_cookie_file()",
+      "sourceDigest": "e20d3fcf314c210696c30e1034486853f43dd2d42b8508d36082bf3f86e1048d",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "async fn access_update_validates_replacement_instead_of_the_obsolete_cookie_file()"
+      ],
+      "sideEffects": [
+        "Isolated fixture state only."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "Fixtures are owned by this test; no real cookie data is used."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Tests do not read personal cookies or use public media."
+      ],
+      "tests": [
+        "cargo test: cookie classification, typed inspection, retry access persistence, rollback and waiting-item rejection."
+      ],
+      "evidence": [
+        "Reviewed current source span src/services/queue/tests.rs:9-77 with digest e20d3fcf314c210696c30e1034486853f43dd2d42b8508d36082bf3f86e1048d",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Exercise access update validates replacement instead of the obsolete cookie file using isolated test fixtures.",
+      "output": "Assertions or fixture data.",
+      "cancellation": "Test-owned tasks finish before fixture cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/services/queue/tests.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/playlist_tests.rs::state::tests::playlist_tests::pending_preparation_blocks_edit_and_retries_inspection_after_failure[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/playlist_tests.rs",
+      "line": 632,
+      "endLine": 695,
+      "symbol": "pending_preparation_blocks_edit_and_retries_inspection_after_failure",
+      "qualifiedName": "state::tests::playlist_tests::pending_preparation_blocks_edit_and_retries_inspection_after_failure",
+      "signature": "async fn pending_preparation_blocks_edit_and_retries_inspection_after_failure()",
+      "sourceDigest": "286c678ca09310695a2fc310a8663fb2594548e1643fb9df6f2f0b9bed115258",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "async fn pending_preparation_blocks_edit_and_retries_inspection_after_failure()"
+      ],
+      "sideEffects": [
+        "uses a UUID-isolated temporary StateStore and may create/remove its test journal and diagnostics files"
+      ],
+      "errors": [
+        "unexpected Result errors panic through unwrap; expected failures are asserted by code/summary or is_err"
+      ],
+      "ownership": [
+        "test/helper owns constructed inputs; production snapshots returned from the store are owned values"
+      ],
+      "locks": [
+        "no direct production lock is held across await; direct test-only state locks are scoped before later awaits"
+      ],
+      "invariants": [
+        "Tests do not read personal cookies or use public media."
+      ],
+      "tests": [
+        "pending_preparation_blocks_edit_and_retries_inspection_after_failure"
+      ],
+      "evidence": [
+        "Reviewed current source span src/state/tests/playlist_tests.rs:516-579 with digest 286c678ca09310695a2fc310a8663fb2594548e1643fb9df6f2f0b9bed115258",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
+      ],
+      "purpose": "Exercise pending preparation blocks edit and retries inspection after failure using isolated test fixtures.",
+      "output": "Assertions or fixture data.",
+      "cancellation": "The test awaits each state transition; timeout/barrier/pause points make the relevant cancellation or publication boundary observable.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/playlist_tests.rs",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
+      "status": "reviewed",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/playlist_tests.rs::state::tests::playlist_tests::simultaneous_identical_playlist_requests_create_one_durable_batch::owned_async_closure#1@951[cfg=test]",
+      "kind": "owned_async_closure",
+      "classification": "test",
+      "file": "src/state/tests/playlist_tests.rs",
+      "line": 951,
+      "endLine": 954,
+      "symbol": "owned_async_closure#1",
+      "qualifiedName": "state::tests::playlist_tests::simultaneous_identical_playlist_requests_create_one_durable_batch::owned_async_closure#1",
+      "signature": "async move",
+      "sourceDigest": "f9f7b88d2e0ddd0c0739344de1b5f5fbe0b5da5c34707d2fc4b7fd17de1b70eb",
+      "cfg": [
+        "test"
+      ],
+      "ownerCall": "spawn",
+      "callers": [
+        "the enclosing named tokio test via tokio::spawn"
+      ],
+      "inputs": [
+        "test-owned StateStore and fixtures created in the body"
+      ],
+      "sideEffects": [
+        "uses a UUID-isolated temporary StateStore and may create/remove its test journal and diagnostics files"
+      ],
+      "errors": [
+        "panic/JoinError propagates to the enclosing test when awaited unless cancellation is the asserted outcome"
+      ],
+      "ownership": [
+        "moves cloned StateStore and owned IDs/request values into the spawned task; parent retains independent clones"
+      ],
+      "locks": [
+        "production StateStore methods acquire their documented gates; the test closure holds no raw state Mutex guard across await"
+      ],
+      "invariants": [
+        "Races the first clone of an identical playlist admission request from a shared barrier.",
+        "fixtures use unique temporary roots or an isolated test_store, preventing cross-test state sharing"
+      ],
+      "tests": [
+        "simultaneous_identical_playlist_requests_create_one_durable_batch"
+      ],
+      "evidence": [
+        "Current source reviewed: src/state/tests/playlist_tests.rs:829-832; SHA256 f9f7b88d2e0ddd0c0739344de1b5f5fbe0b5da5c34707d2fc4b7fd17de1b70eb",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Races the first clone of an identical playlist admission request from a shared barrier.",
+      "output": "Fixture/helper result declared by the source signature.",
+      "cancellation": "Spawned task cancellation/abort behavior is part of the enclosing test claim; owned inputs remain valid independently of the parent future.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/state/tests/playlist_tests.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed fixture ownership, exact assertions or helper contract, await/cancellation behavior, and failure expectations against the immutable final source. No concrete defect found. Cookie recovery review: unchanged body and owning call rechecked after surrounding line movement."
+    },
+    {
+      "id": "src/state/tests/playlist_tests.rs::state::tests::playlist_tests::simultaneous_identical_playlist_requests_create_one_durable_batch::owned_async_closure#2@957[cfg=test]",
+      "kind": "owned_async_closure",
+      "classification": "test",
+      "file": "src/state/tests/playlist_tests.rs",
+      "line": 957,
+      "endLine": 960,
+      "symbol": "owned_async_closure#2",
+      "qualifiedName": "state::tests::playlist_tests::simultaneous_identical_playlist_requests_create_one_durable_batch::owned_async_closure#2",
+      "signature": "async move",
+      "sourceDigest": "4134120f56c1b2653534636d33f063a11c65146be2ec8753402ab5d6bad8a20d",
+      "cfg": [
+        "test"
+      ],
+      "ownerCall": "spawn",
+      "callers": [
+        "the enclosing named tokio test via tokio::spawn"
+      ],
+      "inputs": [
+        "test-owned StateStore and fixtures created in the body"
+      ],
+      "sideEffects": [
+        "uses a UUID-isolated temporary StateStore and may create/remove its test journal and diagnostics files"
+      ],
+      "errors": [
+        "panic/JoinError propagates to the enclosing test when awaited unless cancellation is the asserted outcome"
+      ],
+      "ownership": [
+        "moves cloned StateStore and owned IDs/request values into the spawned task; parent retains independent clones"
+      ],
+      "locks": [
+        "production StateStore methods acquire their documented gates; the test closure holds no raw state Mutex guard across await"
+      ],
+      "invariants": [
+        "Races the second clone of an identical playlist admission request from a shared barrier.",
+        "fixtures use unique temporary roots or an isolated test_store, preventing cross-test state sharing"
+      ],
+      "tests": [
+        "simultaneous_identical_playlist_requests_create_one_durable_batch"
+      ],
+      "evidence": [
+        "Current source reviewed: src/state/tests/playlist_tests.rs:835-838; SHA256 4134120f56c1b2653534636d33f063a11c65146be2ec8753402ab5d6bad8a20d",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Races the second clone of an identical playlist admission request from a shared barrier.",
+      "output": "Fixture/helper result declared by the source signature.",
+      "cancellation": "Spawned task cancellation/abort behavior is part of the enclosing test claim; owned inputs remain valid independently of the parent future.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/state/tests/playlist_tests.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed fixture ownership, exact assertions or helper contract, await/cancellation behavior, and failure expectations against the immutable final source. No concrete defect found. Cookie recovery review: unchanged body and owning call rechecked after surrounding line movement."
+    },
+    {
+      "id": "src/state/tests/queue_access_tests.rs::state::tests::queue_access_tests::browser_access[cfg=test]",
+      "kind": "free_function",
+      "classification": "test_support",
+      "file": "src/state/tests/queue_access_tests.rs",
+      "line": 4,
+      "endLine": 15,
+      "symbol": "browser_access",
+      "qualifiedName": "state::tests::queue_access_tests::browser_access",
+      "signature": "fn browser_access(browser: &str) -> UpdateQueueItemInput",
+      "sourceDigest": "48888302b85db7183ac42f7d67b8ad48c08a2069931b783f83c73f0bb1ba9554",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "fn browser_access(browser: &str) -> UpdateQueueItemInput"
+      ],
+      "sideEffects": [
+        "Isolated fixture state only."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "Fixtures are owned by this test; no real cookie data is used."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Existing operation identity, redaction and cancellation boundaries are retained."
+      ],
+      "tests": [
+        "cargo test: cookie classification, typed inspection, retry access persistence, rollback and waiting-item rejection."
+      ],
+      "evidence": [
+        "Current source reviewed: src/state/tests/queue_access_tests.rs:4-15; SHA256 48888302b85db7183ac42f7d67b8ad48c08a2069931b783f83c73f0bb1ba9554",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Exercise browser access with isolated synthetic state and no user browser credentials.",
+      "output": "Assertions or fixture data.",
+      "cancellation": "Test-owned tasks finish before fixture cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/queue_access_tests.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/queue_access_tests.rs::state::tests::queue_access_tests::retry_claim_receives_new_access_settings_without_changing_identity_or_filename[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/queue_access_tests.rs",
+      "line": 18,
+      "endLine": 66,
+      "symbol": "retry_claim_receives_new_access_settings_without_changing_identity_or_filename",
+      "qualifiedName": "state::tests::queue_access_tests::retry_claim_receives_new_access_settings_without_changing_identity_or_filename",
+      "signature": "async fn retry_claim_receives_new_access_settings_without_changing_identity_or_filename()",
+      "sourceDigest": "a4a30a8e8c0ef258fcce40324b8dac371a7d8debe79771f6a9a3677557e53e5a",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "async fn retry_claim_receives_new_access_settings_without_changing_identity_or_filename()"
+      ],
+      "sideEffects": [
+        "Isolated fixture state only."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "Fixtures are owned by this test; no real cookie data is used."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Existing operation identity, redaction and cancellation boundaries are retained."
+      ],
+      "tests": [
+        "cargo test: cookie classification, typed inspection, retry access persistence, rollback and waiting-item rejection."
+      ],
+      "evidence": [
+        "Current source reviewed: src/state/tests/queue_access_tests.rs:18-66; SHA256 a4a30a8e8c0ef258fcce40324b8dac371a7d8debe79771f6a9a3677557e53e5a",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Exercise retry claim receives new access settings without changing identity or filename with isolated synthetic state and no user browser credentials.",
+      "output": "Assertions or fixture data.",
+      "cancellation": "Test-owned tasks finish before fixture cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/queue_access_tests.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/queue_access_tests.rs::state::tests::queue_access_tests::cleared_access_survives_restart_and_failed_persistence_preserves_old_settings[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/queue_access_tests.rs",
+      "line": 69,
+      "endLine": 107,
+      "symbol": "cleared_access_survives_restart_and_failed_persistence_preserves_old_settings",
+      "qualifiedName": "state::tests::queue_access_tests::cleared_access_survives_restart_and_failed_persistence_preserves_old_settings",
+      "signature": "async fn cleared_access_survives_restart_and_failed_persistence_preserves_old_settings()",
+      "sourceDigest": "6ad5a785c263889c5c0ac4f83e3c6a70fbcf9780729d1c868f06b3b7f653e34d",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "async fn cleared_access_survives_restart_and_failed_persistence_preserves_old_settings()"
+      ],
+      "sideEffects": [
+        "Isolated fixture state only."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "Fixtures are owned by this test; no real cookie data is used."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Existing operation identity, redaction and cancellation boundaries are retained."
+      ],
+      "tests": [
+        "cargo test: cookie classification, typed inspection, retry access persistence, rollback and waiting-item rejection."
+      ],
+      "evidence": [
+        "Current source reviewed: src/state/tests/queue_access_tests.rs:69-107; SHA256 6ad5a785c263889c5c0ac4f83e3c6a70fbcf9780729d1c868f06b3b7f653e34d",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Exercise cleared access survives restart and failed persistence preserves old settings with isolated synthetic state and no user browser credentials.",
+      "output": "Assertions or fixture data.",
+      "cancellation": "Test-owned tasks finish before fixture cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/queue_access_tests.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/queue_access_tests.rs::state::tests::queue_access_tests::queued_and_claimed_items_reject_access_updates_even_with_a_filename[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/queue_access_tests.rs",
+      "line": 110,
+      "endLine": 130,
+      "symbol": "queued_and_claimed_items_reject_access_updates_even_with_a_filename",
+      "qualifiedName": "state::tests::queue_access_tests::queued_and_claimed_items_reject_access_updates_even_with_a_filename",
+      "signature": "async fn queued_and_claimed_items_reject_access_updates_even_with_a_filename()",
+      "sourceDigest": "c9f13180aafdc58d3ee00baea9caf2f046adf9bb431ebacb75b7f78b6c3f556a",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "async fn queued_and_claimed_items_reject_access_updates_even_with_a_filename()"
+      ],
+      "sideEffects": [
+        "Isolated fixture state only."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "Fixtures are owned by this test; no real cookie data is used."
+      ],
+      "locks": [
+        "none"
+      ],
+      "invariants": [
+        "Existing operation identity, redaction and cancellation boundaries are retained."
+      ],
+      "tests": [
+        "cargo test: cookie classification, typed inspection, retry access persistence, rollback and waiting-item rejection."
+      ],
+      "evidence": [
+        "Current source reviewed: src/state/tests/queue_access_tests.rs:110-130; SHA256 c9f13180aafdc58d3ee00baea9caf2f046adf9bb431ebacb75b7f78b6c3f556a",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
+      ],
+      "purpose": "Exercise queued and claimed items reject access updates even with a filename with isolated synthetic state and no user browser credentials.",
+      "output": "Assertions or fixture data.",
+      "cancellation": "Test-owned tasks finish before fixture cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/queue_access_tests.rs",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
+      "status": "reviewed",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
+    }
+  ]
+}

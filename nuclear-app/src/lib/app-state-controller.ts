@@ -1,7 +1,12 @@
 import type { AppSnapshot } from './bindings/AppSnapshot';
 import type { AppStateResyncRequired } from './bindings/AppStateResyncRequired';
 import type { StateDelta } from './bindings/StateDelta';
-import { applyStateDelta, validateAppSnapshot, validateStateDelta } from './backend-state';
+import {
+  applyStateDelta,
+  SchemaVersionError,
+  validateAppSnapshot,
+  validateStateDelta
+} from './backend-state';
 import { StateReconciler } from './state-reconciler';
 
 const MAX_RECONCILIATION_ATTEMPTS = 3;
@@ -18,6 +23,9 @@ interface ControllerSession {
   registrationsComplete: boolean;
   reloadRequested: boolean;
   unlisten: (() => void)[];
+  retryTimer: ReturnType<typeof setTimeout> | null;
+  retryDelay: number;
+  schemaBlocked: boolean;
 }
 
 export class AppStateController {
@@ -42,7 +50,10 @@ export class AppStateController {
       requiredSequence: 0,
       registrationsComplete: false,
       reloadRequested: false,
-      unlisten: []
+      unlisten: [],
+      retryTimer: null,
+      retryDelay: 250,
+      schemaBlocked: false
     };
     this.session = session;
     try {
@@ -98,6 +109,7 @@ export class AppStateController {
       session.reloadRequested = true;
       return Promise.resolve();
     }
+    if (session.retryTimer) return Promise.resolve();
     return this.load(session, true);
   }
 
@@ -134,11 +146,20 @@ export class AppStateController {
 
   private async acceptFor(session: ControllerSession, unchecked: StateDelta): Promise<void> {
     if (!this.isCurrent(session)) return;
-    const delta = validateStateDelta(unchecked);
+    let delta: StateDelta;
+    try {
+      delta = validateStateDelta(unchecked);
+    } catch (error) {
+      session.schemaBlocked = true;
+      session.reconciler.failReload();
+      this.clearRetry(session);
+      throw error;
+    }
+    if (session.schemaBlocked) return;
     if (!this.isCurrent(session)) return;
     const applied = session.reconciler.push({ sequence: delta.sequence, value: delta });
     if (session.registrationsComplete && session.reconciler.needsRefetch()) {
-      await this.load(session, true);
+      if (!session.retryTimer) await this.load(session, true);
       return;
     }
     if (applied) this.publish(session, delta);
@@ -153,7 +174,8 @@ export class AppStateController {
     if (!Number.isSafeInteger(latestSequence) || latestSequence < 0)
       throw new Error('Invalid app state resync sequence.');
     session.requiredSequence = Math.max(session.requiredSequence, latestSequence);
-    if (session.registrationsComplete) await this.load(session, true);
+    if (session.registrationsComplete && !session.retryTimer && !session.schemaBlocked)
+      await this.load(session, true);
   }
 
   private load(session: ControllerSession, beginReload: boolean): Promise<void> {
@@ -174,6 +196,9 @@ export class AppStateController {
           current !== null &&
           current.sequence >= session.requiredSequence
         ) {
+          this.clearRetry(session);
+          session.retryDelay = 250;
+          session.schemaBlocked = false;
           this.publish(session);
           return;
         }
@@ -182,12 +207,35 @@ export class AppStateController {
       if (this.isCurrent(session))
         throw new Error('App state could not be reconciled after repeated sequence gaps.');
     });
-    const ownedPromise = reload.finally(() => {
-      if (this.isCurrent(session) && session.reloadPromise === ownedPromise)
-        session.reloadPromise = null;
-    });
+    const ownedPromise = reload
+      .catch((error: unknown) => {
+        if (!this.isCurrent(session)) return;
+        session.reconciler.failReload();
+        session.schemaBlocked = error instanceof SchemaVersionError;
+        if (!session.schemaBlocked) this.scheduleRetry(session);
+        this.onError(error);
+        throw error;
+      })
+      .finally(() => {
+        if (this.isCurrent(session) && session.reloadPromise === ownedPromise)
+          session.reloadPromise = null;
+      });
     session.reloadPromise = ownedPromise;
     return ownedPromise;
+  }
+
+  private scheduleRetry(session: ControllerSession): void {
+    if (session.retryTimer || !session.registrationsComplete) return;
+    session.retryTimer = setTimeout(() => {
+      session.retryTimer = null;
+      if (this.isCurrent(session)) void this.load(session, true).catch(() => undefined);
+    }, session.retryDelay);
+    session.retryDelay = Math.min(session.retryDelay * 2, 5_000);
+  }
+
+  private clearRetry(session: ControllerSession): void {
+    if (session.retryTimer) clearTimeout(session.retryTimer);
+    session.retryTimer = null;
   }
 
   private publish(session: ControllerSession, delta?: StateDelta): void {
@@ -208,6 +256,7 @@ export class AppStateController {
   }
 
   private dispose(session: ControllerSession): void {
+    this.clearRetry(session);
     for (const unlisten of session.unlisten.splice(0)) {
       try {
         unlisten();

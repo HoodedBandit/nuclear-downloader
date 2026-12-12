@@ -46,7 +46,10 @@
   } from '$lib/app-update-workflow';
   import {
     SettingsDiagnosticsWorkflow,
-    createSettingsDiagnosticsState
+    createSettingsDiagnosticsState,
+    cookieConfigSnapshot,
+    compatConfigSnapshot,
+    retrySettingsSnapshot
   } from '$lib/settings-diagnostics-workflow';
   import {
     canStartWork,
@@ -107,6 +110,8 @@
       invoke('update_queue_item', { itemId, input: { filenameOverride } })
   });
   const queueActions = new QueueActionsController(queueActionState, {
+    errors,
+    readRetrySettings: () => retrySettingsSnapshot(settingsState),
     ...commands,
     getItems: () => queuePresentation.getItems(),
     replaceItem: (id, mapper) => queuePresentation.replaceItem(id, mapper),
@@ -125,10 +130,6 @@
     ui: {
       dialogs: { open, save },
       confirm: (message) => window.confirm(message)
-    },
-    queue: {
-      getItems: () => queueState.items,
-      updateQueueItemSettings: (item, input) => queueActions.updateQueueItemSettings(item, input)
     },
     startup: { setSubsystem: (name, state) => session.setSubsystem(name, state) }
   });
@@ -151,14 +152,15 @@
   });
   const inspectionWorkflow = new InspectionWorkflow(inspectionState, {
     ...operationCommands,
+    waitForFolder: () => settingsWorkflow.waitForFolder(),
     getSettings: () => ({
       ...settingsState,
       canStartDownloads,
       startupState,
       runtimeCanDownload: runtimeWorkflow.canDownload()
     }),
-    readCookie: () => settingsWorkflow.getCookieConfigSnapshot(),
-    readCompat: () => settingsWorkflow.getCompatConfigSnapshot(),
+    readCookie: () => cookieConfigSnapshot(settingsState),
+    readCompat: () => compatConfigSnapshot(settingsState),
     queue: {
       getItems: () => queuePresentation.getItems(),
       retainMetadata: (url, metadata, selection) =>
@@ -200,7 +202,7 @@
   }
   const selectedCount = $derived(queueView.selectedCount());
 
-  const resetQueueScroll = () => queueView.resetScroll();
+  const resetQueueScroll = () => queueView.searchChanged();
   const changeFilter = (next: typeof viewState.filter) => queueView.changeFilter(next);
   const selectVisible = () => queueView.selectVisible();
   const toggleSearch = () => queueView.toggleSearch(() => tick().then(() => searchInput?.focus()));
@@ -213,6 +215,7 @@
     session.own(appearance.start());
     if (queueViewport) session.own(queueView.attach(queueViewport));
     void session.start({
+      queueActions,
       runtime: runtimeWorkflow,
       appUpdate: appUpdateWorkflow,
       initializeOutputDirectory: () => settingsWorkflow.initializeOutputDirectory()
@@ -241,7 +244,7 @@
         startupState !== 'error' &&
         queueState.backendSnapshot !== null &&
         !queueState.backendSnapshot.draining,
-      outputDirectoryReady: settingsState.outputDirValidated,
+      outputDirectoryReady: settingsState.outputDirValidated && !settingsState.outputDirChanging,
       maintenanceActive
     })
   );
@@ -368,6 +371,7 @@
       {/if}
       <UrlBar
         bind:urlInput={inspectionState.urlInput}
+        readingLink={inspectionState.readingLink}
         playlistLoading={inspectionState.playlistLoading}
         urlError={inspectionState.urlError}
         {maintenanceActive}
@@ -408,6 +412,7 @@
     <StatusFooter
       total={queueState.items.length}
       outputDir={settingsState.outputDir}
+      changing={settingsState.outputDirChanging}
       {browseOutputDir}
     />
   </section>
@@ -456,6 +461,7 @@
     visibleEntries={getVisiblePlaylistEntries()}
     selectionState={playlistSelectionState}
     loading={inspectionState.playlistLoading}
+    error={inspectionState.urlError}
     {formatDuration}
     onClose={closePlaylistModal}
     onToggleAll={(checked) => inspectionWorkflow.toggleAll(checked)}

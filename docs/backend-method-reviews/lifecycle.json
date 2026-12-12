@@ -27,8 +27,6 @@
       "signature": "async fn finish(mut self) -> Result<CancelAllResult, AppError>",
       "sourceDigest": "122829c560ea0c00854f46bd935e45dfb660070afadad0fcf9f6024e90abde55",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Completes the owned cancel-all drain and disarms Drop recovery only after success.",
       "callers": [
         "cancellation::cancel_all::owned_async_closure#1"
       ],
@@ -57,6 +55,7 @@
       "evidence": [
         "Reviewed source span src/cancellation.rs:22-28. Observed effect: Runs drain reconciliation; clears the cleanup payload only on success. Observed lock/guard boundary: Delegates to complete_drain; holds no lock across the call itself."
       ],
+      "purpose": "Completes the owned cancel-all drain and disarms Drop recovery only after success.",
       "output": "CancelAllResult or AppError.",
       "cancellation": "Caller cancellation drops the still-armed guard and schedules recovery.",
       "findingStatus": "none",
@@ -65,7 +64,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "cancellation::impl DrainGuard::finish is reviewed for src/cancellation.rs; the controlling retained condition is: Successful completion cannot run Drop recovery twice."
+      "notes": "cancellation::impl DrainGuard::finish is reviewed for src/cancellation.rs; the controlling retained condition is: Successful completion cannot run Drop recovery twice.",
+      "ownerCall": null
     },
     {
       "id": "src/cancellation.rs::impl Drop for DrainGuard[trait-impl,cfg=all]",
@@ -79,8 +79,6 @@
       "signature": "impl Drop for DrainGuard",
       "sourceDigest": "5f5492a63c43903478cddd5337ac2eda6efe3138ed4e1f53ef92546516836675",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Declares RAII recovery for an armed cancel-all drain through DrainGuard::drop.",
       "callers": [
         "Rust drop glue for DrainGuard owned by cancellation::cancel_all or its finish future"
       ],
@@ -111,6 +109,7 @@
       "evidence": [
         "The implementation contains only DrainGuard::drop; the inventoried method takes the Option payload before spawning recovery."
       ],
+      "purpose": "Declares RAII recovery for an armed cancel-all drain through DrainGuard::drop.",
       "output": "Drop trait implementation whose destructor returns unit.",
       "cancellation": "Future cancellation or unwind invokes the destructor, preserving drain ownership through the transferred DrainCleanup.",
       "findingStatus": "none",
@@ -119,7 +118,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "impl Drop for DrainGuard is reviewed for src/cancellation.rs; the controlling retained condition is: At most one continuation owns a drain payload."
+      "notes": "impl Drop for DrainGuard is reviewed for src/cancellation.rs; the controlling retained condition is: At most one continuation owns a drain payload.",
+      "ownerCall": null
     },
     {
       "id": "src/cancellation.rs::cancellation::impl Drop for DrainGuard::drop[cfg=all]",
@@ -133,8 +133,6 @@
       "signature": "fn drop(&mut self)",
       "sourceDigest": "75776f7e90f8757859fe3c2e64fbbeffa31b96e216a1c97382a6848b77f0b268",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Provides cancellation-safe recovery for an unfinished cancel-all drain.",
       "callers": [
         "Rust drop glue for DrainGuard owned by cancellation::cancel_all or its finish future"
       ],
@@ -165,6 +163,7 @@
       "evidence": [
         "Reviewed source span src/cancellation.rs:32-63. Observed effect: Registers a detached cleanup continuation or logs registration failure. Observed lock/guard boundary: Takes no lifecycle lock synchronously; continuation follows production lock order."
       ],
+      "purpose": "Provides cancellation-safe recovery for an unfinished cancel-all drain.",
       "output": "Unit.",
       "cancellation": "Ensures outer future cancellation transfers work rather than abandoning it.",
       "findingStatus": "none",
@@ -173,7 +172,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "cancellation::impl Drop for DrainGuard::drop is reviewed for src/cancellation.rs; the controlling retained condition is: At most one continuation owns a drain payload."
+      "notes": "cancellation::impl Drop for DrainGuard::drop is reviewed for src/cancellation.rs; the controlling retained condition is: At most one continuation owns a drain payload.",
+      "ownerCall": null
     },
     {
       "id": "src/cancellation.rs::cancellation::impl Drop for DrainGuard::drop::owned_async_closure#1@38[cfg=all]",
@@ -188,7 +188,6 @@
       "sourceDigest": "ae0e193a28053d5acc18b3df170b8f695ab20cc69e9925978f73ce5aae807967",
       "cfg": [],
       "ownerCall": "spawn_cleanup_continuation",
-      "purpose": "Owns and runs detached cancel-all recovery after an armed DrainGuard is dropped.",
       "callers": [
         "cancellation::impl Drop for DrainGuard::drop"
       ],
@@ -218,6 +217,7 @@
       "evidence": [
         "Reviewed source span src/cancellation.rs:38-55. Observed effect: Continues drain reconciliation and writes diagnostics on failure. Observed lock/guard boundary: Acquires lifecycle/state locks only inside complete_drain."
       ],
+      "purpose": "Owns and runs detached cancel-all recovery after an armed DrainGuard is dropped.",
       "output": "Unit; logs recovery failure.",
       "cancellation": "Survives cancellation of the command future because it is independently tracked.",
       "findingStatus": "none",
@@ -293,8 +293,6 @@
       "signature": "pub(crate) async fn cancel_all( store: StateStore, manager: DownloadManager, publish_progress: DownloadProgressSink, ) -> Result<CancelAllResult, AppError>",
       "sourceDigest": "9b0d56acab4727e360cd5c84021bcba482dbcdd76f286d841d7eea49eec0a6fd",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Starts an owned cancel-all transaction and bounds how long the IPC caller waits for its result.",
       "callers": [
         "services::operations::cancel_all_downloads"
       ],
@@ -322,6 +320,7 @@
       "evidence": [
         "Reviewed source span src/cancellation.rs:128-174. Observed effect: Spawns a tracked Drain task; on timeout returns current active IDs while work continues. Observed lock/guard boundary: Acquires no lock directly."
       ],
+      "purpose": "Starts an owned cancel-all transaction and bounds how long the IPC caller waits for its result.",
       "output": "Immediate or completed CancelAllResult; AppError if task registration/result transport fails.",
       "cancellation": "Ten-second caller timeout does not cancel the owned drain task.",
       "findingStatus": "none",
@@ -330,7 +329,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "cancellation::cancel_all is reviewed for src/cancellation.rs; the controlling retained condition is: No cancel-all work is tied to IPC future lifetime."
+      "notes": "cancellation::cancel_all is reviewed for src/cancellation.rs; the controlling retained condition is: No cancel-all work is tied to IPC future lifetime.",
+      "ownerCall": null
     },
     {
       "id": "src/cancellation.rs::cancellation::cancel_all::owned_async_closure#1@133[cfg=all]",
@@ -345,7 +345,6 @@
       "sourceDigest": "928ecd1d675bda1ff743c4858800aca584867314534eddac3308add54adce60e",
       "cfg": [],
       "ownerCall": "spawn_tracked",
-      "purpose": "Runs cancel-all as an independently tracked task and reports its result through a oneshot.",
       "callers": [
         "cancellation::cancel_all"
       ],
@@ -374,6 +373,7 @@
       "evidence": [
         "Reviewed source span src/cancellation.rs:135-164. Observed effect: Registers drain work, logs failures, and completes the command response if the receiver remains. Observed lock/guard boundary: No registry lock is held across async drain work."
       ],
+      "purpose": "Runs cancel-all as an independently tracked task and reports its result through a oneshot.",
       "output": "Unit; sends Result through oneshot.",
       "cancellation": "Survives caller timeout or command-future cancellation as a tracked task.",
       "findingStatus": "none",
@@ -397,7 +397,6 @@
       "sourceDigest": "7a4d2f9e3d6f2e0173fe1114a623a8756ade387ed637e4aa380e3010cec901a3",
       "cfg": [],
       "ownerCall": null,
-      "purpose": "Owns the startup wait, drain acquisition, and guarded drain completion transaction.",
       "callers": [
         "cancellation::cancel_all::owned_async_closure#1"
       ],
@@ -425,6 +424,7 @@
       "evidence": [
         "Reviewed source span src/cancellation.rs:136-147. Observed effect: Begins a drain and transfers cleanup ownership into DrainGuard. Observed lock/guard boundary: Calls lifecycle methods that serialize admission and drain transitions."
       ],
+      "purpose": "Owns the startup wait, drain acquisition, and guarded drain completion transaction.",
       "output": "CancelAllResult or AppError.",
       "cancellation": "If unwound or dropped after drain begins, DrainGuard launches cleanup.",
       "findingStatus": "none",
@@ -449,8 +449,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Builds a persisted cancel-all fixture, injects panic after drain acquisition, and verifies detached recovery before and after restart.",
       "callers": [
         "abandoned_empty_drain_reopens_admission",
         "abandoned_drain_finalizes_pending_work_before_reopening",
@@ -482,6 +480,7 @@
       "evidence": [
         "Current cancellation/tests.rs helper explicitly joins an expected panic, waits five seconds for WorkerClaim, and reopens state.dpapi."
       ],
+      "purpose": "Builds a persisted cancel-all fixture, injects panic after drain acquisition, and verifies detached recovery before and after restart.",
       "output": "Unit on successful recovery assertions; panics on failed setup, timeout, or invariant.",
       "cancellation": "Uses panic unwind, not task abort, to trigger DrainGuard::drop and bounded detached recovery.",
       "findingStatus": "none",
@@ -490,7 +489,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "cancellation::tests::unwind_drain is reviewed for src/cancellation/tests.rs; the controlling retained condition is: Recovery reopens admission, empties active/pending IDs, and persists Cancelled when an operation exists."
+      "notes": "cancellation::tests::unwind_drain is reviewed for src/cancellation/tests.rs; the controlling retained condition is: Recovery reopens admission, empties active/pending IDs, and persists Cancelled when an operation exists.",
+      "ownerCall": null
     },
     {
       "id": "src/cancellation/tests.rs::cancellation::tests::unwind_drain::owned_async_closure#1@29[cfg=test]",
@@ -507,7 +507,6 @@
         "test"
       ],
       "ownerCall": "spawn",
-      "purpose": "Owns the test drain ticket/guard, optionally terminalizes pending work, then deliberately panics to exercise Drop recovery.",
       "callers": [
         "cancellation::tests::unwind_drain"
       ],
@@ -537,6 +536,7 @@
       "evidence": [
         "abandoned drain tests join this task and require is_panic()."
       ],
+      "purpose": "Owns the test drain ticket/guard, optionally terminalizes pending work, then deliberately panics to exercise Drop recovery.",
       "output": "Never returns normally; deliberate panic is observed through JoinHandle.",
       "cancellation": "Deliberate panic is the cancellation/unwind stimulus and is asserted by the parent helper.",
       "findingStatus": "none",
@@ -561,8 +561,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies that panic after acquiring an empty drain ticket transfers cleanup to Drop and reopens admission.",
       "callers": [
         "Rust test harness"
       ],
@@ -590,6 +588,7 @@
       "evidence": [
         "The post-panic worker claim succeeds and both active/pending ID sets are empty."
       ],
+      "purpose": "Verifies that panic after acquiring an empty drain ticket transfers cleanup to Drop and reopens admission.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Panic drops the armed guard; tracked recovery must complete within five seconds.",
       "findingStatus": "none",
@@ -598,7 +597,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "cancellation::tests::abandoned_empty_drain_reopens_admission is reviewed for src/cancellation/tests.rs; the controlling retained condition is: The post-panic worker claim succeeds and both active/pending ID sets are empty."
+      "notes": "cancellation::tests::abandoned_empty_drain_reopens_admission is reviewed for src/cancellation/tests.rs; the controlling retained condition is: The post-panic worker claim succeeds and both active/pending ID sets are empty.",
+      "ownerCall": null
     },
     {
       "id": "src/cancellation/tests.rs::cancellation::tests::abandoned_drain_finalizes_pending_work_before_reopening[cfg=test]",
@@ -614,8 +614,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies Drop recovery terminalizes a pending durable operation before reopening admission.",
       "callers": [
         "Rust test harness"
       ],
@@ -643,6 +641,7 @@
       "evidence": [
         "The operation is Cancelled both before and after reopening the journal."
       ],
+      "purpose": "Verifies Drop recovery terminalizes a pending durable operation before reopening admission.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Injected panic triggers detached cleanup; timeout bounds the admission-reopen assertion.",
       "findingStatus": "none",
@@ -651,7 +650,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "cancellation::tests::abandoned_drain_finalizes_pending_work_before_reopening is reviewed for src/cancellation/tests.rs; the controlling retained condition is: The operation is Cancelled both before and after reopening the journal."
+      "notes": "cancellation::tests::abandoned_drain_finalizes_pending_work_before_reopening is reviewed for src/cancellation/tests.rs; the controlling retained condition is: The operation is Cancelled both before and after reopening the journal.",
+      "ownerCall": null
     },
     {
       "id": "src/cancellation/tests.rs::cancellation::tests::abandoned_drain_releases_already_finalized_pending_registration[cfg=test]",
@@ -667,8 +667,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies repeated Drop recovery releases a pending registration whose durable operation was terminalized before panic.",
       "callers": [
         "Rust test harness"
       ],
@@ -696,6 +694,7 @@
       "evidence": [
         "Active and pending sets become empty and persisted state remains Cancelled."
       ],
+      "purpose": "Verifies repeated Drop recovery releases a pending registration whose durable operation was terminalized before panic.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Panic starts detached cleanup, which must skip duplicate finalization and still finish registration.",
       "findingStatus": "none",
@@ -704,22 +703,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "cancellation::tests::abandoned_drain_releases_already_finalized_pending_registration is reviewed for src/cancellation/tests.rs; the controlling retained condition is: Active and pending sets become empty and persisted state remains Cancelled."
+      "notes": "cancellation::tests::abandoned_drain_releases_already_finalized_pending_registration is reviewed for src/cancellation/tests.rs; the controlling retained condition is: Active and pending sets become empty and persisted state remains Cancelled.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::impl Display for TrackedTaskTimeout[trait-impl,cfg=all]",
       "kind": "trait_impl",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 83,
-      "endLine": 91,
+      "line": 84,
+      "endLine": 92,
       "symbol": "impl Display for TrackedTaskTimeout",
       "qualifiedName": "impl Display for TrackedTaskTimeout",
       "signature": "impl Display for TrackedTaskTimeout",
       "sourceDigest": "8c63b8acc957cc115986a1021a17f66ada780fb1d760d1a2fd9954cb0e3dbc54",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Declares Display for shutdown timeout diagnostics by delegating to the inventoried fmt method.",
       "callers": [
         "std::fmt::Display dispatch for TrackedTaskTimeout"
       ],
@@ -748,6 +746,7 @@
       "evidence": [
         "The implementation contains only the fmt method at the same source span and performs no task-registry access."
       ],
+      "purpose": "Declares Display for shutdown timeout diagnostics by delegating to the inventoried fmt method.",
       "output": "Display implementation producing std::fmt::Result through fmt.",
       "cancellation": "Synchronous trait dispatch has no cancellation point.",
       "findingStatus": "none",
@@ -756,22 +755,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "impl Display for TrackedTaskTimeout is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed."
+      "notes": "impl Display for TrackedTaskTimeout is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::lifecycle::impl Display for TrackedTaskTimeout::fmt[cfg=all]",
       "kind": "trait_method",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 84,
-      "endLine": 90,
+      "line": 85,
+      "endLine": 91,
       "symbol": "fmt",
       "qualifiedName": "lifecycle::impl Display for TrackedTaskTimeout::fmt",
       "signature": "fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result",
       "sourceDigest": "dd488537619df5a54c6356cda35628508e289d806a035168888fa1cf69bd463e",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Formats the number of outstanding backend tasks in a shutdown-timeout sentence.",
       "callers": [
         "std::fmt::Display dispatch for TrackedTaskTimeout"
       ],
@@ -800,6 +798,7 @@
       "evidence": [
         "The body performs one write! using self.outstanding.len()."
       ],
+      "purpose": "Formats the number of outstanding backend tasks in a shutdown-timeout sentence.",
       "output": "std::fmt::Result from one write! call.",
       "cancellation": "Synchronous formatting has no cancellation point.",
       "findingStatus": "none",
@@ -808,22 +807,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::impl Display for TrackedTaskTimeout::fmt is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed."
+      "notes": "lifecycle::impl Display for TrackedTaskTimeout::fmt is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::impl std::error::Error for TrackedTaskTimeout[trait-impl,cfg=all]",
       "kind": "trait_impl",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 93,
-      "endLine": 93,
+      "line": 94,
+      "endLine": 94,
       "symbol": "impl std::error::Error for TrackedTaskTimeout",
       "qualifiedName": "impl std::error::Error for TrackedTaskTimeout",
       "signature": "impl std::error::Error for TrackedTaskTimeout",
       "sourceDigest": "c2de7c7751dc038d4c958a8a2b279e9a31421c2fc840524a4fab9c31d0fab961",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Marks TrackedTaskTimeout as a standard Rust error without custom source data.",
       "callers": [
         "std::error::Error consumers of LifecycleCoordinator::wait_for_shutdown_tasks failures"
       ],
@@ -852,6 +850,7 @@
       "evidence": [
         "The source is an empty `impl std::error::Error for TrackedTaskTimeout {}`."
       ],
+      "purpose": "Marks TrackedTaskTimeout as a standard Rust error without custom source data.",
       "output": "Marker implementation using Error trait defaults.",
       "cancellation": "Contains no executable cancellation point.",
       "findingStatus": "none",
@@ -860,22 +859,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "impl std::error::Error for TrackedTaskTimeout is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed."
+      "notes": "impl std::error::Error for TrackedTaskTimeout is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::impl Display for UpdateRunError[trait-impl,cfg=all]",
       "kind": "trait_impl",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 101,
-      "endLine": 108,
+      "line": 102,
+      "endLine": 109,
       "symbol": "impl Display for UpdateRunError",
       "qualifiedName": "impl Display for UpdateRunError",
       "signature": "impl Display for UpdateRunError",
       "sourceDigest": "d2a32b33032e3c3abaebeb9f001e4552d5af6b78d8a7542f2acd1c5876db9589",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Declares Display for typed update cancellation/failure results through the inventoried fmt method.",
       "callers": [
         "std::fmt::Display dispatch for UpdateRunError returned by runtime, updater, and services::updates"
       ],
@@ -904,6 +902,7 @@
       "evidence": [
         "The implementation contains only the fmt match inventoried separately."
       ],
+      "purpose": "Declares Display for typed update cancellation/failure results through the inventoried fmt method.",
       "output": "Display implementation producing std::fmt::Result through fmt.",
       "cancellation": "Formatting does not observe or signal an update token.",
       "findingStatus": "none",
@@ -912,22 +911,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "impl Display for UpdateRunError is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed."
+      "notes": "impl Display for UpdateRunError is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::lifecycle::impl Display for UpdateRunError::fmt[cfg=all]",
       "kind": "trait_method",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 102,
-      "endLine": 107,
+      "line": 103,
+      "endLine": 108,
       "symbol": "fmt",
       "qualifiedName": "lifecycle::impl Display for UpdateRunError::fmt",
       "signature": "fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result",
       "sourceDigest": "670a27fa1925f1ce424ee0cda5bfab9e14b916907bb7b3be2b7bc71bb5b1f7eb",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Formats Cancelled with a fixed sentence and delegates Failed formatting to the contained AppError.",
       "callers": [
         "std::fmt::Display dispatch for UpdateRunError returned by runtime, updater, and services::updates"
       ],
@@ -956,6 +954,7 @@
       "evidence": [
         "The match has exactly Cancelled and Failed(AppError) branches."
       ],
+      "purpose": "Formats Cancelled with a fixed sentence and delegates Failed formatting to the contained AppError.",
       "output": "std::fmt::Result from formatter.write_str or AppError Display.",
       "cancellation": "The Cancelled variant is represented as text only; no token is changed.",
       "findingStatus": "none",
@@ -964,22 +963,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::impl Display for UpdateRunError::fmt is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed."
+      "notes": "lifecycle::impl Display for UpdateRunError::fmt is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::impl std::error::Error for UpdateRunError[trait-impl,cfg=all]",
       "kind": "trait_impl",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 110,
-      "endLine": 110,
+      "line": 111,
+      "endLine": 111,
       "symbol": "impl std::error::Error for UpdateRunError",
       "qualifiedName": "impl std::error::Error for UpdateRunError",
       "signature": "impl std::error::Error for UpdateRunError",
       "sourceDigest": "b15c0b8108743bd568fcb9a68daef542148086968eac7aa5ae252ff9e987398b",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Marks UpdateRunError as a standard Rust error without overriding Error trait methods.",
       "callers": [
         "std::error::Error consumers of runtime::update_downloader_runtime and updater::prepare_app_update failures"
       ],
@@ -1008,6 +1006,7 @@
       "evidence": [
         "The source is an empty `impl std::error::Error for UpdateRunError {}`."
       ],
+      "purpose": "Marks UpdateRunError as a standard Rust error without overriding Error trait methods.",
       "output": "Marker implementation using Error trait defaults.",
       "cancellation": "Contains no executable cancellation point.",
       "findingStatus": "none",
@@ -1016,22 +1015,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "impl std::error::Error for UpdateRunError is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed."
+      "notes": "impl std::error::Error for UpdateRunError is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::impl From<AppError> for UpdateRunError[trait-impl,cfg=all]",
       "kind": "trait_impl",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 112,
-      "endLine": 116,
+      "line": 113,
+      "endLine": 117,
       "symbol": "impl From<AppError> for UpdateRunError",
       "qualifiedName": "impl From<AppError> for UpdateRunError",
       "signature": "impl From<AppError> for UpdateRunError",
       "sourceDigest": "b52969564d91b9dfff36ddc685bbcb97fa365d3b97c5c8fb48f3002a7a48289f",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Declares the conversion from AppError into UpdateRunError; the from method preserves the supplied AppError.",
       "callers": [
         "question-mark conversion in runtime, updater, updater::artifact, and services::updates update futures"
       ],
@@ -1060,6 +1058,7 @@
       "evidence": [
         "The implementation has one from method for AppError."
       ],
+      "purpose": "Declares the conversion from AppError into UpdateRunError; the from method preserves the supplied AppError.",
       "output": "UpdateRunError::Failed.",
       "cancellation": "Synchronous conversion has no cancellation point.",
       "findingStatus": "none",
@@ -1068,22 +1067,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "impl From<AppError> for UpdateRunError is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed."
+      "notes": "impl From<AppError> for UpdateRunError is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::lifecycle::impl From<AppError> for UpdateRunError::from[cfg=all]",
       "kind": "trait_method",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 113,
-      "endLine": 115,
+      "line": 114,
+      "endLine": 116,
       "symbol": "from",
       "qualifiedName": "lifecycle::impl From<AppError> for UpdateRunError::from",
       "signature": "fn from(error: AppError) -> Self",
       "sourceDigest": "86ed6562a2631f519e081857a5e95afc6ad00b53f255467d71f1311d5875df2f",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Converts AppError into UpdateRunError::Failed and preserves the supplied AppError.",
       "callers": [
         "question-mark conversion in runtime, updater, updater::artifact, and services::updates update futures"
       ],
@@ -1112,6 +1110,7 @@
       "evidence": [
         "The body returns Self::Failed(error)."
       ],
+      "purpose": "Converts AppError into UpdateRunError::Failed and preserves the supplied AppError.",
       "output": "UpdateRunError::Failed containing the original or newly constructed AppError.",
       "cancellation": "Synchronous conversion has no cancellation point.",
       "findingStatus": "none",
@@ -1120,22 +1119,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::impl From<AppError> for UpdateRunError::from is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed."
+      "notes": "lifecycle::impl From<AppError> for UpdateRunError::from is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::impl From<String> for UpdateRunError[trait-impl,cfg=all]",
       "kind": "trait_impl",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 118,
-      "endLine": 122,
+      "line": 119,
+      "endLine": 123,
       "symbol": "impl From<String> for UpdateRunError",
       "qualifiedName": "impl From<String> for UpdateRunError",
       "signature": "impl From<String> for UpdateRunError",
       "sourceDigest": "11ac931a29696633defe9042146141c7f6e50323e3e323ee50321cb0cff3fdd8",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Declares the conversion from String into UpdateRunError; the from method wraps the owned summary with AppError::internal.",
       "callers": [
         "question-mark conversion in runtime and updater update futures returning String errors"
       ],
@@ -1164,6 +1162,7 @@
       "evidence": [
         "The implementation has one from method for String."
       ],
+      "purpose": "Declares the conversion from String into UpdateRunError; the from method wraps the owned summary with AppError::internal.",
       "output": "UpdateRunError::Failed.",
       "cancellation": "Synchronous conversion has no cancellation point.",
       "findingStatus": "none",
@@ -1172,22 +1171,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "impl From<String> for UpdateRunError is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed."
+      "notes": "impl From<String> for UpdateRunError is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::lifecycle::impl From<String> for UpdateRunError::from[cfg=all]",
       "kind": "trait_method",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 119,
-      "endLine": 121,
+      "line": 120,
+      "endLine": 122,
       "symbol": "from",
       "qualifiedName": "lifecycle::impl From<String> for UpdateRunError::from",
       "signature": "fn from(summary: String) -> Self",
       "sourceDigest": "288f7737a05d9734257ced7249b927ee4a843494e175315227ed3a7549f4018c",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Converts String into UpdateRunError::Failed and wraps the owned summary with AppError::internal.",
       "callers": [
         "question-mark conversion in runtime and updater update futures returning String errors"
       ],
@@ -1216,6 +1214,7 @@
       "evidence": [
         "The body returns Self::Failed(AppError::internal(summary))."
       ],
+      "purpose": "Converts String into UpdateRunError::Failed and wraps the owned summary with AppError::internal.",
       "output": "UpdateRunError::Failed containing the original or newly constructed AppError.",
       "cancellation": "Synchronous conversion has no cancellation point.",
       "findingStatus": "none",
@@ -1224,22 +1223,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::impl From<String> for UpdateRunError::from is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed."
+      "notes": "lifecycle::impl From<String> for UpdateRunError::from is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::impl From<&str> for UpdateRunError[trait-impl,cfg=all]",
       "kind": "trait_impl",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 124,
-      "endLine": 128,
+      "line": 125,
+      "endLine": 129,
       "symbol": "impl From<&str> for UpdateRunError",
       "qualifiedName": "impl From<&str> for UpdateRunError",
       "signature": "impl From<&str> for UpdateRunError",
       "sourceDigest": "61938f551679362f15c0f7a2443f72fd9cf4736e2bb2897307b48db27fd3ead6",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Declares the conversion from &str into UpdateRunError; the from method wraps the borrowed summary with AppError::internal.",
       "callers": [
         "Into/From conversion sites that supply a borrowed static update-failure summary"
       ],
@@ -1268,6 +1266,7 @@
       "evidence": [
         "The implementation has one from method for &str."
       ],
+      "purpose": "Declares the conversion from &str into UpdateRunError; the from method wraps the borrowed summary with AppError::internal.",
       "output": "UpdateRunError::Failed.",
       "cancellation": "Synchronous conversion has no cancellation point.",
       "findingStatus": "none",
@@ -1276,22 +1275,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "impl From<&str> for UpdateRunError is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed."
+      "notes": "impl From<&str> for UpdateRunError is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::lifecycle::impl From<&str> for UpdateRunError::from[cfg=all]",
       "kind": "trait_method",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 125,
-      "endLine": 127,
+      "line": 126,
+      "endLine": 128,
       "symbol": "from",
       "qualifiedName": "lifecycle::impl From<&str> for UpdateRunError::from",
       "signature": "fn from(summary: &str) -> Self",
       "sourceDigest": "6e14cfb7ad2b77cc9862717b4bd314ab2980b5b9b2343cc56508e7bf30803980",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Converts &str into UpdateRunError::Failed and wraps the borrowed summary with AppError::internal.",
       "callers": [
         "Into/From conversion sites that supply a borrowed static update-failure summary"
       ],
@@ -1320,6 +1318,7 @@
       "evidence": [
         "The body returns Self::Failed(AppError::internal(summary))."
       ],
+      "purpose": "Converts &str into UpdateRunError::Failed and wraps the borrowed summary with AppError::internal.",
       "output": "UpdateRunError::Failed containing the original or newly constructed AppError.",
       "cancellation": "Synchronous conversion has no cancellation point.",
       "findingStatus": "none",
@@ -1328,22 +1327,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::impl From<&str> for UpdateRunError::from is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed."
+      "notes": "lifecycle::impl From<&str> for UpdateRunError::from is reviewed for src/lifecycle.rs; the controlling retained condition is: Cancelled remains distinct from Failed.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::lifecycle::impl LifecycleCoordinator::new[cfg=all]",
       "kind": "method",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 226,
-      "endLine": 261,
+      "line": 227,
+      "endLine": 262,
       "symbol": "new",
       "qualifiedName": "lifecycle::impl LifecycleCoordinator::new",
       "signature": "pub(crate) fn new( max_downloads: usize, max_inspections: usize, max_conversions: usize, ) -> Self",
       "sourceDigest": "ff5444bbf923a0bcb934cefdf04a6a2087a1fe436dbf5104496391af8c01774b",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Constructs lifecycle state, capacity limits, cancellation tokens, registries, and startup gate.",
       "callers": [
         "lifecycle::create_download_manager",
         "lifecycle::tests and backend_lifecycle_tests constructors"
@@ -1376,6 +1374,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle.rs:224-259. Observed effect: Allocates mutexes, semaphores, notifications, and tokens. Observed lock/guard boundary: Constructs transition, state, registry, and startup mutexes but acquires none of them."
       ],
+      "purpose": "Constructs lifecycle state, capacity limits, cancellation tokens, registries, and startup gate.",
       "output": "New LifecycleCoordinator.",
       "cancellation": "No cancellation point.",
       "findingStatus": "none",
@@ -1384,22 +1383,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::impl LifecycleCoordinator::new is reviewed for src/lifecycle.rs; the controlling retained condition is: Starts closed in Starting mode."
+      "notes": "lifecycle::impl LifecycleCoordinator::new is reviewed for src/lifecycle.rs; the controlling retained condition is: Starts closed in Starting mode.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::lifecycle::impl LifecycleCoordinator::wait_for_startup[cfg=all]",
       "kind": "method",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 263,
-      "endLine": 285,
+      "line": 264,
+      "endLine": 286,
       "symbol": "wait_for_startup",
       "qualifiedName": "lifecycle::impl LifecycleCoordinator::wait_for_startup",
       "signature": "pub(crate) async fn wait_for_startup(&self) -> Result<(), AppError>",
       "sourceDigest": "752207e910fc3a26c9df4975861c9cd0c76d2010211bdc543713886286f84701",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Waits for the single startup task to publish success/failure or for shutdown to begin.",
       "callers": [
         "services::commands::run_tracked_command",
         "cancellation::cancel_all::async_block#1"
@@ -1430,6 +1428,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle.rs:261-283. Observed effect: Arms and awaits startup_changed notifications; it only clones the published startup outcome. Observed lock/guard boundary: Reads startup_outcome SyncMutex only for a clone."
       ],
+      "purpose": "Waits for the single startup task to publish success/failure or for shutdown to begin.",
       "output": "Unit or startup/shutdown AppError.",
       "cancellation": "Shutdown breaks a pending startup wait with a typed error.",
       "findingStatus": "none",
@@ -1438,22 +1437,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::impl LifecycleCoordinator::wait_for_startup is reviewed for src/lifecycle.rs; the controlling retained condition is: Notify waiter is enabled before checking outcome to avoid lost wakeups."
+      "notes": "lifecycle::impl LifecycleCoordinator::wait_for_startup is reviewed for src/lifecycle.rs; the controlling retained condition is: Notify waiter is enabled before checking outcome to avoid lost wakeups.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::lifecycle::impl LifecycleCoordinator::open_after_startup[cfg=all]",
       "kind": "method",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 287,
-      "endLine": 322,
+      "line": 288,
+      "endLine": 323,
       "symbol": "open_after_startup",
       "qualifiedName": "lifecycle::impl LifecycleCoordinator::open_after_startup",
       "signature": "pub(crate) async fn open_after_startup(&self) -> Result<(), AppError>",
       "sourceDigest": "831e8af1f460c84ed17c62832dfc0e8abbd435a1f91bc8c4ef676231ad5bd6b3",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Atomically opens admission only after the full fixed worker pool exists and startup still owns the Starting state.",
       "callers": [
         "lifecycle::task_tracking::impl LifecycleCoordinator::spawn_startup::owned_async_closure#1"
       ],
@@ -1484,6 +1482,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle.rs:285-320. Observed effect: Changes mode to Accepting and wakes mode waiters. Observed lock/guard boundary: Locks transition, then registry briefly, then state; registry is released before state await."
       ],
+      "purpose": "Atomically opens admission only after the full fixed worker pool exists and startup still owns the Starting state.",
       "output": "Unit or AppError.",
       "cancellation": "Rejects opening once shutdown or installer handoff is visible.",
       "findingStatus": "none",
@@ -1492,22 +1491,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::impl LifecycleCoordinator::open_after_startup is reviewed for src/lifecycle.rs; the controlling retained condition is: Admission cannot open without every expected Worker task."
+      "notes": "lifecycle::impl LifecycleCoordinator::open_after_startup is reviewed for src/lifecycle.rs; the controlling retained condition is: Admission cannot open without every expected Worker task.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::lifecycle::impl LifecycleCoordinator::begin_shutdown[cfg=all]",
       "kind": "method",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 324,
-      "endLine": 355,
+      "line": 325,
+      "endLine": 356,
       "symbol": "begin_shutdown",
       "qualifiedName": "lifecycle::impl LifecycleCoordinator::begin_shutdown",
       "signature": "pub(crate) async fn begin_shutdown(&self)",
       "sourceDigest": "8c1cd4f537a2e4056582a62e1b1d550f24f24084b4cb920b701745a18cf86e15",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Publishes global shutdown immediately, requests eligible update cancellation, cancels all jobs, and closes lifecycle mode.",
       "callers": [
         "bootstrap::shutdown",
         "lifecycle, state_events, backend lifecycle, and soak tests"
@@ -1543,6 +1541,7 @@
       "evidence": [
         "All current registry critical sections contain only internal map/counter/token-clone operations; no panic-capable callback, await, indexing, or explicit panic occurs while the mutex is held."
       ],
+      "purpose": "Publishes global shutdown immediately, requests eligible update cancellation, cancels all jobs, and closes lifecycle mode.",
       "output": "Unit.",
       "cancellation": "Idempotent; publication-protected updates defer token cancellation; jobs are signalled each call.",
       "findingStatus": "none",
@@ -1551,22 +1550,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::impl LifecycleCoordinator::begin_shutdown is reviewed for src/lifecycle.rs; the controlling retained condition is: Shutdown closes admission even while another transition guard is held."
+      "notes": "lifecycle::impl LifecycleCoordinator::begin_shutdown is reviewed for src/lifecycle.rs; the controlling retained condition is: Shutdown closes admission even while another transition guard is held.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::lifecycle::impl LifecycleCoordinator::shutdown_token[cfg=all]",
       "kind": "method",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 357,
-      "endLine": 359,
+      "line": 358,
+      "endLine": 360,
       "symbol": "shutdown_token",
       "qualifiedName": "lifecycle::impl LifecycleCoordinator::shutdown_token",
       "signature": "pub(crate) fn shutdown_token(&self) -> CancellationToken",
       "sourceDigest": "fedf2e15f2219e4d94592560215609824f456fc81d56d2060baeac25011cdbab",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Returns a child-observable clone of the global shutdown token.",
       "callers": [
         "bootstrap::start",
         "bootstrap::shutdown",
@@ -1601,6 +1599,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle.rs:355-357. Observed effect: Increments the token's shared ownership only; it does not signal shutdown. Observed lock/guard boundary: Acquires no lifecycle or registry lock; CancellationToken::clone shares its internal state."
       ],
+      "purpose": "Returns a child-observable clone of the global shutdown token.",
       "output": "CancellationToken clone.",
       "cancellation": "Token is cancelled exactly when shutdown begins.",
       "findingStatus": "none",
@@ -1609,22 +1608,21 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::impl LifecycleCoordinator::shutdown_token is reviewed for src/lifecycle.rs; the controlling retained condition is: Consumers do not own shutdown authority."
+      "notes": "lifecycle::impl LifecycleCoordinator::shutdown_token is reviewed for src/lifecycle.rs; the controlling retained condition is: Consumers do not own shutdown authority.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle.rs::lifecycle::create_download_manager[cfg=all]",
       "kind": "free_function",
       "classification": "production",
       "file": "src/lifecycle.rs",
-      "line": 362,
-      "endLine": 364,
+      "line": 363,
+      "endLine": 365,
       "symbol": "create_download_manager",
       "qualifiedName": "lifecycle::create_download_manager",
       "signature": "pub(crate) fn create_download_manager() -> DownloadManager",
       "sourceDigest": "6a7bce96d5919019420870a833a7e479799e6d9ddedfb4ad0a8c442782096485",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Constructs the production lifecycle coordinator from the shared five-download capacity and single inspection/conversion capacities.",
       "callers": [
         "lib::run application setup",
         "services::test_support::backend",
@@ -1656,6 +1654,7 @@
       "evidence": [
         "The factory passes DOWNLOAD_CAPACITY to LifecycleCoordinator::new; services::downloads loops over that same constant and the boundary regression asserts its value is five."
       ],
+      "purpose": "Constructs the production lifecycle coordinator from the shared five-download capacity and single inspection/conversion capacities.",
       "output": "DownloadManager.",
       "cancellation": "No cancellation point.",
       "findingStatus": "none",
@@ -1664,7 +1663,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::create_download_manager is reviewed for src/lifecycle.rs; the shared DOWNLOAD_CAPACITY removes the prior worker-count literal duplication."
+      "notes": "lifecycle::create_download_manager is reviewed for src/lifecycle.rs; the shared DOWNLOAD_CAPACITY removes the prior worker-count literal duplication.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl LifecycleCoordinator::begin_job_admission[cfg=all]",
@@ -1678,8 +1678,6 @@
       "signature": "pub(crate) async fn begin_job_admission(&self, count: usize) -> Result<JobAdmission, AppError>",
       "sourceDigest": "ae4a7cd0e451824dd1fc4ecacd40a3fd47e5bc2fdc95b53c81d79aea359ab584",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Reserves cancellation handles while holding the admission transition across the caller's durable operation creation.",
       "callers": [
         "services::inspection::begin_inspection",
         "services::queue::enqueue_queue_items",
@@ -1716,6 +1714,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/admission.rs:13-57. Observed effect: Allocates one DownloadJob per proposed operation. Observed lock/guard boundary: Checks atomics, locks transition, then state; releases state before allocating jobs."
       ],
+      "purpose": "Reserves cancellation handles while holding the admission transition across the caller's durable operation creation.",
       "output": "JobAdmission or AppError.",
       "cancellation": "Caller drop aborts the reservation; shutdown may bypass transition but publish rechecks state and handoff.",
       "findingStatus": "none",
@@ -1724,7 +1723,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::admission::impl LifecycleCoordinator::begin_job_admission is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: No job enters registry before durable candidate creation succeeds."
+      "notes": "lifecycle::admission::impl LifecycleCoordinator::begin_job_admission is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: No job enters registry before durable candidate creation succeeds.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl LifecycleCoordinator::wait_worker_claim[cfg=all]",
@@ -1738,8 +1738,6 @@
       "signature": "pub(crate) async fn wait_worker_claim(&self) -> Result<Option<WorkerClaim>, String>",
       "sourceDigest": "36dd3835acf4e32478ab53353f9e00d459d27de3dce1a9e258396ea1ddd2c75f",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Waits until queue claims are allowed, then returns a transition lease that spans dequeue and job lookup.",
       "callers": [
         "services::downloads::spawn_download_workers::owned_async_closure#1",
         "soak_harness::run_cycle"
@@ -1773,6 +1771,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/admission.rs:59-94. Observed effect: Arms and awaits mode_changed notifications; successful return transfers the owned transition guard into WorkerClaim. Observed lock/guard boundary: Enables mode notification, acquires transition, then reads state mode."
       ],
+      "purpose": "Waits until queue claims are allowed, then returns a transition lease that spans dequeue and job lookup.",
       "output": "Some WorkerClaim, None on terminal closure, or scheduler error string.",
       "cancellation": "Shutdown or committed installer handoff returns None; paused/draining/starting waits.",
       "findingStatus": "none",
@@ -1781,7 +1780,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::admission::impl LifecycleCoordinator::wait_worker_claim is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: No pending queue item is dequeued outside a WorkerClaim."
+      "notes": "lifecycle::admission::impl LifecycleCoordinator::wait_worker_claim is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: No pending queue item is dequeued outside a WorkerClaim.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl LifecycleCoordinator::cancel[cfg=all]",
@@ -1795,8 +1795,6 @@
       "signature": "pub(crate) async fn cancel(&self, id: &str) -> Result<(), AppError>",
       "sourceDigest": "d57abe181aa7795c4b2b27ce6c6fde374add2e77e94602bb2c4457657c900e37",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Signals a registered download immediately, or serializes with admission/worker claim before falling back to update cancellation.",
       "callers": [
         "services::operations::cancel_operation",
         "lifecycle_cleanup::cleanup_inspection_admission",
@@ -1830,6 +1828,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/admission.rs:96-110. Observed effect: Cancels a DownloadJob or marks an update cancellation request. Observed lock/guard boundary: Fast path reads state; absent path locks transition then rechecks state before registry access."
       ],
+      "purpose": "Signals a registered download immediately, or serializes with admission/worker claim before falling back to update cancellation.",
       "output": "Unit or AppError.",
       "cancellation": "CancellationToken signalling is idempotent; transition closes the publish/dequeue absence race.",
       "findingStatus": "none",
@@ -1838,7 +1837,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::admission::impl LifecycleCoordinator::cancel is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: A newly publishing job cannot be mistaken for an update."
+      "notes": "lifecycle::admission::impl LifecycleCoordinator::cancel is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: A newly publishing job cannot be mistaken for an update.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl LifecycleCoordinator::finish[cfg=all]",
@@ -1852,8 +1852,6 @@
       "signature": "pub(crate) async fn finish(&self, id: &str)",
       "sourceDigest": "91b9f9153241e5b07ced560bdd450966c9f1e389d87664cee32bb34345e8f3f0",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Removes a completed or terminalized download registration and wakes drain waiters.",
       "callers": [
         "services::downloads::spawn_download_workers::owned_async_closure#1",
         "services::operations::cancel_operation",
@@ -1891,6 +1889,7 @@
       "evidence": [
         "Reviewed every production caller: scheduling, cancel-all cleanup, inspection cleanup, and shutdown cleanup all finalize or attempt durable terminalization before deregistration."
       ],
+      "purpose": "Removes a completed or terminalized download registration and wakes drain waiters.",
       "output": "Unit.",
       "cancellation": "Does not signal cancellation; it is the terminal ownership release.",
       "findingStatus": "none",
@@ -1899,7 +1898,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::admission::impl LifecycleCoordinator::finish is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Normal callers terminalize durable state before finish."
+      "notes": "lifecycle::admission::impl LifecycleCoordinator::finish is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Normal callers terminalize durable state before finish.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl LifecycleCoordinator::active_ids[cfg=all]",
@@ -1913,8 +1913,6 @@
       "signature": "pub(crate) async fn active_ids(&self) -> Vec<String>",
       "sourceDigest": "c1a99692510564378770564df61361a47ad4c88388517e2e37b0e7e814da2718",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Returns a deterministic snapshot of registered download operation IDs.",
       "callers": [
         "cancellation::complete_drain",
         "cancel_all timeout response",
@@ -1947,6 +1945,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/admission.rs:119-131. Observed effect: Clones and sorts job-map keys without changing registration or cancellation state. Observed lock/guard boundary: Locks lifecycle state during snapshot only."
       ],
+      "purpose": "Returns a deterministic snapshot of registered download operation IDs.",
       "output": "Sorted vector of IDs.",
       "cancellation": "No cancellation side effect.",
       "findingStatus": "none",
@@ -1955,7 +1954,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::admission::impl LifecycleCoordinator::active_ids is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Ordering is stable for evidence and responses."
+      "notes": "lifecycle::admission::impl LifecycleCoordinator::active_ids is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Ordering is stable for evidence and responses.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl LifecycleCoordinator::acquire_maintenance[cfg=all]",
@@ -1969,8 +1969,6 @@
       "signature": "pub(crate) async fn acquire_maintenance(&self) -> Result<MaintenanceLease, AppError>",
       "sourceDigest": "ce756a5c59214671268c64711af2ac811cf779dd419aeeb28874b150ff70dae1",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Atomically pauses new work for exclusive update maintenance when no jobs are active.",
       "callers": [
         "services::maintenance::acquire_app_maintenance"
       ],
@@ -2003,6 +2001,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/admission.rs:133-161. Observed effect: Advances generation and changes Accepting to Paused. Observed lock/guard boundary: Locks transition then state."
       ],
+      "purpose": "Atomically pauses new work for exclusive update maintenance when no jobs are active.",
       "output": "Generation-scoped MaintenanceLease or AppError.",
       "cancellation": "Drop schedules version-checked release; installer handoff prevents reopen.",
       "findingStatus": "none",
@@ -2011,7 +2010,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::admission::impl LifecycleCoordinator::acquire_maintenance is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Maintenance begins only with zero active jobs."
+      "notes": "lifecycle::admission::impl LifecycleCoordinator::acquire_maintenance is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Maintenance begins only with zero active jobs.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl LifecycleCoordinator::begin_cancel_all[cfg=all]",
@@ -2025,8 +2025,6 @@
       "signature": "pub(crate) async fn begin_cancel_all(&self) -> Result<DrainTicket, AppError>",
       "sourceDigest": "4d840884453076388ccec45e2068904a365cdcb32a4ffbaf17e26ea0a517df87",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Atomically enters a generation-scoped draining mode and immediately signals all registered jobs.",
       "callers": [
         "cancellation::cancel_all::async_block#1"
       ],
@@ -2058,6 +2056,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/admission.rs:163-197. Observed effect: Advances generation, changes mode to Draining, cancels cloned jobs, wakes mode waiters. Observed lock/guard boundary: Locks transition then state; signals jobs after state guard release."
       ],
+      "purpose": "Atomically enters a generation-scoped draining mode and immediately signals all registered jobs.",
       "output": "DrainTicket or AppError.",
       "cancellation": "Job cancellation is immediate and idempotent; ticket cleanup survives caller cancellation.",
       "findingStatus": "none",
@@ -2066,7 +2065,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::admission::impl LifecycleCoordinator::begin_cancel_all is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Only one drain generation owns resumption."
+      "notes": "lifecycle::admission::impl LifecycleCoordinator::begin_cancel_all is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Only one drain generation owns resumption.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl LifecycleCoordinator::wait_for_drain[cfg=all]",
@@ -2080,8 +2080,6 @@
       "signature": "pub(crate) async fn wait_for_drain(&self, ticket: DrainTicket) -> DrainCompletion",
       "sourceDigest": "655e85c4147cb1a127ad54b5a0d3087b51b0beefcb96afdfb9eab88fb614ec20",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Waits until the owned drain generation has no registered jobs or is superseded.",
       "callers": [
         "cancellation::complete_drain"
       ],
@@ -2113,6 +2111,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/admission.rs:199-217. Observed effect: Arms and awaits idle notifications while reading the matching drain generation; it does not change lifecycle mode or jobs. Observed lock/guard boundary: Enables idle notification before checking state."
       ],
+      "purpose": "Waits until the owned drain generation has no registered jobs or is superseded.",
       "output": "DrainCompletion.",
       "cancellation": "Shutdown or generation change returns SupersededByShutdown rather than waiting.",
       "findingStatus": "none",
@@ -2121,7 +2120,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::admission::impl LifecycleCoordinator::wait_for_drain is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Only the matching generation may report Idle."
+      "notes": "lifecycle::admission::impl LifecycleCoordinator::wait_for_drain is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Only the matching generation may report Idle.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl LifecycleCoordinator::owns_drain[cfg=all]",
@@ -2135,8 +2135,6 @@
       "signature": "pub(crate) async fn owns_drain(&self, ticket: DrainTicket) -> bool",
       "sourceDigest": "848ca2711ca3f42ea71eff92eed149fd4f7041afd0c1b475b436bb34e7335942",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Checks whether a ticket still names the active drain generation.",
       "callers": [
         "cancellation::complete_drain"
       ],
@@ -2166,6 +2164,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/admission.rs:219-221. Observed effect: Reads lifecycle mode for one generation comparison without changing it. Observed lock/guard boundary: Locks lifecycle state for one comparison."
       ],
+      "purpose": "Checks whether a ticket still names the active drain generation.",
       "output": "Boolean.",
       "cancellation": "No cancellation side effect.",
       "findingStatus": "none",
@@ -2174,7 +2173,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::admission::impl LifecycleCoordinator::owns_drain is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Generation equality is the authority for cleanup/resume."
+      "notes": "lifecycle::admission::impl LifecycleCoordinator::owns_drain is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Generation equality is the authority for cleanup/resume.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl LifecycleCoordinator::resume_after_drain[cfg=all]",
@@ -2188,8 +2188,6 @@
       "signature": "pub(crate) async fn resume_after_drain(&self, ticket: DrainTicket) -> bool",
       "sourceDigest": "b8f52dde406a440d1d4852153b0aaafc03a82aee34916dea034f7c2284969730",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Reopens admission after an empty owned drain unless shutdown/handoff/generation change superseded it.",
       "callers": [
         "cancellation::complete_drain"
       ],
@@ -2221,6 +2219,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/admission.rs:223-240. Observed effect: Changes Draining(generation) to Accepting and wakes waiters. Observed lock/guard boundary: Locks transition then state."
       ],
+      "purpose": "Reopens admission after an empty owned drain unless shutdown/handoff/generation change superseded it.",
       "output": "Boolean indicating whether resumption occurred.",
       "cancellation": "Late/stale completion is inert; installer handoff prevents reopen.",
       "findingStatus": "none",
@@ -2229,7 +2228,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::admission::impl LifecycleCoordinator::resume_after_drain is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Requires matching generation and zero jobs."
+      "notes": "lifecycle::admission::impl LifecycleCoordinator::resume_after_drain is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Requires matching generation and zero jobs.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl JobAdmission::publish[cfg=all]",
@@ -2243,8 +2243,6 @@
       "signature": "pub(crate) async fn publish(mut self, ids: &[String]) -> Result<Vec<DownloadJob>, AppError>",
       "sourceDigest": "75cf3b193722fd5c71b4a178f439d1849288e85d2ac9fab5166b88839399a287",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Publishes durable operation IDs and their preallocated jobs atomically while retaining the admission transition lease.",
       "callers": [
         "services::inspection::begin_inspection",
         "services::queue::enqueue_queue_items",
@@ -2280,6 +2278,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/admission.rs:244-284. Observed effect: Moves jobs into lifecycle map. Observed lock/guard boundary: JobAdmission already owns transition; locks state for final validation/insertion."
       ],
+      "purpose": "Publishes durable operation IDs and their preallocated jobs atomically while retaining the admission transition lease.",
       "output": "Registered DownloadJobs or AppError.",
       "cancellation": "Shutdown can bypass transition, so state/handoff are rechecked before publication.",
       "findingStatus": "none",
@@ -2288,7 +2287,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::admission::impl JobAdmission::publish is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: IDs and jobs have one-to-one cardinality."
+      "notes": "lifecycle::admission::impl JobAdmission::publish is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: IDs and jobs have one-to-one cardinality.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl WorkerClaim::registered_job[cfg=all]",
@@ -2302,8 +2302,6 @@
       "signature": "pub(crate) async fn registered_job(&self, id: &str) -> Result<DownloadJob, AppError>",
       "sourceDigest": "71e856865bdd1bffa7c7231f4cd5d6f0c7bfa52e57e0b7e3fdeea51f6541e6fe",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Resolves the dequeued durable ID to its lifecycle job while the worker still owns the transition claim.",
       "callers": [
         "services::downloads::spawn_download_workers::owned_async_closure#1",
         "soak_harness::run_cycle"
@@ -2334,6 +2332,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/admission.rs:288-313. Observed effect: Signals returned job if shutdown became active. Observed lock/guard boundary: WorkerClaim owns transition; method locks state."
       ],
+      "purpose": "Resolves the dequeued durable ID to its lifecycle job while the worker still owns the transition claim.",
       "output": "DownloadJob or AppError.",
       "cancellation": "Shutdown permits lookup only to return the existing job already cancelled.",
       "findingStatus": "none",
@@ -2342,7 +2341,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::admission::impl WorkerClaim::registered_job is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Dequeued item cannot race cancel fallback or drain transition."
+      "notes": "lifecycle::admission::impl WorkerClaim::registered_job is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Dequeued item cannot race cancel fallback or drain transition.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl MaintenanceLease::release[cfg=all]",
@@ -2356,8 +2356,6 @@
       "signature": "pub(crate) async fn release(mut self)",
       "sourceDigest": "4915dabf5802a4f74027fd7f9017d5a226cfcbb82596223c5b1e8e89932fe6f5",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Explicitly consumes and releases a maintenance lease.",
       "callers": [
         "services::maintenance::release_app_maintenance",
         "services::maintenance::AppMaintenanceLease::release_for_installer_handoff",
@@ -2391,6 +2389,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/admission.rs:317-319. Observed effect: Delegates version-checked resumption. Observed lock/guard boundary: Acquires locks only through the awaited release_inner call, which owns transition before lifecycle state."
       ],
+      "purpose": "Explicitly consumes and releases a maintenance lease.",
       "output": "Unit.",
       "cancellation": "No external cancellation token; async cancellation before disarm leaves Drop recovery armed.",
       "findingStatus": "none",
@@ -2399,7 +2398,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::admission::impl MaintenanceLease::release is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Release is idempotent through active flag."
+      "notes": "lifecycle::admission::impl MaintenanceLease::release is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Release is idempotent through active flag.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl MaintenanceLease::release_inner[cfg=all]",
@@ -2413,8 +2413,6 @@
       "signature": "async fn release_inner(&mut self)",
       "sourceDigest": "ae2aa1e201b55994f20cd0ef0767b9f55a6a3578d433a16f37ddd7d9e7fb26c0",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Resumes Accepting only if this active lease still owns the Paused generation and no installer handoff committed.",
       "callers": [
         "lifecycle::admission::impl MaintenanceLease::release"
       ],
@@ -2444,6 +2442,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/admission.rs:321-339. Observed effect: May change mode and notify waiters; always disarms after acquiring locks. Observed lock/guard boundary: Locks transition then state."
       ],
+      "purpose": "Resumes Accepting only if this active lease still owns the Paused generation and no installer handoff committed.",
       "output": "Unit.",
       "cancellation": "If future is cancelled before active=false, Drop schedules continuation; after disarm no recovery is needed.",
       "findingStatus": "none",
@@ -2452,7 +2451,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::admission::impl MaintenanceLease::release_inner is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Stale generation and installer handoff cannot reopen admission."
+      "notes": "lifecycle::admission::impl MaintenanceLease::release_inner is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Stale generation and installer handoff cannot reopen admission.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::impl Drop for MaintenanceLease[trait-impl,cfg=all]",
@@ -2466,8 +2466,6 @@
       "signature": "impl Drop for MaintenanceLease",
       "sourceDigest": "edeabb1b468818008d21a73a99643687599d5a93fa4a2c473ecea86415f563c6",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Declares RAII release for an active generation-scoped maintenance lease through MaintenanceLease::drop.",
       "callers": [
         "Rust drop glue for ManagerMaintenanceLease held by services::maintenance::AppMaintenanceLeaseInner"
       ],
@@ -2496,6 +2494,7 @@
       "evidence": [
         "The implementation contains only MaintenanceLease::drop; that method disarms self before capturing lifecycle and generation."
       ],
+      "purpose": "Declares RAII release for an active generation-scoped maintenance lease through MaintenanceLease::drop.",
       "output": "Drop trait implementation whose destructor returns unit.",
       "cancellation": "Future cancellation or unwind invokes the destructor while active=true and transfers generation recovery into a tracked cleanup task.",
       "findingStatus": "none",
@@ -2504,7 +2503,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "impl Drop for MaintenanceLease is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Stale generation or installer handoff cannot reopen admission."
+      "notes": "impl Drop for MaintenanceLease is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Stale generation or installer handoff cannot reopen admission.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl Drop for MaintenanceLease::drop[cfg=all]",
@@ -2518,8 +2518,6 @@
       "signature": "fn drop(&mut self)",
       "sourceDigest": "3128652d3176c4e790d982a8d24c38762e42e7dddebc3320dab4505bf5e019b6",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Schedules generation-safe maintenance release if the lease leaves scope while still active.",
       "callers": [
         "Rust drop glue for ManagerMaintenanceLease held by services::maintenance::AppMaintenanceLeaseInner"
       ],
@@ -2548,6 +2546,7 @@
       "evidence": [
         "spawn_cleanup_continuation allows Cleanup registration during shutdown; its only current failure path here is unreachable registry poisoning. Generation and installer-handoff checks prevent stale reopen."
       ],
+      "purpose": "Schedules generation-safe maintenance release if the lease leaves scope while still active.",
       "output": "Unit.",
       "cancellation": "Outer future cancellation triggers Drop recovery.",
       "findingStatus": "none",
@@ -2556,7 +2555,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::admission::impl Drop for MaintenanceLease::drop is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Stale generation or installer handoff cannot reopen admission."
+      "notes": "lifecycle::admission::impl Drop for MaintenanceLease::drop is reviewed for src/lifecycle/admission.rs; the controlling retained condition is: Stale generation or installer handoff cannot reopen admission.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/admission.rs::lifecycle::admission::impl Drop for MaintenanceLease::drop::owned_async_closure#1@366[cfg=all]",
@@ -2571,7 +2571,6 @@
       "sourceDigest": "5e21ac76ec6b7f50b8219968ef9a7220e78301a42a768b54763df08a5c6771f2",
       "cfg": [],
       "ownerCall": "spawn_cleanup_continuation",
-      "purpose": "Performs detached generation-checked maintenance release after lease Drop.",
       "callers": [
         "lifecycle::admission::impl Drop for MaintenanceLease::drop"
       ],
@@ -2599,6 +2598,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/admission.rs:351-364. Observed effect: May resume Accepting and wakes mode waiters. Observed lock/guard boundary: Locks transition then state."
       ],
+      "purpose": "Performs detached generation-checked maintenance release after lease Drop.",
       "output": "Unit.",
       "cancellation": "Runs as shutdown-allowed tracked cleanup; installer handoff suppresses reopen.",
       "findingStatus": "none",
@@ -2621,8 +2621,6 @@
       "signature": "pub(crate) async fn acquire_download_slot(&self) -> Result<OwnedSemaphorePermit, String>",
       "sourceDigest": "0192fa5ec7b510a83003ce7eef86adf4d120a31879850056b204b83227097e94",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Acquires one download capacity permit unless shutdown wins.",
       "callers": [
         "scheduling::run_registered_download",
         "soak_harness::run_cycle_job"
@@ -2652,6 +2650,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/capacity.rs:6-19. Observed effect: Waits in the download semaphore queue and, on success, decrements available capacity until the returned permit drops. Observed lock/guard boundary: Acquires no lifecycle mutex; synchronization is internal to CancellationToken and Semaphore."
       ],
+      "purpose": "Acquires one download capacity permit unless shutdown wins.",
       "output": "Owned permit or scheduler error string.",
       "cancellation": "Biased shutdown select and precheck prevent starting after shutdown is visible.",
       "findingStatus": "none",
@@ -2660,7 +2659,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::capacity::impl LifecycleCoordinator::acquire_download_slot is reviewed for src/lifecycle/capacity.rs; the controlling retained condition is: Permit lifetime encloses one registered download execution."
+      "notes": "lifecycle::capacity::impl LifecycleCoordinator::acquire_download_slot is reviewed for src/lifecycle/capacity.rs; the controlling retained condition is: Permit lifetime encloses one registered download execution.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/capacity.rs::lifecycle::capacity::impl LifecycleCoordinator::acquire_inspection[cfg=all]",
@@ -2674,8 +2674,6 @@
       "signature": "pub(crate) async fn acquire_inspection( &self, job: &DownloadJob, ) -> Result<Option<OwnedSemaphorePermit>, String>",
       "sourceDigest": "83ede2297352cc7c45c2a465d41d4d3e462cb8abe3aa2c65d4fbdbd0baa2a5b5",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Acquires one inspection permit unless job cancellation or shutdown wins.",
       "callers": [
         "services::inspection::execute_inspection"
       ],
@@ -2703,6 +2701,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/capacity.rs:21-36. Observed effect: Waits in the inspection semaphore queue and, on success, decrements available capacity until the returned permit drops. Observed lock/guard boundary: Acquires no lifecycle mutex; synchronization is internal to job/global tokens and Semaphore."
       ],
+      "purpose": "Acquires one inspection permit unless job cancellation or shutdown wins.",
       "output": "Optional owned permit or scheduler error string.",
       "cancellation": "Biased select observes job cancellation and global shutdown.",
       "findingStatus": "none",
@@ -2711,7 +2710,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::capacity::impl LifecycleCoordinator::acquire_inspection is reviewed for src/lifecycle/capacity.rs; the controlling retained condition is: None means cancellation/closure, not capacity failure."
+      "notes": "lifecycle::capacity::impl LifecycleCoordinator::acquire_inspection is reviewed for src/lifecycle/capacity.rs; the controlling retained condition is: None means cancellation/closure, not capacity failure.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/capacity.rs::lifecycle::capacity::impl LifecycleCoordinator::acquire_conversion[cfg=all]",
@@ -2725,8 +2725,6 @@
       "signature": "pub(crate) async fn acquire_conversion( &self, job: &DownloadJob, ) -> Result<Option<OwnedSemaphorePermit>, String>",
       "sourceDigest": "9fd24f75014b9070f9875004fca9f212d4d04b371dc5d2f3fbdfc74fa94b30be",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Acquires one WebM conversion permit unless job cancellation or shutdown wins.",
       "callers": [
         "downloader::engine::run_webm_download"
       ],
@@ -2754,6 +2752,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/capacity.rs:38-53. Observed effect: Waits in the conversion semaphore queue and, on success, decrements available capacity until the returned permit drops. Observed lock/guard boundary: Acquires no lifecycle mutex; synchronization is internal to job/global tokens and Semaphore."
       ],
+      "purpose": "Acquires one WebM conversion permit unless job cancellation or shutdown wins.",
       "output": "Optional owned permit or scheduler error string.",
       "cancellation": "Biased select observes job cancellation and global shutdown.",
       "findingStatus": "none",
@@ -2762,7 +2761,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::capacity::impl LifecycleCoordinator::acquire_conversion is reviewed for src/lifecycle/capacity.rs; the controlling retained condition is: None means cancellation/closure, not conversion failure."
+      "notes": "lifecycle::capacity::impl LifecycleCoordinator::acquire_conversion is reviewed for src/lifecycle/capacity.rs; the controlling retained condition is: None means cancellation/closure, not conversion failure.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/publication.rs::lifecycle::publication::impl LifecycleCoordinator::register_update[cfg=all]",
@@ -2776,8 +2776,6 @@
       "signature": "pub(crate) fn register_update( &self, operation_id: String, kind: OperationKind, ) -> Result<(TrackedUpdate, UpdateTaskContext), AppError>",
       "sourceDigest": "0a6b564bf8e28b770d43ef7974586de297300283ab794f6b7e7d501ea4342d9d",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Atomically registers one tracked update task and its cancellation/publication record before durable update creation.",
       "callers": [
         "services::maintenance::acquire_app_maintenance"
       ],
@@ -2809,6 +2807,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/publication.rs:12-72. Observed effect: Allocates task ID and inserts task/update registry records. Observed lock/guard boundary: Holds only synchronous registry mutex; no await."
       ],
+      "purpose": "Atomically registers one tracked update task and its cancellation/publication record before durable update creation.",
       "output": "TrackedUpdate plus UpdateTaskContext, or AppError.",
       "cancellation": "Context token is later signalled by cancel_update/shutdown unless publication protects it.",
       "findingStatus": "none",
@@ -2817,7 +2816,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::publication::impl LifecycleCoordinator::register_update is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: Task and update record are inserted in one critical section."
+      "notes": "lifecycle::publication::impl LifecycleCoordinator::register_update is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: Task and update record are inserted in one critical section.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/publication.rs::lifecycle::publication::impl LifecycleCoordinator::cancel_update[cfg=all]",
@@ -2831,8 +2831,6 @@
       "signature": "pub(crate) fn cancel_update(&self, operation_id: &str) -> Result<UpdateCancellation, AppError>",
       "sourceDigest": "928c467b7b1b91d23d75b4d0808dd8b9961bc101e7f5ffcef7f5b4353f3a43d2",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Records update cancellation and signals immediately unless an active or committed publication protects it.",
       "callers": [
         "lifecycle::admission::impl LifecycleCoordinator::cancel",
         "services::operations::cancel_operation"
@@ -2863,6 +2861,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/publication.rs:74-92. Observed effect: Sets cancel_requested and may cancel the update token after releasing registry. Observed lock/guard boundary: Synchronous registry mutex only."
       ],
+      "purpose": "Records update cancellation and signals immediately unless an active or committed publication protects it.",
       "output": "Requested or DeferredPublication, or AppError.",
       "cancellation": "Active publication defers cancellation; published commit makes cancellation permanently deferred until terminal finalization.",
       "findingStatus": "none",
@@ -2871,7 +2870,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::publication::impl LifecycleCoordinator::cancel_update is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: No token is cancelled while registry mutex is held."
+      "notes": "lifecycle::publication::impl LifecycleCoordinator::cancel_update is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: No token is cancelled while registry mutex is held.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/publication.rs::lifecycle::publication::impl UpdateTaskContext::is_cancelled[cfg=all]",
@@ -2885,8 +2885,6 @@
       "signature": "pub(crate) fn is_cancelled(&self) -> bool",
       "sourceDigest": "8b9516c8a78fcd09d50a425caded3ea15cfdffafcb4bb87ff93097892c9b169d",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Reads the update-specific cancellation token.",
       "callers": [
         "runtime update checkpoints",
         "updater preparation checkpoints",
@@ -2918,6 +2916,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/publication.rs:96-98. Observed effect: Performs one nonmutating token-state read. Observed lock/guard boundary: Acquires no lifecycle registry or async mutex; CancellationToken supplies its own atomic state."
       ],
+      "purpose": "Reads the update-specific cancellation token.",
       "output": "Boolean.",
       "cancellation": "Nonblocking cancellation observation.",
       "findingStatus": "none",
@@ -2926,7 +2925,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::publication::impl UpdateTaskContext::is_cancelled is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: Published protection controls when the token is signalled, not this read."
+      "notes": "lifecycle::publication::impl UpdateTaskContext::is_cancelled is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: Published protection controls when the token is signalled, not this read.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/publication.rs::lifecycle::publication::impl UpdateTaskContext::cancelled[cfg=all]",
@@ -2940,8 +2940,6 @@
       "signature": "pub(crate) async fn cancelled(&self)",
       "sourceDigest": "2f22a7a1200b40c21469d6e4c1833b1c4c0df89fad113709e8f41893ef89d3b9",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Waits for update-specific cancellation.",
       "callers": [
         "runtime::update_downloader_runtime_inner",
         "runtime::download_archive",
@@ -2973,6 +2971,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/publication.rs:100-102. Observed effect: Registers and awaits a waiter on the operation-specific cancellation token without signalling it. Observed lock/guard boundary: Acquires no lifecycle registry or async mutex; waiting is internal to CancellationToken."
       ],
+      "purpose": "Waits for update-specific cancellation.",
       "output": "Unit after cancellation.",
       "cancellation": "Cancellation-safe CancellationToken wait.",
       "findingStatus": "none",
@@ -2981,7 +2980,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::publication::impl UpdateTaskContext::cancelled is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: Only eligible cancellation paths signal the token."
+      "notes": "lifecycle::publication::impl UpdateTaskContext::cancelled is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: Only eligible cancellation paths signal the token.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/publication.rs::lifecycle::publication::impl UpdateTaskContext::check_cancelled[cfg=all]",
@@ -2995,8 +2995,6 @@
       "signature": "pub(crate) fn check_cancelled(&self) -> Result<(), UpdateRunError>",
       "sourceDigest": "ab799254c79070a72b259874b8ba146b7b2287dfdcbf61584f72ba5666177c1d",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Converts update-token state into typed UpdateRunError.",
       "callers": [
         "runtime::update_downloader_runtime_inner",
         "runtime::extract_runtime_zip callback",
@@ -3029,6 +3027,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/publication.rs:104-110. Observed effect: Reads token state and constructs a typed result without changing cancellation or registry state. Observed lock/guard boundary: Acquires no lifecycle registry or async mutex; it delegates to is_cancelled."
       ],
+      "purpose": "Converts update-token state into typed UpdateRunError.",
       "output": "Unit or UpdateRunError::Cancelled.",
       "cancellation": "Synchronous checkpoint.",
       "findingStatus": "none",
@@ -3037,7 +3036,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::publication::impl UpdateTaskContext::check_cancelled is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: Cancellation remains distinguishable from operational failure."
+      "notes": "lifecycle::publication::impl UpdateTaskContext::check_cancelled is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: Cancellation remains distinguishable from operational failure.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/publication.rs::lifecycle::publication::impl UpdateTaskContext::enter_publication[cfg=all]",
@@ -3051,8 +3051,6 @@
       "signature": "pub(crate) fn enter_publication( &self, kind: PublicationKind, ) -> Result<PublicationGuard, UpdateRunError>",
       "sourceDigest": "2d075dce61653c94162b7f03a6b8b1553d698684e2969d7e08dcbb1cd7510f3a",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Validates the update/publication pairing and acquires registry protection for a commit or handoff transaction.",
       "callers": [
         "runtime::update_downloader_runtime_inner RuntimeCommit",
         "updater::prepare_app_update_inner InstallerCache",
@@ -3085,6 +3083,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/publication.rs:112-143. Observed effect: Increments update and global publication counters. Observed lock/guard boundary: Synchronous registry mutex only."
       ],
+      "purpose": "Validates the update/publication pairing and acquires registry protection for a commit or handoff transaction.",
       "output": "PublicationGuard or UpdateRunError.",
       "cancellation": "Cancellation requested before entry wins; after entry it is deferred until guard release unless commit latches publication.",
       "findingStatus": "none",
@@ -3093,7 +3092,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::publication::impl UpdateTaskContext::enter_publication is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: OperationKind permits only its declared publication phases."
+      "notes": "lifecycle::publication::impl UpdateTaskContext::enter_publication is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: OperationKind permits only its declared publication phases.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/publication.rs::lifecycle::publication::impl PublicationGuard::commit[cfg=all]",
@@ -3107,8 +3107,6 @@
       "signature": "pub(crate) fn commit(mut self)",
       "sourceDigest": "99f866b18f9ed96135b83b617f15d4e676f3f82bc614d8799e8a17de23a34c83",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Latches successful runtime publication or installer handoff, then releases publication protection.",
       "callers": [
         "runtime::update_downloader_runtime_inner after pointer publication",
         "services::updates::launch_verified_installer after process spawn"
@@ -3140,6 +3138,7 @@
       "evidence": [
         "No current production path can poison the registry mutex; InstallerHandoff also stores the permanent-close atomic before registry accounting and release."
       ],
+      "purpose": "Latches successful runtime publication or installer handoff, then releases publication protection.",
       "output": "Unit.",
       "cancellation": "A committed RuntimeCommit/Handoff wins late cancellation; InstallerCache commit intentionally does not latch app publication.",
       "findingStatus": "none",
@@ -3148,7 +3147,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::publication::impl PublicationGuard::commit is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: Installer handoff flag is stored before protection release."
+      "notes": "lifecycle::publication::impl PublicationGuard::commit is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: Installer handoff flag is stored before protection release.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/publication.rs::lifecycle::publication::impl PublicationGuard::release_inner[cfg=all]",
@@ -3162,8 +3162,6 @@
       "signature": "fn release_inner(&mut self)",
       "sourceDigest": "0fd9b469dbc14ee3229e6dd7ed78a9d1d549c455b3fbd48281f84d8cb813127b",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Releases one publication count, applies deferred cancellation for an uncommitted update, and removes inactive records.",
       "callers": [
         "lifecycle::publication::impl PublicationGuard::commit",
         "lifecycle::publication::impl Drop for PublicationGuard::drop"
@@ -3196,6 +3194,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/publication.rs:168-192. Observed effect: Decrements counters, may remove update record, may signal update token, and notifies task waiters. Observed lock/guard boundary: Synchronous registry mutex; cancellation token signalled after unlock."
       ],
+      "purpose": "Releases one publication count, applies deferred cancellation for an uncommitted update, and removes inactive records.",
       "output": "Unit.",
       "cancellation": "Uncommitted final publication release delivers any deferred cancellation.",
       "findingStatus": "none",
@@ -3204,7 +3203,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::publication::impl PublicationGuard::release_inner is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: Counters use saturating decrement defensively."
+      "notes": "lifecycle::publication::impl PublicationGuard::release_inner is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: Counters use saturating decrement defensively.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/publication.rs::impl Drop for PublicationGuard[trait-impl,cfg=all]",
@@ -3218,8 +3218,6 @@
       "signature": "impl Drop for PublicationGuard",
       "sourceDigest": "e0c7301f8f9c91db574d578578d7043ff48b2207f411d76e3cf1a6cc149fe54e",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Declares RAII release for an uncommitted publication count through PublicationGuard::drop.",
       "callers": [
         "Rust drop glue for guards created by UpdateTaskContext::enter_publication"
       ],
@@ -3248,6 +3246,7 @@
       "evidence": [
         "The implementation contains only PublicationGuard::drop, which calls release_inner on the same mutable guard."
       ],
+      "purpose": "Declares RAII release for an uncommitted publication count through PublicationGuard::drop.",
       "output": "Drop trait implementation whose destructor returns unit.",
       "cancellation": "Cancellation or unwind drops an uncommitted guard and releases protection before the enclosing update task unregisters.",
       "findingStatus": "none",
@@ -3256,7 +3255,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "impl Drop for PublicationGuard is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: The destructor releases protection exactly once."
+      "notes": "impl Drop for PublicationGuard is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: The destructor releases protection exactly once.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/publication.rs::lifecycle::publication::impl Drop for PublicationGuard::drop[cfg=all]",
@@ -3270,8 +3270,6 @@
       "signature": "fn drop(&mut self)",
       "sourceDigest": "f8372f75ec41a17f244410c45e5f27a09b72517c34793e7b04bb9852b8a5ee1a",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "RAII rollback of publication protection when commit is not reached.",
       "callers": [
         "Rust drop glue for guards created by UpdateTaskContext::enter_publication"
       ],
@@ -3300,6 +3298,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/publication.rs:196-198. Observed effect: Calls release_inner. Observed lock/guard boundary: Delegates registry locking to release_inner."
       ],
+      "purpose": "RAII rollback of publication protection when commit is not reached.",
       "output": "Unit.",
       "cancellation": "Makes cancellation or unwind release protection and deliver deferred cancellation.",
       "findingStatus": "none",
@@ -3308,7 +3307,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::publication::impl Drop for PublicationGuard::drop is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: Drop is idempotent after commit disarms the guard."
+      "notes": "lifecycle::publication::impl Drop for PublicationGuard::drop is reviewed for src/lifecycle/publication.rs; the controlling retained condition is: Drop is idempotent after commit disarms the guard.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/task_tracking.rs::lifecycle::task_tracking::impl LifecycleCoordinator::spawn_tracked[cfg=all]",
@@ -3322,8 +3322,6 @@
       "signature": "pub(crate) fn spawn_tracked<F>(&self, kind: TrackedTaskKind, future: F) -> Result<(), AppError> where F: Future<Output = ()> + Send + 'static,",
       "sourceDigest": "101cae8651a43bf8eb910be193e3652d61f2eb01979d8695f012fdad59b6349a",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Registers ordinary backend work before spawning it so shutdown accounts for the full task lifetime.",
       "callers": [
         "services::commands::run_tracked_command",
         "services::downloads::spawn_download_workers",
@@ -3359,6 +3357,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/task_tracking.rs:12-22. Observed effect: Registers task and spawns it on Tauri async runtime. Observed lock/guard boundary: Registry lock is released before spawning."
       ],
+      "purpose": "Registers ordinary backend work before spawning it so shutdown accounts for the full task lifetime.",
       "output": "Unit or AppError.",
       "cancellation": "Dropping/aborting spawned future drops guard and unregisters task.",
       "findingStatus": "none",
@@ -3367,7 +3366,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::spawn_tracked is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Registration happens before spawn."
+      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::spawn_tracked is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Registration happens before spawn.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/task_tracking.rs::lifecycle::task_tracking::impl LifecycleCoordinator::spawn_tracked::owned_async_closure#1@17[cfg=all]",
@@ -3382,7 +3382,6 @@
       "sourceDigest": "6674b04bf0f1b6123b4ad896bee20c440b7b08035f3f9862793ab803b46110c3",
       "cfg": [],
       "ownerCall": "spawn",
-      "purpose": "Keeps the RAII task record alive while the ordinary tracked future runs.",
       "callers": [
         "lifecycle::task_tracking::impl LifecycleCoordinator::spawn_tracked"
       ],
@@ -3411,6 +3410,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/task_tracking.rs:17-20. Observed effect: Awaits future; guard Drop unregisters afterward. Observed lock/guard boundary: The wrapper closure acquires no coordinator lock; the caller-supplied future owns any locks it acquires."
       ],
+      "purpose": "Keeps the RAII task record alive while the ordinary tracked future runs.",
       "output": "Unit.",
       "cancellation": "Task abort drops guard and updates accounting.",
       "findingStatus": "none",
@@ -3433,8 +3433,6 @@
       "signature": "pub(crate) fn spawn_startup<F, C>(&self, future: F, on_complete: C) -> Result<(), AppError> where F: Future<Output = Result<(), AppError>> + Send + 'static, C: FnOnce(Result<(), AppError>) + Send + 'static,",
       "sourceDigest": "825195d715c31729ed8f19a68738c02a41386732b93fe4b5dacb2c18d2095873",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Registers and runs the unique startup cleanup, captures panics, publishes one terminal startup outcome, then invokes completion callback.",
       "callers": [
         "bootstrap::start"
       ],
@@ -3466,6 +3464,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/task_tracking.rs:24-63. Observed effect: Sets startup outcome Running, spawns tracked Startup task, later opens admission or stores error and notifies waiters. Observed lock/guard boundary: Registry and startup SyncMutex are never held across async work; open_after_startup owns transition."
       ],
+      "purpose": "Registers and runs the unique startup cleanup, captures panics, publishes one terminal startup outcome, then invokes completion callback.",
       "output": "Unit or AppError.",
       "cancellation": "Shutdown prevents open_after_startup; task remains tracked until callback returns.",
       "findingStatus": "none",
@@ -3474,7 +3473,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::spawn_startup is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Only one startup run can be installed."
+      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::spawn_startup is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Only one startup run can be installed.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/task_tracking.rs::lifecycle::task_tracking::impl LifecycleCoordinator::spawn_startup::owned_async_closure#1@44[cfg=all]",
@@ -3489,7 +3489,6 @@
       "sourceDigest": "a5ef2ba7286bb43c8f16bc9afcb6252181279c917896c40e3af5fe922bc634fa",
       "cfg": [],
       "ownerCall": "spawn",
-      "purpose": "Owns startup cleanup, panic containment, admission opening, outcome publication, callback, and task guard in one spawned future.",
       "callers": [
         "lifecycle::task_tracking::impl LifecycleCoordinator::spawn_startup"
       ],
@@ -3521,6 +3520,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/task_tracking.rs:44-61. Observed effect: Stores terminal startup outcome, notifies waiters, invokes callback, then unregisters task on Drop. Observed lock/guard boundary: No lock held across startup future; later locks startup outcome and transition in separate phases."
       ],
+      "purpose": "Owns startup cleanup, panic containment, admission opening, outcome publication, callback, and task guard in one spawned future.",
       "output": "Unit.",
       "cancellation": "Shutdown prevents admission reopening; external task abort would Drop the guard but is not exposed by API.",
       "findingStatus": "none",
@@ -3543,8 +3543,6 @@
       "signature": "pub(crate) fn spawn_cleanup_continuation<F>(&self, future: F) -> Result<(), AppError> where F: Future<Output = ()> + Send + 'static,",
       "sourceDigest": "40685dce8d43d89f6072f916fbcac0e47ab7b73d161bbe352e9f68f3dda48aa9",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Registers recovery work that is allowed to start after shutdown so Drop paths can finish ownership transactions.",
       "callers": [
         "cancellation::impl Drop for DrainGuard::drop",
         "lifecycle::admission::impl Drop for MaintenanceLease::drop",
@@ -3579,6 +3577,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/task_tracking.rs:65-75. Observed effect: Registers Cleanup task and spawns it. Observed lock/guard boundary: Registry released before spawn."
       ],
+      "purpose": "Registers recovery work that is allowed to start after shutdown so Drop paths can finish ownership transactions.",
       "output": "Unit or AppError.",
       "cancellation": "Continuation is independent of initiating future cancellation.",
       "findingStatus": "none",
@@ -3587,7 +3586,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::spawn_cleanup_continuation is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Cleanup is visible to shutdown task accounting."
+      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::spawn_cleanup_continuation is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Cleanup is visible to shutdown task accounting.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/task_tracking.rs::lifecycle::task_tracking::impl LifecycleCoordinator::spawn_cleanup_continuation::owned_async_closure#1@70[cfg=all]",
@@ -3602,7 +3602,6 @@
       "sourceDigest": "6674b04bf0f1b6123b4ad896bee20c440b7b08035f3f9862793ab803b46110c3",
       "cfg": [],
       "ownerCall": "spawn",
-      "purpose": "Keeps the RAII task record alive while the cleanup continuation future runs.",
       "callers": [
         "lifecycle::task_tracking::impl LifecycleCoordinator::spawn_cleanup_continuation"
       ],
@@ -3631,6 +3630,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/task_tracking.rs:70-73. Observed effect: Awaits future; guard Drop unregisters afterward. Observed lock/guard boundary: The wrapper closure acquires no coordinator lock; the cleanup future owns any locks it acquires."
       ],
+      "purpose": "Keeps the RAII task record alive while the cleanup continuation future runs.",
       "output": "Unit.",
       "cancellation": "Task abort drops guard and updates accounting.",
       "findingStatus": "none",
@@ -3653,8 +3653,6 @@
       "signature": "pub(crate) async fn wait_for_shutdown_tasks( &self, grace: Duration, ) -> Result<(), TrackedTaskTimeout>",
       "sourceDigest": "4dfcfb507a9ebca5e5757b9bcd66c410391aa4e45936ffb7662b777731f2bd39",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Applies the ordinary shutdown grace to tracked work, then waits without a deadline for protected publication commit/rollback before reporting remaining tasks.",
       "callers": [
         "bootstrap::shutdown",
         "lifecycle and state_events regression tests"
@@ -3689,6 +3687,7 @@
       "evidence": [
         "Approved policy explicitly exempts protected publication transactions from the ordinary 15-second grace; zero-grace protected-success test confirms this."
       ],
+      "purpose": "Applies the ordinary shutdown grace to tracked work, then waits without a deadline for protected publication commit/rollback before reporting remaining tasks.",
       "output": "Unit or TrackedTaskTimeout.",
       "cancellation": "Global shutdown has already signalled cancellable work; active publications are intentionally exempt from the ordinary grace.",
       "findingStatus": "none",
@@ -3697,7 +3696,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::wait_for_shutdown_tasks is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Protected commit/rollback is never aborted at grace expiry."
+      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::wait_for_shutdown_tasks is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Protected commit/rollback is never aborted at grace expiry.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/task_tracking.rs::lifecycle::task_tracking::impl LifecycleCoordinator::wait_for_all_producers_done_on_shutdown[cfg=all]",
@@ -3711,8 +3711,6 @@
       "signature": "pub(crate) async fn wait_for_all_producers_done_on_shutdown(&self)",
       "sourceDigest": "66d3ecb60e6eae50c5c25b7ebf97fb412332945189e8f059441edb9c8741dbbe",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Lets the event pump wait for every tracked producer while excluding Events tasks to avoid self-wait.",
       "callers": [
         "state_events::publish_state_events"
       ],
@@ -3743,6 +3741,7 @@
       "evidence": [
         "No current production path can poison the registry mutex; the method excludes Events tasks and arms notification before checking producer records."
       ],
+      "purpose": "Lets the event pump wait for every tracked producer while excluding Events tasks to avoid self-wait.",
       "output": "Unit.",
       "cancellation": "Returns only after shutdown-side producers disappear; does not wait for itself.",
       "findingStatus": "none",
@@ -3751,7 +3750,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::wait_for_all_producers_done_on_shutdown is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Only Events records may remain at return."
+      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::wait_for_all_producers_done_on_shutdown is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Only Events records may remain at return.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/task_tracking.rs::lifecycle::task_tracking::impl LifecycleCoordinator::register_task[cfg=all]",
@@ -3765,8 +3765,6 @@
       "signature": "pub(super) fn register_task( &self, kind: TrackedTaskKind, operation_id: Option<String>, allow_during_shutdown: bool, ) -> Result<TrackedTaskGuard, AppError>",
       "sourceDigest": "1af9067f13450f39af3df3b6043e89c96d6830de781ab9806a3777b101d5a66d",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Creates a registry record and RAII guard for one tracked backend task.",
       "callers": [
         "lifecycle::task_tracking::impl LifecycleCoordinator::spawn_tracked",
         "lifecycle::task_tracking::impl LifecycleCoordinator::spawn_startup",
@@ -3800,6 +3798,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle/task_tracking.rs:130-150. Observed effect: Allocates ID and inserts TaskRecord. Observed lock/guard boundary: Synchronous registry mutex only."
       ],
+      "purpose": "Creates a registry record and RAII guard for one tracked backend task.",
       "output": "TrackedTaskGuard or AppError.",
       "cancellation": "No await; cleanup callers may explicitly opt into late shutdown registration.",
       "findingStatus": "none",
@@ -3808,7 +3807,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::register_task is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Record exists before task spawn."
+      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::register_task is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Record exists before task spawn.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/task_tracking.rs::lifecycle::task_tracking::impl LifecycleCoordinator::wait_for_all_tasks[cfg=all]",
@@ -3822,8 +3822,6 @@
       "signature": "async fn wait_for_all_tasks(&self)",
       "sourceDigest": "6e2eaa0e2d0afed320945019594c0dfe58ec697344c77a71879e50b99fc29ce5",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Waits until the tracked-task registry is empty.",
       "callers": [
         "lifecycle::task_tracking::impl LifecycleCoordinator::wait_for_shutdown_tasks"
       ],
@@ -3852,6 +3850,7 @@
       "evidence": [
         "No current production path can poison the registry mutex; notification is enabled before each emptiness check."
       ],
+      "purpose": "Waits until the tracked-task registry is empty.",
       "output": "Unit.",
       "cancellation": "Tasks are expected to observe shutdown through their own tokens/guards.",
       "findingStatus": "none",
@@ -3860,7 +3859,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::wait_for_all_tasks is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Notification is enabled before emptiness check."
+      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::wait_for_all_tasks is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Notification is enabled before emptiness check.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/task_tracking.rs::lifecycle::task_tracking::impl LifecycleCoordinator::task_diagnostics[cfg=all]",
@@ -3874,8 +3874,6 @@
       "signature": "pub(super) fn task_diagnostics(&self) -> Vec<TrackedTaskDiagnostic>",
       "sourceDigest": "c51aa0f46db12b963b8e08de3fcd7fc41da37b431e1cdd947f1037bf5a314812",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Returns a stable ID-sorted snapshot of tracked work for shutdown timeout evidence.",
       "callers": [
         "lifecycle::task_tracking::impl LifecycleCoordinator::wait_for_shutdown_tasks"
       ],
@@ -3904,6 +3902,7 @@
       "evidence": [
         "No current production path can poison the registry mutex; successful snapshots clone and sort every record by task ID."
       ],
+      "purpose": "Returns a stable ID-sorted snapshot of tracked work for shutdown timeout evidence.",
       "output": "Vector of TrackedTaskDiagnostic.",
       "cancellation": "No cancellation side effect.",
       "findingStatus": "none",
@@ -3912,7 +3911,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::task_diagnostics is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Diagnostics are sorted by task ID."
+      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::task_diagnostics is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Diagnostics are sorted by task ID.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/task_tracking.rs::lifecycle::task_tracking::impl LifecycleCoordinator::registry[cfg=all]",
@@ -3926,8 +3926,6 @@
       "signature": "pub(super) fn registry(&self) -> Result<std::sync::MutexGuard<'_, TaskRegistry>, AppError>",
       "sourceDigest": "d1e02375a061024d18cdf881fd27360d4fa104c761a54e42642e668f02e819d5",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Centralizes fallible access to the synchronous task/update registry.",
       "callers": [
         "open_after_startup",
         "begin_shutdown",
@@ -3972,6 +3970,7 @@
       "evidence": [
         "Reviewed every registry critical section: none invokes user callbacks, awaits, indexes with panic semantics, or contains an explicit panic while holding the mutex."
       ],
+      "purpose": "Centralizes fallible access to the synchronous task/update registry.",
       "output": "MutexGuard or AppError.",
       "cancellation": "No async cancellation point.",
       "findingStatus": "none",
@@ -3980,7 +3979,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::registry is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: No registry guard crosses an await."
+      "notes": "lifecycle::task_tracking::impl LifecycleCoordinator::registry is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: No registry guard crosses an await.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/task_tracking.rs::impl Drop for TrackedTaskGuard[trait-impl,cfg=all]",
@@ -3994,8 +3994,6 @@
       "signature": "impl Drop for TrackedTaskGuard",
       "sourceDigest": "bc1abb64ea3ae18d9535d6295b7f768fd4820a0bb16c532d5f544f41c9473779",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Declares RAII task unregistration through TrackedTaskGuard::drop.",
       "callers": [
         "Rust drop glue for guards returned by register_task and embedded in TrackedUpdate"
       ],
@@ -4025,6 +4023,7 @@
       "evidence": [
         "The implementation contains only TrackedTaskGuard::drop; the method removes exactly self.id and reconciles its linked update record."
       ],
+      "purpose": "Declares RAII task unregistration through TrackedTaskGuard::drop.",
       "output": "Drop trait implementation whose destructor returns unit.",
       "cancellation": "Task completion, cancellation, abort, or unwind all drop the guard and attempt the same registry removal.",
       "findingStatus": "none",
@@ -4033,7 +4032,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "impl Drop for TrackedTaskGuard is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Every guard drop attempts one unregister."
+      "notes": "impl Drop for TrackedTaskGuard is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Every guard drop attempts one unregister.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/task_tracking.rs::lifecycle::task_tracking::impl Drop for TrackedTaskGuard::drop[cfg=all]",
@@ -4047,8 +4047,6 @@
       "signature": "fn drop(&mut self)",
       "sourceDigest": "7a51570532bea31204fd4881f6ec0b82b78b9b57d262c2be58df292f036aa82c",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Unregisters a completed/aborted tracked task and reconciles its update record before waking shutdown waiters.",
       "callers": [
         "Rust drop glue for guards returned by register_task and embedded in TrackedUpdate"
       ],
@@ -4079,6 +4077,7 @@
       "evidence": [
         "No current production path can poison the registry mutex; normal completion, cancellation, abort, and unwind all run this destructor and notify waiters."
       ],
+      "purpose": "Unregisters a completed/aborted tracked task and reconciles its update record before waking shutdown waiters.",
       "output": "Unit.",
       "cancellation": "Executor cancellation/abort is represented by guard Drop.",
       "findingStatus": "none",
@@ -4087,7 +4086,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::task_tracking::impl Drop for TrackedTaskGuard::drop is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Published/active publication record outlives its task guard until safe to remove."
+      "notes": "lifecycle::task_tracking::impl Drop for TrackedTaskGuard::drop is reviewed for src/lifecycle/task_tracking.rs; the controlling retained condition is: Published/active publication record outlives its task guard until safe to remove.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/test_support.rs::lifecycle::test_support::impl LifecycleCoordinator::open_for_test[cfg=test]",
@@ -4103,8 +4103,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Opens a fresh test coordinator directly from Starting without requiring production worker publication.",
       "callers": [
         "lifecycle::tests cancellation/admission/maintenance/publication/shutdown cases listed in tests",
         "cancellation::tests::unwind_drain",
@@ -4155,6 +4153,7 @@
       "evidence": [
         "Current lifecycle/test_support.rs contains the explicit Starting assertion and notification after state drop."
       ],
+      "purpose": "Opens a fresh test coordinator directly from Starting without requiring production worker publication.",
       "output": "Unit; assertion panic if the starting-state precondition is false.",
       "cancellation": "If cancelled while waiting for transition/state, guards release normally and no mode change occurs before assignment.",
       "findingStatus": "none",
@@ -4163,7 +4162,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::test_support::impl LifecycleCoordinator::open_for_test is reviewed for src/lifecycle/test_support.rs; the controlling retained condition is: Test-only direct open preserves transition-before-state order and one-way Starting to Accepting change."
+      "notes": "lifecycle::test_support::impl LifecycleCoordinator::open_for_test is reviewed for src/lifecycle/test_support.rs; the controlling retained condition is: Test-only direct open preserves transition-before-state order and one-way Starting to Accepting change.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/test_support.rs::lifecycle::test_support::impl LifecycleCoordinator::register[cfg=test]",
@@ -4179,8 +4179,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Test-only one-item wrapper around begin_job_admission followed by JobAdmission::publish.",
       "callers": [
         "lifecycle::tests registration/backpressure/drain/publication cases listed in tests",
         "soak_harness::exercise_inherited_pipe"
@@ -4221,6 +4219,7 @@
       "evidence": [
         "Current lifecycle/test_support.rs calls begin_job_admission(1), publishes one owned String, then returns jobs.remove(0)."
       ],
+      "purpose": "Test-only one-item wrapper around begin_job_admission followed by JobAdmission::publish.",
       "output": "Registered DownloadJob or String summary from admission/publication AppError.",
       "cancellation": "Async cancellation before publish drops JobAdmission and releases transition without registration.",
       "findingStatus": "none",
@@ -4229,7 +4228,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::test_support::impl LifecycleCoordinator::register is reviewed for src/lifecycle/test_support.rs; the controlling retained condition is: Reservation and published ID cardinality are both exactly one."
+      "notes": "lifecycle::test_support::impl LifecycleCoordinator::register is reviewed for src/lifecycle/test_support.rs; the controlling retained condition is: Reservation and published ID cardinality are both exactly one.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/test_support.rs::lifecycle::test_support::impl LifecycleCoordinator::active_count[cfg=test]",
@@ -4245,8 +4245,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Returns the current number of lifecycle-registered jobs for test assertions.",
       "callers": [
         "lifecycle::tests::cancellation_waits_for_atomic_job_publication",
         "lifecycle::tests::shutdown_closes_immediately_while_admission_owns_transition_gate",
@@ -4282,6 +4280,7 @@
       "evidence": [
         "Current lifecycle/test_support.rs returns self.inner.state.lock().await.jobs.len()."
       ],
+      "purpose": "Returns the current number of lifecycle-registered jobs for test assertions.",
       "output": "usize equal to jobs.len().",
       "cancellation": "Cancellation while awaiting the state mutex produces no mutation.",
       "findingStatus": "none",
@@ -4290,7 +4289,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::test_support::impl LifecycleCoordinator::active_count is reviewed for src/lifecycle/test_support.rs; the controlling retained condition is: Count reflects registered jobs, independent of durable pending count."
+      "notes": "lifecycle::test_support::impl LifecycleCoordinator::active_count is reviewed for src/lifecycle/test_support.rs; the controlling retained condition is: Count reflects registered jobs, independent of durable pending count.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::startup_gate_blocks_admission_and_worker_claim_until_open[cfg=test]",
@@ -4306,8 +4306,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies Starting rejects job admission and blocks a worker claim until the expected worker record exists and startup opens.",
       "callers": [
         "Rust test harness"
       ],
@@ -4335,6 +4333,7 @@
       "evidence": [
         "Admission fails before open, the claim remains pending, then returns Some after open."
       ],
+      "purpose": "Verifies Starting rejects job admission and blocks a worker claim until the expected worker record exists and startup opens.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "No cancellation is injected; the waiter is joined after opening.",
       "findingStatus": "none",
@@ -4343,7 +4342,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::startup_gate_blocks_admission_and_worker_claim_until_open is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Admission fails before open, the claim remains pending, then returns Some after open."
+      "notes": "lifecycle::tests::startup_gate_blocks_admission_and_worker_claim_until_open is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Admission fails before open, the claim remains pending, then returns Some after open.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::startup_gate_blocks_admission_and_worker_claim_until_open::owned_async_closure#1@19[cfg=test]",
@@ -4360,7 +4360,6 @@
         "test"
       ],
       "ownerCall": "spawn",
-      "purpose": "Waits for one WorkerClaim on a cloned coordinator while startup is closed.",
       "callers": [
         "lifecycle::tests::startup_gate_blocks_admission_and_worker_claim_until_open"
       ],
@@ -4388,6 +4387,7 @@
       "evidence": [
         "Parent test proves this JoinHandle is pending before open and returns Some afterward."
       ],
+      "purpose": "Waits for one WorkerClaim on a cloned coordinator while startup is closed.",
       "output": "Option<WorkerClaim> after unwrapping wait_worker_claim's scheduler Result.",
       "cancellation": "No cancellation; parent opens startup and joins the task.",
       "findingStatus": "none",
@@ -4412,8 +4412,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies the tracked startup future opens admission, reports success, and remains accounted through its completion callback.",
       "callers": [
         "Rust test harness"
       ],
@@ -4441,6 +4439,7 @@
       "evidence": [
         "Callback returns startup success before a new job is admitted, and shutdown accounting reaches empty."
       ],
+      "purpose": "Verifies the tracked startup future opens admission, reports success, and remains accounted through its completion callback.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Shutdown cancels the persistent Worker; startup itself completes normally.",
       "findingStatus": "none",
@@ -4449,7 +4448,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::tracked_startup_task_opens_admission_before_it_unregisters is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Callback returns startup success before a new job is admitted, and shutdown accounting reaches empty."
+      "notes": "lifecycle::tests::tracked_startup_task_opens_admission_before_it_unregisters is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Callback returns startup success before a new job is admitted, and shutdown accounting reaches empty.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::tracked_startup_task_opens_admission_before_it_unregisters::owned_async_closure#1@33[cfg=test]",
@@ -4466,7 +4466,6 @@
         "test"
       ],
       "ownerCall": "spawn_tracked",
-      "purpose": "Keeps the test Worker task registered until global shutdown cancellation arrives.",
       "callers": [
         "lifecycle::tests::tracked_startup_task_opens_admission_before_it_unregisters"
       ],
@@ -4494,6 +4493,7 @@
       "evidence": [
         "The parent test's final shutdown wait proves the Worker unregisters."
       ],
+      "purpose": "Keeps the test Worker task registered until global shutdown cancellation arrives.",
       "output": "Unit after the cloned global shutdown token is cancelled.",
       "cancellation": "Global shutdown is the only completion signal.",
       "findingStatus": "none",
@@ -4519,7 +4519,6 @@
         "test"
       ],
       "ownerCall": "spawn_startup",
-      "purpose": "Returns immediate startup success to exercise spawn_startup ordering.",
       "callers": [
         "lifecycle::tests::tracked_startup_task_opens_admission_before_it_unregisters"
       ],
@@ -4547,6 +4546,7 @@
       "evidence": [
         "Parent test receives success and immediately admits a job."
       ],
+      "purpose": "Returns immediate startup success to exercise spawn_startup ordering.",
       "output": "Result<(), AppError>::Ok(()) supplied to spawn_startup.",
       "cancellation": "No cancellation point.",
       "findingStatus": "none",
@@ -4572,7 +4572,6 @@
         "test"
       ],
       "ownerCall": "spawn_startup",
-      "purpose": "Forwards the completed startup Result through a oneshot callback.",
       "callers": [
         "lifecycle::tests::tracked_startup_task_opens_admission_before_it_unregisters"
       ],
@@ -4600,6 +4599,7 @@
       "evidence": [
         "Parent test awaits the receiver and unwraps successful startup."
       ],
+      "purpose": "Forwards the completed startup Result through a oneshot callback.",
       "output": "Unit after attempting to send Result<(), AppError> through the oneshot sender.",
       "cancellation": "Synchronous callback has no cancellation point.",
       "findingStatus": "none",
@@ -4624,8 +4624,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies wait_for_startup remains pending while startup cleanup is running and returns the exact stored failure afterward.",
       "callers": [
         "Rust test harness"
       ],
@@ -4653,6 +4651,7 @@
       "evidence": [
         "Waiter is unfinished before release and receives internal_error with the expected summary."
       ],
+      "purpose": "Verifies wait_for_startup remains pending while startup cleanup is running and returns the exact stored failure afterward.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "No token cancellation; a controlled oneshot release completes the startup future with AppError.",
       "findingStatus": "none",
@@ -4661,7 +4660,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::startup_waiter_blocks_during_cleanup_and_receives_failure is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Waiter is unfinished before release and receives internal_error with the expected summary."
+      "notes": "lifecycle::tests::startup_waiter_blocks_during_cleanup_and_receives_failure is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Waiter is unfinished before release and receives internal_error with the expected summary.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::startup_waiter_blocks_during_cleanup_and_receives_failure::owned_async_closure#1@62[cfg=test]",
@@ -4678,7 +4678,6 @@
         "test"
       ],
       "ownerCall": "spawn_startup",
-      "purpose": "Signals startup entry, waits for controlled release, then returns the injected AppError.",
       "callers": [
         "lifecycle::tests::startup_waiter_blocks_during_cleanup_and_receives_failure"
       ],
@@ -4706,6 +4705,7 @@
       "evidence": [
         "Parent test observes the exact internal_error after release."
       ],
+      "purpose": "Signals startup entry, waits for controlled release, then returns the injected AppError.",
       "output": "Result<(), AppError>::Err with summary `Startup recovery failed.` after controlled release.",
       "cancellation": "Dropping finish sender would also release the await; test sends explicitly.",
       "findingStatus": "none",
@@ -4731,7 +4731,6 @@
         "test"
       ],
       "ownerCall": "spawn_startup",
-      "purpose": "Consumes the startup completion callback without additional effects for the failure-waiter test.",
       "callers": [
         "lifecycle::tests::startup_waiter_blocks_during_cleanup_and_receives_failure"
       ],
@@ -4759,6 +4758,7 @@
       "evidence": [
         "Parent test validates failure through wait_for_startup instead of this callback."
       ],
+      "purpose": "Consumes the startup completion callback without additional effects for the failure-waiter test.",
       "output": "Unit after discarding the completed startup Result argument.",
       "cancellation": "Synchronous no-op callback has no cancellation point.",
       "findingStatus": "none",
@@ -4784,7 +4784,6 @@
         "test"
       ],
       "ownerCall": "spawn",
-      "purpose": "Awaits wait_for_startup on a cloned coordinator to prove blocking and stored-failure delivery.",
       "callers": [
         "lifecycle::tests::startup_waiter_blocks_during_cleanup_and_receives_failure"
       ],
@@ -4812,6 +4811,7 @@
       "evidence": [
         "Parent checks unfinished state before release and exact error afterward."
       ],
+      "purpose": "Awaits wait_for_startup on a cloned coordinator to prove blocking and stored-failure delivery.",
       "output": "Result<(), AppError> cloned from the coordinator's terminal startup outcome.",
       "cancellation": "No cancellation; controlled startup completion wakes it.",
       "findingStatus": "none",
@@ -4836,8 +4836,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies shutdown wakes a pre-startup waiter with the typed shutting_down error.",
       "callers": [
         "Rust test harness"
       ],
@@ -4865,6 +4863,7 @@
       "evidence": [
         "Returned AppError code is exactly shutting_down."
       ],
+      "purpose": "Verifies shutdown wakes a pre-startup waiter with the typed shutting_down error.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Global shutdown, rather than startup completion, terminates the wait.",
       "findingStatus": "none",
@@ -4873,7 +4872,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::startup_waiter_returns_typed_shutdown_error is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Returned AppError code is exactly shutting_down."
+      "notes": "lifecycle::tests::startup_waiter_returns_typed_shutdown_error is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Returned AppError code is exactly shutting_down.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::shutdown_during_startup_never_reopens_admission[cfg=test]",
@@ -4889,8 +4889,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies shutdown during Starting prevents explicit open, new admission, and worker claims.",
       "callers": [
         "Rust test harness"
       ],
@@ -4918,6 +4916,7 @@
       "evidence": [
         "open_after_startup and begin_job_admission fail, while wait_worker_claim returns None."
       ],
+      "purpose": "Verifies shutdown during Starting prevents explicit open, new admission, and worker claims.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Global shutdown closes every gate; no separate cancellation is injected.",
       "findingStatus": "none",
@@ -4926,7 +4925,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::shutdown_during_startup_never_reopens_admission is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: open_after_startup and begin_job_admission fail, while wait_worker_claim returns None."
+      "notes": "lifecycle::tests::shutdown_during_startup_never_reopens_admission is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: open_after_startup and begin_job_admission fail, while wait_worker_claim returns None.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::cancellation_waits_for_atomic_job_publication[cfg=test]",
@@ -4942,8 +4942,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies absent-ID cancellation waits behind JobAdmission and cancels the job immediately after atomic publication.",
       "callers": [
         "Rust test harness"
       ],
@@ -4971,6 +4969,7 @@
       "evidence": [
         "Cancellation is unfinished before publish, returned job is cancelled afterward, and active count reaches zero."
       ],
+      "purpose": "Verifies absent-ID cancellation waits behind JobAdmission and cancels the job immediately after atomic publication.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "The cancellation future blocks until publication releases the transition, then signals the published job.",
       "findingStatus": "none",
@@ -4979,7 +4978,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::cancellation_waits_for_atomic_job_publication is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Cancellation is unfinished before publish, returned job is cancelled afterward, and active count reaches zero."
+      "notes": "lifecycle::tests::cancellation_waits_for_atomic_job_publication is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Cancellation is unfinished before publish, returned job is cancelled afterward, and active count reaches zero.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::cancellation_waits_for_atomic_job_publication::owned_async_closure#1@116[cfg=test]",
@@ -4996,7 +4996,6 @@
         "test"
       ],
       "ownerCall": "spawn",
-      "purpose": "Signals that cancellation started, then attempts to cancel an ID reserved by JobAdmission.",
       "callers": [
         "lifecycle::tests::cancellation_waits_for_atomic_job_publication"
       ],
@@ -5024,6 +5023,7 @@
       "evidence": [
         "Parent proves the closure remains pending before publish and succeeds afterward."
       ],
+      "purpose": "Signals that cancellation started, then attempts to cancel an ID reserved by JobAdmission.",
       "output": "Result<(), AppError> from cancelling the reserved operation ID.",
       "cancellation": "Cancellation is the operation under test; parent controls release by publishing admission.",
       "findingStatus": "none",
@@ -5048,8 +5048,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies fast-path cancellation of an existing job does not wait for a WorkerClaim transition guard.",
       "callers": [
         "Rust test harness"
       ],
@@ -5077,6 +5075,7 @@
       "evidence": [
         "The cancellation call completes within 100 ms and the job reports cancelled."
       ],
+      "purpose": "Verifies fast-path cancellation of an existing job does not wait for a WorkerClaim transition guard.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Job token cancellation must complete before the timeout despite the held claim.",
       "findingStatus": "none",
@@ -5085,7 +5084,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::cancellation_signals_a_registered_job_while_worker_claim_is_held is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: The cancellation call completes within 100 ms and the job reports cancelled."
+      "notes": "lifecycle::tests::cancellation_signals_a_registered_job_while_worker_claim_is_held is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: The cancellation call completes within 100 ms and the job reports cancelled.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::shutdown_closes_immediately_while_admission_owns_transition_gate[cfg=test]",
@@ -5101,8 +5101,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies shutdown bypasses a held JobAdmission transition and makes subsequent publication fail atomically.",
       "callers": [
         "Rust test harness"
       ],
@@ -5130,6 +5128,7 @@
       "evidence": [
         "Shutdown completes within 100 ms, publish returns shutting_down, and no job is registered."
       ],
+      "purpose": "Verifies shutdown bypasses a held JobAdmission transition and makes subsequent publication fail atomically.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Global shutdown wins over the outstanding admission reservation.",
       "findingStatus": "none",
@@ -5138,7 +5137,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::shutdown_closes_immediately_while_admission_owns_transition_gate is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Shutdown completes within 100 ms, publish returns shutting_down, and no job is registered."
+      "notes": "lifecycle::tests::shutdown_closes_immediately_while_admission_owns_transition_gate is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Shutdown completes within 100 ms, publish returns shutting_down, and no job is registered.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::shutdown_after_worker_claim_returns_the_existing_job_cancelled[cfg=test]",
@@ -5154,8 +5154,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies a WorkerClaim held across shutdown may resolve only the already registered job and returns it cancelled.",
       "callers": [
         "Rust test harness"
       ],
@@ -5183,6 +5181,7 @@
       "evidence": [
         "The existing job resolves successfully and is_cancelled is true."
       ],
+      "purpose": "Verifies a WorkerClaim held across shutdown may resolve only the already registered job and returns it cancelled.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Global shutdown signals the job before registered_job returns it.",
       "findingStatus": "none",
@@ -5191,7 +5190,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::shutdown_after_worker_claim_returns_the_existing_job_cancelled is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: The existing job resolves successfully and is_cancelled is true."
+      "notes": "lifecycle::tests::shutdown_after_worker_claim_returns_the_existing_job_cancelled is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: The existing job resolves successfully and is_cancelled is true.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::batch_admission_and_maintenance_cannot_partially_interleave[cfg=test]",
@@ -5207,8 +5207,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies a three-job admission batch publishes atomically before competing maintenance can inspect active jobs.",
       "callers": [
         "Rust test harness"
       ],
@@ -5236,6 +5234,7 @@
       "evidence": [
         "Maintenance remains blocked before publish, then returns busy and active_ids contains the full sorted batch."
       ],
+      "purpose": "Verifies a three-job admission batch publishes atomically before competing maintenance can inspect active jobs.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "No cancellation; barrier and yield establish the intended contention window.",
       "findingStatus": "none",
@@ -5244,7 +5243,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::batch_admission_and_maintenance_cannot_partially_interleave is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Maintenance remains blocked before publish, then returns busy and active_ids contains the full sorted batch."
+      "notes": "lifecycle::tests::batch_admission_and_maintenance_cannot_partially_interleave is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Maintenance remains blocked before publish, then returns busy and active_ids contains the full sorted batch.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::batch_admission_and_maintenance_cannot_partially_interleave::owned_async_closure#1@191[cfg=test]",
@@ -5261,7 +5261,6 @@
         "test"
       ],
       "ownerCall": "spawn",
-      "purpose": "Waits at a barrier, then attempts maintenance while a batch JobAdmission holds transition.",
       "callers": [
         "lifecycle::tests::batch_admission_and_maintenance_cannot_partially_interleave"
       ],
@@ -5289,6 +5288,7 @@
       "evidence": [
         "Parent proves pending contention and then receives busy because all three jobs published."
       ],
+      "purpose": "Waits at a barrier, then attempts maintenance while a batch JobAdmission holds transition.",
       "output": "Result<MaintenanceLease, AppError> from the contending maintenance acquisition.",
       "cancellation": "No cancellation; batch publication releases the transition.",
       "findingStatus": "none",
@@ -5313,8 +5313,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies repeated cancellation is idempotent while a job is registered and becomes not-found after finish.",
       "callers": [
         "Rust test harness"
       ],
@@ -5342,6 +5340,7 @@
       "evidence": [
         "Both registered cancellations succeed, post-finish cancellation fails, and active count is zero."
       ],
+      "purpose": "Verifies repeated cancellation is idempotent while a job is registered and becomes not-found after finish.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "CancellationToken signaling is repeated without changing the outcome.",
       "findingStatus": "none",
@@ -5350,7 +5349,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::cancellation_is_idempotent_until_a_registered_job_finishes is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Both registered cancellations succeed, post-finish cancellation fails, and active count is zero."
+      "notes": "lifecycle::tests::cancellation_is_idempotent_until_a_registered_job_finishes is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Both registered cancellations succeed, post-finish cancellation fails, and active count is zero.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::duplicate_ids_and_active_jobs_exclude_maintenance[cfg=test]",
@@ -5366,8 +5366,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies duplicate job IDs and active jobs reject registration/maintenance, while lease release restores admission.",
       "callers": [
         "Rust test harness"
       ],
@@ -5395,6 +5393,7 @@
       "evidence": [
         "Duplicate and paused registration fail; active job excludes maintenance; post-release registration succeeds."
       ],
+      "purpose": "Verifies duplicate job IDs and active jobs reject registration/maintenance, while lease release restores admission.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "No cancellation; lease consumption performs the controlled resume.",
       "findingStatus": "none",
@@ -5403,7 +5402,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::duplicate_ids_and_active_jobs_exclude_maintenance is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Duplicate and paused registration fail; active job excludes maintenance; post-release registration succeeds."
+      "notes": "lifecycle::tests::duplicate_ids_and_active_jobs_exclude_maintenance is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Duplicate and paused registration fail; active job excludes maintenance; post-release registration succeeds.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::download_and_conversion_slots_preserve_backpressure[cfg=test]",
@@ -5419,8 +5419,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies two download permits and one conversion permit enforce independent configured backpressure.",
       "callers": [
         "Rust test harness"
       ],
@@ -5448,6 +5446,7 @@
       "evidence": [
         "Extra acquisitions time out while full and complete after their matching permit drops."
       ],
+      "purpose": "Verifies two download permits and one conversion permit enforce independent configured backpressure.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "No cancellation; 10 ms timeouts prove blocking without terminating the pinned acquisition futures.",
       "findingStatus": "none",
@@ -5456,7 +5455,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::download_and_conversion_slots_preserve_backpressure is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Extra acquisitions time out while full and complete after their matching permit drops."
+      "notes": "lifecycle::tests::download_and_conversion_slots_preserve_backpressure is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Extra acquisitions time out while full and complete after their matching permit drops.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::cancel_all_cannot_release_an_update_maintenance_lease[cfg=test]",
@@ -5472,8 +5472,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies cancel-all cannot enter or reopen admission while a maintenance lease owns Paused mode.",
       "callers": [
         "Rust test harness"
       ],
@@ -5501,6 +5499,7 @@
       "evidence": [
         "Drain and paused registration fail; registration succeeds only after lease release."
       ],
+      "purpose": "Verifies cancel-all cannot enter or reopen admission while a maintenance lease owns Paused mode.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "No job cancellation occurs because begin_cancel_all is rejected in Paused mode.",
       "findingStatus": "none",
@@ -5509,7 +5508,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::cancel_all_cannot_release_an_update_maintenance_lease is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Drain and paused registration fail; registration succeeds only after lease release."
+      "notes": "lifecycle::tests::cancel_all_cannot_release_an_update_maintenance_lease is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Drain and paused registration fail; registration succeeds only after lease release.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::late_cancel_all_completion_resumes_the_same_generation[cfg=test]",
@@ -5525,8 +5525,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies the owning drain ticket resumes admission only after its registered job finishes.",
       "callers": [
         "Rust test harness"
       ],
@@ -5554,6 +5552,7 @@
       "evidence": [
         "Matching ticket reports Idle, resume returns true, and the resumed job is not cancelled."
       ],
+      "purpose": "Verifies the owning drain ticket resumes admission only after its registered job finishes.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "begin_cancel_all signals the job; no command timeout or task abort is involved.",
       "findingStatus": "none",
@@ -5562,7 +5561,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::late_cancel_all_completion_resumes_the_same_generation is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Matching ticket reports Idle, resume returns true, and the resumed job is not cancelled."
+      "notes": "lifecycle::tests::late_cancel_all_completion_resumes_the_same_generation is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Matching ticket reports Idle, resume returns true, and the resumed job is not cancelled.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::a_second_cancel_all_cannot_share_or_resume_an_active_generation[cfg=test]",
@@ -5578,8 +5578,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies a second cancel-all is rejected and cannot obtain authority over the active drain generation.",
       "callers": [
         "Rust test harness"
       ],
@@ -5607,6 +5605,7 @@
       "evidence": [
         "Second drain returns busy and the original ticket alone resumes successfully."
       ],
+      "purpose": "Verifies a second cancel-all is rejected and cannot obtain authority over the active drain generation.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "First drain signals the job; the second request performs no additional ownership transfer.",
       "findingStatus": "none",
@@ -5615,7 +5614,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::a_second_cancel_all_cannot_share_or_resume_an_active_generation is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Second drain returns busy and the original ticket alone resumes successfully."
+      "notes": "lifecycle::tests::a_second_cancel_all_cannot_share_or_resume_an_active_generation is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Second drain returns busy and the original ticket alone resumes successfully.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::shutdown_supersedes_a_late_cancel_all_completion[cfg=test]",
@@ -5631,8 +5631,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies shutdown supersedes a live drain ticket and permanently prevents late resumption/admission.",
       "callers": [
         "Rust test harness"
       ],
@@ -5660,6 +5658,7 @@
       "evidence": [
         "wait_for_drain returns SupersededByShutdown, resume is false, and admission fails."
       ],
+      "purpose": "Verifies shutdown supersedes a live drain ticket and permanently prevents late resumption/admission.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Global shutdown replaces drain completion and closes all future admission.",
       "findingStatus": "none",
@@ -5668,7 +5667,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::shutdown_supersedes_a_late_cancel_all_completion is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: wait_for_drain returns SupersededByShutdown, resume is false, and admission fails."
+      "notes": "lifecycle::tests::shutdown_supersedes_a_late_cancel_all_completion is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: wait_for_drain returns SupersededByShutdown, resume is false, and admission fails.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::versioned_maintenance_release_cannot_reopen_shutdown[cfg=test]",
@@ -5684,8 +5684,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies releasing a pre-shutdown maintenance generation cannot overwrite ShuttingDown mode.",
       "callers": [
         "Rust test harness"
       ],
@@ -5713,6 +5711,7 @@
       "evidence": [
         "Admission stays rejected and worker claim returns None after release."
       ],
+      "purpose": "Verifies releasing a pre-shutdown maintenance generation cannot overwrite ShuttingDown mode.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Global shutdown supersedes lease recovery; no job token is involved.",
       "findingStatus": "none",
@@ -5721,7 +5720,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::versioned_maintenance_release_cannot_reopen_shutdown is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Admission stays rejected and worker claim returns None after release."
+      "notes": "lifecycle::tests::versioned_maintenance_release_cannot_reopen_shutdown is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Admission stays rejected and worker claim returns None after release.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::publication_defers_update_cancellation_and_shutdown_deadline[cfg=test]",
@@ -5737,8 +5737,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies an active RuntimeCommit guard defers update cancellation and extends shutdown waiting until rollback releases it.",
       "callers": [
         "Rust test harness"
       ],
@@ -5766,6 +5764,7 @@
       "evidence": [
         "Context is initially uncancelled, zero-grace waiter blocks, and succeeds after guard/task release."
       ],
+      "purpose": "Verifies an active RuntimeCommit guard defers update cancellation and extends shutdown waiting until rollback releases it.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Cancellation is deferred while publications>0, delivered on uncommitted guard Drop, and then allows shutdown accounting to finish.",
       "findingStatus": "none",
@@ -5774,7 +5773,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::publication_defers_update_cancellation_and_shutdown_deadline is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Context is initially uncancelled, zero-grace waiter blocks, and succeeds after guard/task release."
+      "notes": "lifecycle::tests::publication_defers_update_cancellation_and_shutdown_deadline is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Context is initially uncancelled, zero-grace waiter blocks, and succeeds after guard/task release.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::publication_defers_update_cancellation_and_shutdown_deadline::owned_async_closure#1@382[cfg=test]",
@@ -5791,7 +5791,6 @@
         "test"
       ],
       "ownerCall": "spawn",
-      "purpose": "Waits for shutdown task accounting with zero ordinary grace while a publication guard is active.",
       "callers": [
         "lifecycle::tests::publication_defers_update_cancellation_and_shutdown_deadline"
       ],
@@ -5819,6 +5818,7 @@
       "evidence": [
         "Parent proves it is pending before guard Drop and returns Ok after all tracked ownership releases."
       ],
+      "purpose": "Waits for shutdown task accounting with zero ordinary grace while a publication guard is active.",
       "output": "Result<(), TrackedTaskTimeout> from zero-grace shutdown task waiting.",
       "cancellation": "Global shutdown is already active; protected publication intentionally extends the wait.",
       "findingStatus": "none",
@@ -5843,8 +5843,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies committed RuntimeCommit latches publication so a late cancel request does not signal the update context.",
       "callers": [
         "Rust test harness"
       ],
@@ -5872,6 +5870,7 @@
       "evidence": [
         "Published update cannot be cancelled and a new non-handoff job can still register."
       ],
+      "purpose": "Verifies committed RuntimeCommit latches publication so a late cancel request does not signal the update context.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Late cancellation returns DeferredPublication and the context token remains unsignalled.",
       "findingStatus": "none",
@@ -5880,7 +5879,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::committed_publication_cannot_be_cancelled_before_terminal_finalization is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Published update cannot be cancelled and a new non-handoff job can still register."
+      "notes": "lifecycle::tests::committed_publication_cannot_be_cancelled_before_terminal_finalization is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Published update cannot be cancelled and a new non-handoff job can still register.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::committed_installer_handoff_permanently_closes_admission[cfg=test]",
@@ -5896,8 +5896,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies InstallerCache is non-latching while committed InstallerHandoff permanently closes all new work.",
       "callers": [
         "Rust test harness"
       ],
@@ -5925,6 +5923,7 @@
       "evidence": [
         "Post-cache job succeeds; every post-handoff admission path fails/returns None and shutdown drains cleanly."
       ],
+      "purpose": "Verifies InstallerCache is non-latching while committed InstallerHandoff permanently closes all new work.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Cache Drop can deliver deferred cancellation; handoff commit latches closure and is not cancellable.",
       "findingStatus": "none",
@@ -5933,7 +5932,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::committed_installer_handoff_permanently_closes_admission is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Post-cache job succeeds; every post-handoff admission path fails/returns None and shutdown drains cleanly."
+      "notes": "lifecycle::tests::committed_installer_handoff_permanently_closes_admission is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Post-cache job succeeds; every post-handoff admission path fails/returns None and shutdown drains cleanly.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::shutdown_accounts_for_cleanup_and_rejects_unrelated_new_tasks[cfg=test]",
@@ -5949,8 +5949,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies shutdown rejects ordinary late tasks, permits tracked cleanup continuation, and waits for both existing cleanup guards.",
       "callers": [
         "Rust test harness"
       ],
@@ -5978,6 +5976,7 @@
       "evidence": [
         "Waiter remains pending after the first guard drops and succeeds only after the continuation guard drops."
       ],
+      "purpose": "Verifies shutdown rejects ordinary late tasks, permits tracked cleanup continuation, and waits for both existing cleanup guards.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Shutdown closes ordinary registration; cleanup exception remains accountable and waiter is not cancelled.",
       "findingStatus": "none",
@@ -5986,7 +5985,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::shutdown_accounts_for_cleanup_and_rejects_unrelated_new_tasks is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Waiter remains pending after the first guard drops and succeeds only after the continuation guard drops."
+      "notes": "lifecycle::tests::shutdown_accounts_for_cleanup_and_rejects_unrelated_new_tasks is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Waiter remains pending after the first guard drops and succeeds only after the continuation guard drops.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::shutdown_accounts_for_cleanup_and_rejects_unrelated_new_tasks::owned_async_closure#1@480[cfg=test]",
@@ -6003,7 +6003,6 @@
         "test"
       ],
       "ownerCall": "spawn",
-      "purpose": "Waits up to sixty seconds for both tracked cleanup guards to unregister during shutdown.",
       "callers": [
         "lifecycle::tests::shutdown_accounts_for_cleanup_and_rejects_unrelated_new_tasks"
       ],
@@ -6031,6 +6030,7 @@
       "evidence": [
         "Parent proves the waiter remains pending until the second cleanup guard drops."
       ],
+      "purpose": "Waits up to sixty seconds for both tracked cleanup guards to unregister during shutdown.",
       "output": "Result<(), TrackedTaskTimeout> from the sixty-second shutdown accounting wait.",
       "cancellation": "Global shutdown is active; guard Drop notifications drive completion.",
       "findingStatus": "none",
@@ -6055,8 +6055,6 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Verifies producer shutdown waiting excludes the Events task itself but waits for an Admission producer.",
       "callers": [
         "Rust test harness"
       ],
@@ -6084,6 +6082,7 @@
       "evidence": [
         "Producer waiter blocks until Admission drops, returns with Events still tracked, and final shutdown wait succeeds."
       ],
+      "purpose": "Verifies producer shutdown waiting excludes the Events task itself but waits for an Admission producer.",
       "output": "Unit when every assertion passes; otherwise the test future panics.",
       "cancellation": "Shutdown is active throughout; no task token beyond global shutdown is asserted.",
       "findingStatus": "none",
@@ -6092,7 +6091,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle::tests::event_pump_waits_for_producers_without_waiting_for_itself is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Producer waiter blocks until Admission drops, returns with Events still tracked, and final shutdown wait succeeds."
+      "notes": "lifecycle::tests::event_pump_waits_for_producers_without_waiting_for_itself is reviewed for src/lifecycle/tests.rs; the controlling retained condition is: Producer waiter blocks until Admission drops, returns with Events still tracked, and final shutdown wait succeeds.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle/tests.rs::lifecycle::tests::event_pump_waits_for_producers_without_waiting_for_itself::owned_async_closure#1@507[cfg=test]",
@@ -6109,7 +6109,6 @@
         "test"
       ],
       "ownerCall": "spawn",
-      "purpose": "Waits for non-Events tracked producers while intentionally excluding the event-pump record.",
       "callers": [
         "lifecycle::tests::event_pump_waits_for_producers_without_waiting_for_itself"
       ],
@@ -6137,6 +6136,7 @@
       "evidence": [
         "Parent proves pending state with Admission present and completion while Events remains."
       ],
+      "purpose": "Waits for non-Events tracked producers while intentionally excluding the event-pump record.",
       "output": "Unit after all non-Events task records disappear.",
       "cancellation": "Global shutdown is active; producer guard Drop wakes the waiter.",
       "findingStatus": "none",
@@ -6159,8 +6159,6 @@
       "signature": "pub(crate) fn new(store: StateStore, manager: DownloadManager, operation_id: String) -> Self",
       "sourceDigest": "b3c2ae0f83981fa9eb712c214255aa59b70f882b71d36c1c226de7896198b896",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Arms cleanup for a durably created inspection before publication can complete.",
       "callers": [
         "services::inspection::begin_inspection"
       ],
@@ -6188,6 +6186,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle_cleanup.rs:17-25. Observed effect: Stores the supplied StateStore, DownloadManager, and operation ID in an armed in-memory cleanup payload. Observed lock/guard boundary: Acquires no StateStore or lifecycle lock; it only moves clone handles into the payload."
       ],
+      "purpose": "Arms cleanup for a durably created inspection before publication can complete.",
       "output": "Armed InspectionAdmissionGuard.",
       "cancellation": "Drop handles command cancellation or panic after durable creation.",
       "findingStatus": "none",
@@ -6196,7 +6195,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle_cleanup::impl InspectionAdmissionGuard::new is reviewed for src/lifecycle_cleanup.rs; the controlling retained condition is: Every durably admitted inspection has either a published job or an armed cleanup owner."
+      "notes": "lifecycle_cleanup::impl InspectionAdmissionGuard::new is reviewed for src/lifecycle_cleanup.rs; the controlling retained condition is: Every durably admitted inspection has either a published job or an armed cleanup owner.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle_cleanup.rs::lifecycle_cleanup::impl InspectionAdmissionGuard::finalize[cfg=all]",
@@ -6210,8 +6210,6 @@
       "signature": "pub(crate) async fn finalize(mut self, error: AppError) -> AppError",
       "sourceDigest": "6793d10df888d9bd78a182420c4391f50539129364e9351cc39c8bdfd438e8d4",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Runs synchronous async cleanup for a known inspection admission failure and returns the original error.",
       "callers": [
         "services::inspection::begin_inspection publication and task-registration error paths"
       ],
@@ -6239,6 +6237,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle_cleanup.rs:27-32. Observed effect: Cancels, terminalizes, and deregisters the operation. Observed lock/guard boundary: Delegates without holding guard-local or lifecycle locks."
       ],
+      "purpose": "Runs synchronous async cleanup for a known inspection admission failure and returns the original error.",
       "output": "The original AppError.",
       "cancellation": "If this async cleanup is itself cancelled after payload removal, the current caller must be lifecycle tracked; Drop no longer owns it.",
       "findingStatus": "none",
@@ -6247,7 +6246,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle_cleanup::impl InspectionAdmissionGuard::finalize is reviewed for src/lifecycle_cleanup.rs; the controlling retained condition is: Original command error identity is preserved."
+      "notes": "lifecycle_cleanup::impl InspectionAdmissionGuard::finalize is reviewed for src/lifecycle_cleanup.rs; the controlling retained condition is: Original command error identity is preserved.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle_cleanup.rs::lifecycle_cleanup::impl InspectionAdmissionGuard::disarm[cfg=all]",
@@ -6261,8 +6261,6 @@
       "signature": "pub(crate) fn disarm(mut self)",
       "sourceDigest": "ea0812116fabfd6fd55e8a939482d257d70192d7f92d69d1d9a024d1057e3569",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Transfers cleanup responsibility to the normal published inspection path.",
       "callers": [
         "services::inspection::begin_inspection after tracked inspection task publication"
       ],
@@ -6290,6 +6288,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle_cleanup.rs:34-36. Observed effect: Drops the cleanup payload without running recovery. Observed lock/guard boundary: Acquires no lock; it mutates only the exclusively owned Option field."
       ],
+      "purpose": "Transfers cleanup responsibility to the normal published inspection path.",
       "output": "Unit.",
       "cancellation": "Must be called only after publication makes another owner responsible.",
       "findingStatus": "none",
@@ -6298,7 +6297,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle_cleanup::impl InspectionAdmissionGuard::disarm is reviewed for src/lifecycle_cleanup.rs; the controlling retained condition is: Disarm follows successful job publication."
+      "notes": "lifecycle_cleanup::impl InspectionAdmissionGuard::disarm is reviewed for src/lifecycle_cleanup.rs; the controlling retained condition is: Disarm follows successful job publication.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle_cleanup.rs::impl Drop for InspectionAdmissionGuard[trait-impl,cfg=all]",
@@ -6312,8 +6312,6 @@
       "signature": "impl Drop for InspectionAdmissionGuard",
       "sourceDigest": "03e89214a250b26b019d3a69fb67639ad84264249e10f784e57b2c8cafeb1cf6",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Declares RAII cleanup for a durable inspection admission that was not disarmed.",
       "callers": [
         "Rust drop glue for the guard owned by services::inspection::begin_inspection"
       ],
@@ -6342,6 +6340,7 @@
       "evidence": [
         "The implementation contains only InspectionAdmissionGuard::drop; that method takes the payload exactly once before spawning cleanup."
       ],
+      "purpose": "Declares RAII cleanup for a durable inspection admission that was not disarmed.",
       "output": "Drop trait implementation whose destructor returns unit.",
       "cancellation": "Command cancellation or unwind invokes the destructor unless successful publication already consumed and disarmed the guard.",
       "findingStatus": "none",
@@ -6350,7 +6349,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "impl Drop for InspectionAdmissionGuard is reviewed for src/lifecycle_cleanup.rs; the controlling retained condition is: Disarmed guards are inert."
+      "notes": "impl Drop for InspectionAdmissionGuard is reviewed for src/lifecycle_cleanup.rs; the controlling retained condition is: Disarmed guards are inert.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle_cleanup.rs::lifecycle_cleanup::impl Drop for InspectionAdmissionGuard::drop[cfg=all]",
@@ -6364,8 +6364,6 @@
       "signature": "fn drop(&mut self)",
       "sourceDigest": "ecb2c1b4772ef94d3b03b089ec69b039061ba6e5be555fd44294c869509a95d9",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Schedules detached recovery when inspection admission unwinds before disarm.",
       "callers": [
         "Rust drop glue for the guard owned by services::inspection::begin_inspection"
       ],
@@ -6394,6 +6392,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle_cleanup.rs:40-57. Observed effect: Registers cleanup continuation or logs a registration error. Observed lock/guard boundary: No lock held while registering continuation."
       ],
+      "purpose": "Schedules detached recovery when inspection admission unwinds before disarm.",
       "output": "Unit.",
       "cancellation": "Makes the durable-admission window independent of the command future lifetime.",
       "findingStatus": "none",
@@ -6402,7 +6401,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle_cleanup::impl Drop for InspectionAdmissionGuard::drop is reviewed for src/lifecycle_cleanup.rs; the controlling retained condition is: Disarmed guards are inert."
+      "notes": "lifecycle_cleanup::impl Drop for InspectionAdmissionGuard::drop is reviewed for src/lifecycle_cleanup.rs; the controlling retained condition is: Disarmed guards are inert.",
+      "ownerCall": null
     },
     {
       "id": "src/lifecycle_cleanup.rs::lifecycle_cleanup::cleanup_inspection_admission[cfg=all]",
@@ -6416,8 +6416,6 @@
       "signature": "async fn cleanup_inspection_admission(cleanup: InspectionAdmissionCleanup, error: AppError)",
       "sourceDigest": "5fe72be7d78fda7b31de8bbaca56841ff53bdec2a4a3147fd1fe8f6debb8c698",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Cancels, terminalizes as Failed, and deregisters an inspection that did not finish admission.",
       "callers": [
         "lifecycle_cleanup::impl InspectionAdmissionGuard::finalize",
         "impl Drop for InspectionAdmissionGuard::drop cleanup continuation"
@@ -6447,6 +6445,7 @@
       "evidence": [
         "Reviewed source span src/lifecycle_cleanup.rs:60-85. Observed effect: Signals job cancellation, finalizes durable state, logs failures, and removes lifecycle registration. Observed lock/guard boundary: No lifecycle lock spans durable state awaits."
       ],
+      "purpose": "Cancels, terminalizes as Failed, and deregisters an inspection that did not finish admission.",
       "output": "Unit.",
       "cancellation": "Designed to run inside a tracked cleanup continuation when invoked from Drop.",
       "findingStatus": "none",
@@ -6455,7 +6454,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "lifecycle_cleanup::cleanup_inspection_admission is reviewed for src/lifecycle_cleanup.rs; the controlling retained condition is: Lifecycle registration is removed only after finalization was attempted."
+      "notes": "lifecycle_cleanup::cleanup_inspection_admission is reviewed for src/lifecycle_cleanup.rs; the controlling retained condition is: Lifecycle registration is removed only after finalization was attempted.",
+      "ownerCall": null
     },
     {
       "id": "src/scheduling.rs::scheduling::run_registered_download[cfg=all]",
@@ -6469,8 +6469,6 @@
       "signature": "pub(crate) async fn run_registered_download<F, Fut>( store: &StateStore, manager: &DownloadManager, operation_id: &str, job: downloader::process::DownloadJob, run: F, ) -> downloader::DownloadOutcome where F: FnOnce(downloader::process::DownloadJob) -> Fut, Fut: Future<Output = downloader::DownloadOutcome>,",
       "sourceDigest": "f634c01015a1692af2baa8f7743901ca9c9eec94dbe69a2b24a4f8bf87f50095",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Runs one registered download under capacity, cancellation, durable Running transition, and panic containment.",
       "callers": [
         "services::downloads::spawn_download_workers::owned_async_closure#1",
         "backend_lifecycle_tests::cancellation_after_dequeue_before_lookup_never_calls_the_process_factory"
@@ -6502,6 +6500,7 @@
       "evidence": [
         "Reviewed source span src/scheduling.rs:8-68. Observed effect: Acquires and releases a download semaphore permit; writes Running state before invoking the process factory. Observed lock/guard boundary: No lifecycle mutex is held while waiting for capacity, durable state, or process completion."
       ],
+      "purpose": "Runs one registered download under capacity, cancellation, durable Running transition, and panic containment.",
       "output": "Typed DownloadOutcome.",
       "cancellation": "Biased select observes job cancellation before permit acquisition and rechecks after state transition.",
       "findingStatus": "none",
@@ -6510,7 +6509,8 @@
       "reviewer": "/root/phase1_integration_review",
       "reviewedAt": "2026-09-08T23:31:36Z",
       "status": "reviewed",
-      "notes": "scheduling::run_registered_download is reviewed for src/scheduling.rs; the controlling retained condition is: Process factory is never called for a cancelled job."
+      "notes": "scheduling::run_registered_download is reviewed for src/scheduling.rs; the controlling retained condition is: Process factory is never called for a cancelled job.",
+      "ownerCall": null
     }
   ]
 }

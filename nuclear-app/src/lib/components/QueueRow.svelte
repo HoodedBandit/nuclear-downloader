@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { canCancelItem } from '$lib/queue-presentation-helpers';
   import type { QueueItem } from '$lib/frontend-types';
-  import { audioFormats, videoFormats } from '$lib/frontend-types';
+  import { audioFormats, defaultQualities, videoFormats } from '$lib/frontend-types';
   import { isAudioOnlyFormat } from '$lib/queue-logic';
   import {
     canEditFilename,
@@ -35,7 +36,22 @@
     editor: FilenameEditorActions;
   } = $props();
   let titleButton = $state<HTMLButtonElement | null>(null);
+  const canChangeOptions = $derived(
+    (item.infoLoaded && isEditablePendingStatus(item.status)) || canRetryItem(item)
+  );
+  const qualityChoices = $derived(item.infoLoaded ? item.availableQualities : defaultQualities);
   const editing = $derived(editor.state.itemId === item.id);
+  const destination = $derived(
+    item.outputDir?.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, '')
+  );
+  const access = $derived(
+    item.cookieConfig?.enabled
+      ? item.cookieConfig.mode === 'file'
+        ? 'Cookie file'
+        : item.cookieConfig.browser + ' cookies'
+      : ''
+  );
+  const details = $derived([destination, access || 'Cookies off'].filter(Boolean).join(' · '));
   async function editorKeydown(event: KeyboardEvent): Promise<void> {
     if (event.isComposing) return;
     if (event.key === 'Escape') {
@@ -105,8 +121,11 @@
             ><span class="title-text">{getQueueItemDisplayTitle(item)}</span></button
           >
         {:else}<span class="title-text">{getQueueItemDisplayTitle(item)}</span>{/if}
-        <div class="media-meta">
-          <span class="channel">{item.channel || sourceLabel(item.url)}</span
+        <div class="media-meta" title={details}>
+          <span class="channel"
+            >{item.channel || sourceLabel(item.url)}{destination
+              ? ' · ' + (destination.split(/[\\/]/).pop() || destination)
+              : ''}{access ? ' · ' + access : ''}</span
           >{#if item.duration}<span aria-hidden="true">·</span><span class="duration"
               >{formatDuration(item.duration)}</span
             >{/if}
@@ -117,7 +136,7 @@
   <td class="col-options">
     <div class="item-options">
       <span class="col-format"
-        >{#if isEditablePendingStatus(item.status) && item.infoLoaded}<select
+        >{#if canChangeOptions}<select
             value={item.format}
             onchange={(event) => actions.format(item, event.currentTarget.value)}
             aria-label={`Format for ${getQueueItemDisplayTitle(item)}`}
@@ -137,11 +156,13 @@
       >
       <span class="option-dot" aria-hidden="true">·</span>
       <span class="col-quality"
-        >{#if isEditablePendingStatus(item.status) && item.infoLoaded}<select
+        >{#if canChangeOptions}<select
             value={item.quality}
             onchange={(event) => actions.quality(item, event.currentTarget.value)}
             aria-label={`Quality for ${getQueueItemDisplayTitle(item)}`}
-            >{#each item.availableQualities as q (q)}<option value={q}
+            >{#if !qualityChoices.includes(item.quality)}<option value={item.quality}
+                >{item.quality} cap</option
+              >{/if}{#each qualityChoices as q (q)}<option value={q}
                 >{q === 'best' ? 'Best' : q === '2160p' ? '4K' : q}</option
               >{/each}</select
           >{:else}{item.quality === 'best'
@@ -233,7 +254,7 @@
         aria-label={`Download ${getQueueItemDisplayTitle(item)}`}
         title="Download"><Icon name="download" /></button
       >
-    {:else if item.status === 'fetching' || item.status === 'downloading' || item.status === 'postprocessing' || item.status === 'cancelling'}<button
+    {:else if canCancelItem(item)}<button
         class="icon-button row-action"
         onclick={() => actions.cancel(item)}
         disabled={item.status === 'cancelling'}
@@ -242,6 +263,9 @@
       >
     {:else if canRetryItem(item)}<button
         class="row-action retry-action"
+        aria-label={`Retry ${getQueueItemDisplayTitle(item)}`}
+        title="Retry download"
+        disabled={!canStartDownloads}
         onclick={() => actions.retry(item)}
         ><Icon name="retry" size={17} /><span>Retry</span></button
       >

@@ -33,7 +33,7 @@
   runtimeBadgeTitle={() => workflow.badgeTitle()}
   runtimeBadgeText={() => workflow.badgeText()}
   updateDownloaderRuntime={() => workflow.update()}
-  refreshDownloaderRuntime={() => workflow.refresh()}
+  refreshDownloaderRuntime={() => workflow.recheck()}
   {openUpdateModal}
   {handleManualUpdateCheck}
 />

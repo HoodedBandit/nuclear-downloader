@@ -18,11 +18,9 @@ export function createStartupSubsystems(): StartupSubsystems {
 }
 
 export function deriveStartupState(parts: StartupSubsystems): StartupState {
+  if (parts.listeners === 'error') return 'error';
   const values = Object.values(parts);
   if (values.some((value) => value === 'loading')) return 'loading';
-
-  // Without event delivery the renderer cannot reconcile long-running work.
-  if (parts.listeners === 'error') return 'error';
 
   return values.some((value) => value === 'error' || value === 'degraded') ? 'degraded' : 'ready';
 }

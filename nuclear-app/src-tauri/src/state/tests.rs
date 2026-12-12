@@ -12,6 +12,9 @@ use std::sync::Arc;
 use tokio::sync::Notify;
 
 mod playlist_tests;
+mod queue_access_tests;
+mod queue_destination_tests;
+mod queue_output_tests;
 mod queue_rename_tests;
 
 pub(crate) struct TestCommitPause {
@@ -1200,6 +1203,10 @@ async fn exhausted_terminal_save_retries_retain_recovery_intent_until_the_next_c
     );
     let degraded = store.snapshot().unwrap();
     assert!(degraded.persistence_health.degraded);
+    assert_eq!(
+        degraded.queue[0].published_output.as_ref().unwrap().path,
+        "C:\\Downloads\\published.mp4"
+    );
     assert_eq!(
         degraded.queue[0].state,
         crate::models::QueueItemState::Failed

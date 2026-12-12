@@ -26,6 +26,7 @@ export const supportedBrowsers = [
   'chromium'
 ] as const;
 export type BrowserName = (typeof supportedBrowsers)[number];
+export const defaultQualities = ['best', '2160p', '1440p', '1080p', '720p', '480p', '360p'];
 export const videoFormats = ['mp4', 'mkv', 'webm'] as const;
 export const audioFormats = ['mp3', 'flac', 'wav', 'aac', 'opus'] as const;
 export type VideoFormat = (typeof videoFormats)[number];
@@ -52,10 +53,12 @@ export interface PlaylistModal {
 export interface QueueItem {
   id: string;
   downloadId: string | null;
+  latestOperationId?: string | null;
   url: string;
   selection?: MediaSelection | null;
   title: string;
   customFilename: string | null;
+  outputDir?: string;
   duration: number | null;
   channel: string | null;
   thumbnail: string | null;

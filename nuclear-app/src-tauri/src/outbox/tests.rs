@@ -123,6 +123,7 @@ fn max_length_queue_fields_overflow_to_resync_instead_of_remaining_buffered() {
                 preparation_operation_id: Some(uuid::Uuid::new_v4().to_string()),
                 state: QueueItemState::Inert,
                 latest_operation_id: Some(uuid::Uuid::new_v4().to_string()),
+                published_output: None,
                 created_at_ms: sequence,
                 updated_at_ms: sequence,
             }),

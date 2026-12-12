@@ -48,3 +48,9 @@ describe('startup state', () => {
     expect(runtimeStartupSubsystemState(null)).toBe('error');
   });
 });
+
+it('never masks a lost state stream with an optional update check', () => {
+  expect(deriveStartupState({ ...ready(), listeners: 'error', updateCheck: 'loading' })).toBe(
+    'error'
+  );
+});

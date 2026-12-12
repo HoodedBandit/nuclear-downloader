@@ -1,8 +1,9 @@
 use super::PersistentJournal;
 use crate::app_error::AppError;
+use crate::models::OperationSnapshot;
 use crate::models::{OperationKind, OperationState, QueuePreparation, APP_SCHEMA_VERSION};
 use serde::Deserialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,9 +63,9 @@ pub(super) fn validate_journal_structure(
 ) -> Result<(), AppError> {
     validate_schema_and_limits(journal)?;
     let queue_ids = validate_queue_records(journal)?;
-    validate_operation_records(journal, &queue_ids)?;
+    let operations = validate_operation_records(journal, &queue_ids)?;
     validate_pending_update(journal)?;
-    validate_queue_operation_references(journal, latest_reference_policy)
+    validate_queue_operation_references(journal, &operations, latest_reference_policy)
 }
 
 fn validate_schema_and_limits(journal: &PersistentJournal) -> Result<(), AppError> {
@@ -90,7 +91,35 @@ fn validate_schema_and_limits(journal: &PersistentJournal) -> Result<(), AppErro
         )
         .retryable(true));
     }
-    if journal.queue.len() > 1_000 || journal.operations.len() > 1_200 {
+    // One preparation reference and one parent receipt can be protected
+    // per row, independent of the rolling history and active work.
+    let base = crate::state::MAX_ACTIVE_OPERATIONS + super::MAX_TERMINAL_ATTEMPTS;
+    let mut limit = base;
+    if journal.operations.len() > base {
+        let rows = journal
+            .queue
+            .iter()
+            .map(|row| row.id.as_str())
+            .collect::<HashSet<_>>();
+        let receipts = journal
+            .operations
+            .iter()
+            .filter(|op| {
+                op.playlist_admission
+                    .as_ref()
+                    .is_some_and(|r| r.item_ids.iter().any(|id| rows.contains(id.as_str())))
+            })
+            .count();
+        let preparations = journal
+            .queue
+            .iter()
+            .filter(|row| row.preparation_operation_id.is_some())
+            .count();
+        limit += receipts.min(rows.len())
+            + preparations
+            + usize::from(journal.pending_app_update.is_some());
+    }
+    if journal.queue.len() > crate::state::MAX_QUEUE_ITEMS || journal.operations.len() > limit {
         return Err(AppError::new(
             "journal_corrupt",
             "The application journal exceeded its record limits.",
@@ -125,15 +154,17 @@ fn validate_queue_records(journal: &PersistentJournal) -> Result<HashSet<&str>, 
     Ok(queue_ids)
 }
 
-fn validate_operation_records(
-    journal: &PersistentJournal,
+fn validate_operation_records<'a>(
+    journal: &'a PersistentJournal,
     queue_ids: &HashSet<&str>,
-) -> Result<(), AppError> {
-    let mut operation_ids = HashSet::with_capacity(journal.operations.len());
+) -> Result<HashMap<&'a str, &'a OperationSnapshot>, AppError> {
+    let mut operation_ids = HashMap::with_capacity(journal.operations.len());
     for operation in &journal.operations {
         if uuid::Uuid::parse_str(&operation.id).is_err()
             || uuid::Uuid::parse_str(&operation.correlation_id).is_err()
-            || !operation_ids.insert(operation.id.as_str())
+            || operation_ids
+                .insert(operation.id.as_str(), operation)
+                .is_some()
             || operation
                 .queue_item_id
                 .as_deref()
@@ -146,7 +177,7 @@ fn validate_operation_records(
         }
         validate_playlist_receipt(operation)?;
     }
-    Ok(())
+    Ok(operation_ids)
 }
 
 fn validate_playlist_receipt(operation: &crate::models::OperationSnapshot) -> Result<(), AppError> {
@@ -221,32 +252,29 @@ fn validate_pending_update(journal: &PersistentJournal) -> Result<(), AppError> 
 
 fn validate_queue_operation_references(
     journal: &PersistentJournal,
+    operations: &HashMap<&str, &OperationSnapshot>,
     latest_reference_policy: LatestReferencePolicy,
 ) -> Result<(), AppError> {
     for item in &journal.queue {
-        validate_preparation_reference(journal, item)?;
-        validate_latest_reference(journal, item, latest_reference_policy)?;
+        validate_preparation_reference(operations, item)?;
+        validate_latest_reference(operations, item, latest_reference_policy)?;
     }
     Ok(())
 }
 
 fn validate_preparation_reference(
-    journal: &PersistentJournal,
+    operations: &HashMap<&str, &OperationSnapshot>,
     item: &crate::models::QueueItemRecord,
 ) -> Result<(), AppError> {
     let Some(operation_id) = item.preparation_operation_id.as_deref() else {
         return Ok(());
     };
-    let operation = journal
-        .operations
-        .iter()
-        .find(|operation| operation.id == operation_id)
-        .ok_or_else(|| {
-            AppError::new(
-                "journal_corrupt",
-                "The application journal contained a missing preparation operation reference.",
-            )
-        })?;
+    let operation = operations.get(operation_id).ok_or_else(|| {
+        AppError::new(
+            "journal_corrupt",
+            "The application journal contained a missing preparation operation reference.",
+        )
+    })?;
     if item.preparation != Some(QueuePreparation::Pending)
         || item.latest_operation_id.is_some()
         || operation.kind != OperationKind::Inspection
@@ -261,18 +289,14 @@ fn validate_preparation_reference(
 }
 
 fn validate_latest_reference(
-    journal: &PersistentJournal,
+    operations: &HashMap<&str, &OperationSnapshot>,
     item: &crate::models::QueueItemRecord,
     latest_reference_policy: LatestReferencePolicy,
 ) -> Result<(), AppError> {
     let Some(operation_id) = item.latest_operation_id.as_deref() else {
         return Ok(());
     };
-    let Some(operation) = journal
-        .operations
-        .iter()
-        .find(|operation| operation.id == operation_id)
-    else {
+    let Some(operation) = operations.get(operation_id) else {
         if matches!(
             latest_reference_policy,
             LatestReferencePolicy::AllowDangling

@@ -95,6 +95,15 @@ pub(crate) fn spawn_state_events(
     manager.spawn_tracked(TrackedTaskKind::Events, async move {
         crate::state_events::publish_state_events(&store, &coordinator, reader, |publication| {
             match publication {
+                // One authoritative snapshot for large atomic edits avoids many
+                // IPC round trips and transient half-applied playlist states.
+                StatePublication::Deltas(deltas) if deltas.len() >= 64 => {
+                    let required = crate::models::AppStateResyncRequired {
+                        latest_sequence: deltas.last().expect("large batch").sequence,
+                    };
+                    app.emit("app-state-resync-required", &required)
+                        .map_err(|error| error.to_string())
+                }
                 StatePublication::Deltas(deltas) => {
                     for delta in deltas.iter() {
                         app.emit("app-state-changed", delta)

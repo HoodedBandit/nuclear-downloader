@@ -156,7 +156,7 @@ describe('renderer workflows with deterministic Tauri IPC', () => {
       updatedAtMs: 30
     });
     await expect($('.status-pill')).toHaveText('Cancelled');
-    await $('button=Retry').click();
+    await $('button[aria-label^="Retry "]').click();
     await waitForMockCalls(mocks.enqueue_queue_items, 2);
     await $('input[aria-label="Select Fixture Video"]').click();
     await $('button[aria-label="Remove selected"]').click();
@@ -223,7 +223,7 @@ describe('renderer workflows with deterministic Tauri IPC', () => {
       expect.stringContaining('fixture cancellation rejected')
     );
     await browser.keys('Escape');
-    await expect($('button=Retry')).not.toBeExisting();
+    await expect($('button[aria-label^="Retry "]')).not.toBeExisting();
   });
 
   it('renders a restored interruption as a retryable error with backend diagnostics', async () => {
@@ -254,8 +254,10 @@ describe('renderer workflows with deterministic Tauri IPC', () => {
     await assertInterruptedQueueRow(row);
     await mocks.enqueue_queue_items.update();
     assert.equal(mocks.enqueue_queue_items.mock.calls.length, 0);
-    await row.$('button=Retry').click();
+    await row.$('button[aria-label^="Retry "]').click();
     await waitForMockCalls(mocks.enqueue_queue_items, 1);
+    await mocks.update_queue_item.update();
+    assert.equal(mocks.update_queue_item.mock.calls.length, 0);
     assert.deepEqual(mocks.enqueue_queue_items.mock.calls[0][0], {
       itemIds: [IDS.item],
       priority: 'front'
@@ -648,26 +650,20 @@ describe('renderer workflows with deterministic Tauri IPC', () => {
     const seed = { ...structuredClone(initialSnapshot), queue: [queueItem(IDS.item, video)] };
     const { mocks } = await startRenderer(seed);
     await $('#quality').selectByAttribute('value', '720p');
-    await waitForMockCalls(mocks.update_queue_item, 1);
-    assert.deepEqual(mocks.update_queue_item.mock.calls[0][0], {
-      itemId: IDS.item,
-      input: { quality: '720p' }
-    });
+    await waitForMockCalls(mocks.apply_queue_default, 1);
+    assert.deepEqual(mocks.apply_queue_default.mock.calls[0][0], { setting: { quality: '720p' } });
     await $('#format').selectByAttribute('value', 'mp3');
-    await waitForMockCalls(mocks.update_queue_item, 2);
-    assert.deepEqual(mocks.update_queue_item.mock.calls[1][0], {
-      itemId: IDS.item,
-      input: { format: 'mp3' }
-    });
+    await waitForMockCalls(mocks.apply_queue_default, 2);
+    assert.deepEqual(mocks.apply_queue_default.mock.calls[1][0], { setting: { format: 'mp3' } });
     await mocks['plugin:dialog|open'].mockResolvedValueOnce('C:\\chosen-output');
     await $('button[aria-label="Choose output folder"]').click();
-    await waitForMockCalls(mocks.validate_output_directory, 2);
-    assert.deepEqual(mocks.validate_output_directory.mock.calls.at(-1)[0], {
-      path: 'C:\\chosen-output'
+    await waitForMockCalls(mocks.update_queue_output_directory, 1);
+    assert.deepEqual(mocks.update_queue_output_directory.mock.calls.at(-1)[0], {
+      outputDir: 'C:\\chosen-output'
     });
     await expect($('#outdir')).toHaveAttribute('title', 'C:\\chosen-output');
     await $('.settings-nav').click();
-    await $('label=Use browser cookies').click();
+    await $('label=Use cookies for sign-in').click();
     await $('#cookie-mode').selectByAttribute('value', 'file');
     await mocks['plugin:dialog|open'].mockResolvedValueOnce('C:\\fixtures\\cookies.txt');
     await $('button=Select cookies.txt').click();
@@ -719,9 +715,9 @@ describe('renderer workflows with deterministic Tauri IPC', () => {
   it('shows focused command failures and reconciles failed queue settings', async () => {
     const seed = { ...structuredClone(initialSnapshot), queue: [queueItem(IDS.item, video)] };
     const { mocks } = await startRenderer(seed);
-    await mocks.update_queue_item.mockRejectedValueOnce('fixture setting rejected');
+    await mocks.apply_queue_default.mockRejectedValueOnce('fixture setting rejected');
     await $('#quality').selectByAttribute('value', '720p');
-    await waitForMockCalls(mocks.update_queue_item, 1);
+    await waitForMockCalls(mocks.apply_queue_default, 1);
     await expect($('.error-notice')).toHaveText(expect.stringContaining('Check Settings'));
     await waitForMockCalls(mocks.get_app_snapshot, 2);
 

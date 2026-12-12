@@ -72,6 +72,12 @@ export class PlaylistMetadataOwner<Record> {
     for (const lease of [...this.leases]) this.reconcileLease(lease, authoritativeAbsence);
   }
 
+  arrived(itemId: string): void {
+    for (const lease of this.leases) {
+      if (lease.outstandingIds?.has(itemId)) this.reconcileLease(lease, false, itemId);
+    }
+  }
+
   remove(itemIds: readonly string[]): void {
     const removed = new Set(itemIds);
     for (const lease of [...this.leases]) {
@@ -101,9 +107,13 @@ export class PlaylistMetadataOwner<Record> {
     this.reconcileLease(lease, false);
   }
 
-  private reconcileLease(lease: ActiveLease, authoritativeAbsence: boolean): void {
+  private reconcileLease(
+    lease: ActiveLease,
+    authoritativeAbsence: boolean,
+    arrivedId?: string
+  ): void {
     if (!lease.active || lease.outstandingIds === null) return;
-    for (const itemId of [...lease.outstandingIds]) {
+    for (const itemId of arrivedId === undefined ? lease.outstandingIds : [arrivedId]) {
       const record = this.findRecord(itemId);
       if (!record) {
         if (authoritativeAbsence) lease.outstandingIds.delete(itemId);

@@ -216,6 +216,39 @@ describe('InspectionWorkflow', () => {
     expect(context.state.playlistModal?.entries.every((entry) => !entry.selected)).toBe(true);
   });
 
+  it('honors Cancel while the begin command is still returning its operation ID', async () => {
+    const context = setup();
+    context.state.urlInput = 'https://example.com/video';
+    let finish!: (value: unknown) => void;
+    context.invoke.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    const adding = context.workflow.addToQueue();
+    await context.workflow.cancelInspection();
+    finish({ operationId: 'operation-1' });
+    await adding;
+    expect(context.invoke.mock.calls.map(([name]) => name)).toEqual([
+      'begin_inspection',
+      'cancel_operation',
+      'dismiss_operation'
+    ]);
+    expect(context.state.urlInput).toBe('https://example.com/video');
+  });
+
+  it('passes the requested height cap even when the exact height is missing', async () => {
+    const context = setup();
+    context.settings.globalQuality = '720p';
+    context.state.urlInput = 'https://example.com/video';
+    await context.workflow.addToQueue();
+    expect(context.invoke).toHaveBeenCalledWith(
+      'add_inspection_result_to_queue',
+      expect.objectContaining({ input: expect.objectContaining({ quality: '720p' }) })
+    );
+  });
+
   it('dismisses a completed inspection when cancellation wins the continuation', async () => {
     const context = setup();
     context.state.urlInput = 'https://example.com/video';
@@ -250,7 +283,8 @@ describe('InspectionWorkflow', () => {
       'add_inspection_result_to_queue',
       'dismiss_operation'
     ]);
-    expect(context.state.urlError).toBe('Failed to inspect URL: admission failed');
+    expect(context.state.urlError).toBe('Could not add to queue: admission failed');
+    expect(context.state.urlInput).toBe('https://example.com/video');
     expect(discardMetadata).toHaveBeenCalledOnce();
   });
 
@@ -295,7 +329,7 @@ describe('InspectionWorkflow', () => {
 
     expect(context.invoke).toHaveBeenCalledWith('begin_inspection', expect.anything());
     expect(context.state.urlError).toBe(
-      'Failed to inspect URL: Inspection was interrupted. (interrupted)'
+      'Failed to inspect URL: Inspection was interrupted. (interrupted)\n\nCorrelation ID: correlation'
     );
   });
 
@@ -399,7 +433,7 @@ describe('InspectionWorkflow', () => {
 
     await context.workflow.addPlaylistSelection();
     expect(context.state.playlistModal).not.toBeNull();
-    expect(context.state.urlError).toBe('Some playlist entries could not be added. response lost');
+    expect(context.state.urlError).toBe('Could not add the playlist selection. response lost');
     expect(firstLease.discard).toHaveBeenCalledOnce();
     context.settings.globalFormat = 'mp3';
     context.settings.outputDir = 'D:\\changed';
@@ -477,6 +511,7 @@ describe('InspectionWorkflow', () => {
 
   it('cancels the active operation and does not publish a late cancellation error', async () => {
     const context = setup();
+    context.state.readingLink = true;
     context.state.activeInspectionId = 'operation-1';
     let rejectCancel!: (error: Error) => void;
     context.invoke.mockImplementation(
@@ -491,4 +526,23 @@ describe('InspectionWorkflow', () => {
     expect(context.state.cancelRequested).toBe(true);
     expect(context.state.urlError).toBe('');
   });
+});
+
+it('waits for the selected folder before admitting an inspected link', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const context = setup({ waitForFolder: () => gate });
+  context.state.urlInput = 'https://example.com/video';
+  const admission = context.workflow.addToQueue();
+  await vi.waitFor(() => expect(context.waitForOperation).toHaveBeenCalled());
+  expect(context.invoke).toHaveBeenCalledTimes(1);
+  context.settings.outputDir = 'D:\\New';
+  release();
+  await admission;
+  expect(context.invoke).toHaveBeenLastCalledWith(
+    'add_inspection_result_to_queue',
+    expect.objectContaining({ input: expect.objectContaining({ outputDir: 'D:\\New' }) })
+  );
 });

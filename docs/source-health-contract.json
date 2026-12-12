@@ -73,7 +73,7 @@
     },
     "file:loc:src/runtime.rs": {
       "responsibility": "Managed runtime workflow",
-      "ceiling": 617,
+      "ceiling": 610,
       "why": "Coordinates runtime discovery, repair, download, verification, promotion, cancellation, and progress reporting.",
       "alternatives": "Extract an independently testable validation or data-shaping phase, then lower this ceiling in the same reviewed change.",
       "tests": [
@@ -85,16 +85,6 @@
       "responsibility": "WebM conversion lifecycle",
       "ceiling": 137,
       "why": "Runs the conversion subprocess through cancellation, bounded output, progress, cleanup, and publication.",
-      "alternatives": "Extract an independently testable validation or data-shaping phase, then lower this ceiling in the same reviewed change.",
-      "tests": [
-        "src/downloader/process/tests.rs",
-        "scripts/source-health.test.py"
-      ]
-    },
-    "callable:loc:src/downloader/engine.rs::downloader::engine::run_webm_download[cfg=all]": {
-      "responsibility": "WebM download lifecycle",
-      "ceiling": 104,
-      "why": "Runs the WebM download and conversion handoff while preserving cancellation and failure cleanup.",
       "alternatives": "Extract an independently testable validation or data-shaping phase, then lower this ceiling in the same reviewed change.",
       "tests": [
         "src/downloader/process/tests.rs",

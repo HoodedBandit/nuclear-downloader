@@ -17,8 +17,6 @@
       "signature": "pub(crate) fn is_canonical_sha256(value: &str) -> bool",
       "sourceDigest": "bcecd820ce4df893b9b913c9c68b26c5ec76303d17e8ca13d446eba14ea6ebae",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Accepts only the canonical lowercase 64-hex SHA-256 text used by build-time sidecar locks and runtime manifests.",
       "callers": [
         "build.rs::validate_sidecar_lock",
         "runtime::manifest::validate_sha256_hex"
@@ -26,7 +24,6 @@
       "inputs": [
         "borrowed digest text"
       ],
-      "output": "bool.",
       "sideEffects": [
         "none"
       ],
@@ -39,7 +36,6 @@
       "locks": [
         "none"
       ],
-      "cancellation": "Synchronous byte predicate; no cancellation point.",
       "invariants": [
         "length is exactly 64 bytes",
         "every byte is ASCII 0-9 or lowercase a-f",
@@ -49,16 +45,20 @@
         "sidecar_digest_policy_rejects_noncanonical_case",
         "installer_hash_requires_canonical_lowercase_hex"
       ],
-      "findingStatus": "none",
       "evidence": [
         "final src/artifact_contract.rs:10-15 at cb616a1"
       ],
+      "purpose": "Accepts only the canonical lowercase 64-hex SHA-256 text used by build-time sidecar locks and runtime manifests.",
+      "output": "bool.",
+      "cancellation": "Synchronous byte predicate; no cancellation point.",
+      "findingStatus": "none",
       "disposition": "keep",
       "destination": "src/artifact_contract.rs",
       "reviewer": "state_queue_review",
       "reviewedAt": "2026-09-09T01:31:59Z",
       "status": "reviewed",
-      "notes": "Shared predicate prevents build/runtime digest-policy drift."
+      "notes": "Shared predicate prevents build/runtime digest-policy drift.",
+      "ownerCall": null
     },
     {
       "id": "src/artifact_contract.rs::artifact_contract::is_canonical_update_key_id[cfg=all]",
@@ -72,8 +72,6 @@
       "signature": "pub(crate) fn is_canonical_update_key_id(value: &str) -> bool",
       "sourceDigest": "734db28b13611c186ec12bc63976c1bd80afaed12d686ed216344aec6a9f2111",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Validates bounded update signing-key identifiers for build configuration and runtime release selection.",
       "callers": [
         "build_config::apply_release_key_configuration",
         "updater::release::validate_manifest",
@@ -83,7 +81,6 @@
       "inputs": [
         "borrowed key identifier"
       ],
-      "output": "bool.",
       "sideEffects": [
         "none"
       ],
@@ -96,7 +93,6 @@
       "locks": [
         "none"
       ],
-      "cancellation": "Synchronous byte predicate; no cancellation point.",
       "invariants": [
         "identifier is nonempty and at most 64 bytes",
         "only ASCII alphanumeric, period, underscore, and hyphen are accepted"
@@ -105,16 +101,20 @@
         "key_rotation_selects_by_id_and_rejects_bad_configuration",
         "release_key_configuration_rejects_malformed_optional_next_key"
       ],
-      "findingStatus": "none",
       "evidence": [
         "final src/artifact_contract.rs:17-23 at cb616a1"
       ],
+      "purpose": "Validates bounded update signing-key identifiers for build configuration and runtime release selection.",
+      "output": "bool.",
+      "cancellation": "Synchronous byte predicate; no cancellation point.",
+      "findingStatus": "none",
       "disposition": "keep",
       "destination": "src/artifact_contract.rs",
       "reviewer": "state_queue_review",
       "reviewedAt": "2026-09-09T01:31:59Z",
       "status": "reviewed",
-      "notes": "Does not select or authenticate a key; callers enforce configured-key relationships."
+      "notes": "Does not select or authenticate a key; callers enforce configured-key relationships.",
+      "ownerCall": null
     },
     {
       "id": "src/artifact_contract.rs::artifact_contract::parse_tauri_update_public_key[cfg=all]",
@@ -128,8 +128,6 @@
       "signature": "pub(crate) fn parse_tauri_update_public_key(input: &str) -> Result<PublicKey, String>",
       "sourceDigest": "f3d0c73e7ab887a0f6aeec7acdc6346e3280bcb9a7437938fc3f21ddc2182cb0",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Decodes the Tauri base64 wrapper, validates UTF-8, and parses the embedded minisign public key.",
       "callers": [
         "build_config::apply_release_key_configuration",
         "updater::release::verify_release_signature_for_key"
@@ -137,7 +135,6 @@
       "inputs": [
         "borrowed base64 wrapper text"
       ],
-      "output": "Result<minisign_verify::PublicKey, String>.",
       "sideEffects": [
         "allocates decoded wrapper bytes and error strings"
       ],
@@ -152,7 +149,6 @@
       "locks": [
         "none"
       ],
-      "cancellation": "Synchronous decode and parse; no cancellation point.",
       "invariants": [
         "wrapper decoding uses the shared strict decoder with an 8 KiB limit",
         "error text does not echo key material"
@@ -162,16 +158,20 @@
         "release_key_configuration_accepts_valid_public_key_wrapper",
         "minisign_verification_covers_exact_manifest_bytes"
       ],
-      "findingStatus": "none",
       "evidence": [
         "final src/artifact_contract.rs:25-32 at cb616a1"
       ],
+      "purpose": "Decodes the Tauri base64 wrapper, validates UTF-8, and parses the embedded minisign public key.",
+      "output": "Result<minisign_verify::PublicKey, String>.",
+      "cancellation": "Synchronous decode and parse; no cancellation point.",
+      "findingStatus": "none",
       "disposition": "keep",
       "destination": "src/artifact_contract.rs",
       "reviewer": "state_queue_review",
       "reviewedAt": "2026-09-09T01:31:59Z",
       "status": "reviewed",
-      "notes": "Parsing establishes key syntax; trust comes from caller-controlled key IDs/configuration."
+      "notes": "Parsing establishes key syntax; trust comes from caller-controlled key IDs/configuration.",
+      "ownerCall": null
     },
     {
       "id": "src/artifact_contract.rs::artifact_contract::decode_tauri_base64_wrapper[cfg=all]",
@@ -185,8 +185,6 @@
       "signature": "pub(crate) fn decode_tauri_base64_wrapper( input: &[u8], decoded_limit: usize, ) -> Result<Vec<u8>, ()>",
       "sourceDigest": "4e4c6ff359da85939ad909e953994b9bd5f28d071a4d174b8e4e4cc90e771cf5",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Strictly decodes a bounded standard-base64 wrapper while permitting only one trailing line ending.",
       "callers": [
         "parse_tauri_update_public_key",
         "updater::release::verify_release_signature_for_key"
@@ -195,7 +193,6 @@
         "borrowed encoded bytes",
         "maximum decoded byte count"
       ],
-      "output": "Result<Vec<u8>, ()>.",
       "sideEffects": [
         "allocates output only after validated decoded length"
       ],
@@ -208,7 +205,6 @@
       "locks": [
         "none"
       ],
-      "cancellation": "Synchronous bounded decode; no cancellation point.",
       "invariants": [
         "strips at most one terminal LF or CRLF",
         "padding occurs only in the last quartet and is at most two bytes",
@@ -221,16 +217,20 @@
         "key_rotation_selects_by_id_and_rejects_bad_configuration",
         "minisign_verification_covers_exact_manifest_bytes"
       ],
-      "findingStatus": "none",
       "evidence": [
         "final src/artifact_contract.rs:34-98 at cb616a1"
       ],
+      "purpose": "Strictly decodes a bounded standard-base64 wrapper while permitting only one trailing line ending.",
+      "output": "Result<Vec<u8>, ()>.",
+      "cancellation": "Synchronous bounded decode; no cancellation point.",
+      "findingStatus": "none",
       "disposition": "keep",
       "destination": "src/artifact_contract.rs",
       "reviewer": "state_queue_review",
       "reviewedAt": "2026-09-09T01:31:59Z",
       "status": "reviewed",
-      "notes": "The strict decoder rejects MIME-style internal whitespace and noncanonical base64 encodings."
+      "notes": "The strict decoder rejects MIME-style internal whitespace and noncanonical base64 encodings.",
+      "ownerCall": null
     },
     {
       "id": "src/artifact_contract.rs::artifact_contract::decode_base64_digit[cfg=all]",
@@ -244,15 +244,12 @@
       "signature": "fn decode_base64_digit(byte: u8) -> Option<u8>",
       "sourceDigest": "e5517fdf1cd81bea24c213d2ccf98cd529df61faee7962082bba232483c4d95f",
       "cfg": [],
-      "ownerCall": null,
-      "purpose": "Maps one standard-base64 alphabet byte to its six-bit value.",
       "callers": [
         "decode_tauri_base64_wrapper for each non-padding quartet position"
       ],
       "inputs": [
         "one byte"
       ],
-      "output": "Option<u8>.",
       "sideEffects": [
         "none"
       ],
@@ -265,7 +262,6 @@
       "locks": [
         "none"
       ],
-      "cancellation": "Synchronous match; no cancellation point.",
       "invariants": [
         "accepted values cover exactly 0 through 63",
         "equals sign is handled only by the wrapper and never accepted here"
@@ -273,16 +269,20 @@
       "tests": [
         "static-only: alphabet mapping is exercised through wrapper parsing but has no isolated named test"
       ],
-      "findingStatus": "none",
       "evidence": [
         "final src/artifact_contract.rs:100-109 at cb616a1"
       ],
+      "purpose": "Maps one standard-base64 alphabet byte to its six-bit value.",
+      "output": "Option<u8>.",
+      "cancellation": "Synchronous match; no cancellation point.",
+      "findingStatus": "none",
       "disposition": "keep",
       "destination": "src/artifact_contract.rs",
       "reviewer": "state_queue_review",
       "reviewedAt": "2026-09-09T01:31:59Z",
       "status": "reviewed",
-      "notes": "Kept private to the strict wrapper decoder."
+      "notes": "Kept private to the strict wrapper decoder.",
+      "ownerCall": null
     },
     {
       "id": "src/artifact_contract.rs::artifact_contract::tests::sidecar_digest_policy_rejects_noncanonical_case[cfg=test]",
@@ -298,15 +298,12 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "purpose": "Proves the shared SHA-256 predicate accepts canonical lowercase hex and rejects uppercase hex.",
       "callers": [
         "Rust test harness"
       ],
       "inputs": [
         "generated 64-character lowercase and uppercase digest strings"
       ],
-      "output": "Test assertion outcome.",
       "sideEffects": [
         "allocates two test strings"
       ],
@@ -319,7 +316,6 @@
       "locks": [
         "none"
       ],
-      "cancellation": "Synchronous test; no cancellation point.",
       "invariants": [
         "lowercase 64-hex passes",
         "same-length uppercase hex fails"
@@ -327,16 +323,20 @@
       "tests": [
         "self: sidecar_digest_policy_rejects_noncanonical_case"
       ],
-      "findingStatus": "none",
       "evidence": [
         "final src/artifact_contract.rs:116-119 at cb616a1"
       ],
+      "purpose": "Proves the shared SHA-256 predicate accepts canonical lowercase hex and rejects uppercase hex.",
+      "output": "Test assertion outcome.",
+      "cancellation": "Synchronous test; no cancellation point.",
+      "findingStatus": "none",
       "disposition": "test_only",
       "destination": "src/artifact_contract.rs",
       "reviewer": "state_queue_review",
       "reviewedAt": "2026-09-09T01:31:59Z",
       "status": "reviewed",
-      "notes": "Directly covers case canonicality; runtime updater tests cover additional digest integration."
+      "notes": "Directly covers case canonicality; runtime updater tests cover additional digest integration.",
+      "ownerCall": null
     }
   ]
 }

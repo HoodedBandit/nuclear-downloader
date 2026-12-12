@@ -1,11 +1,15 @@
 import type { WorkflowCommands } from './frontend-workflow-ports';
-import type { BrowserName, CookieConfig, OutputFormat, QueueItem } from './frontend-types';
+import type { BrowserName, CookieConfig, OutputFormat } from './frontend-types';
 import type { UiErrorReporter } from './ui-error-reporter';
 import type { StartupSubsystem, StartupSubsystemState } from './startup-state';
 
 export interface SettingsDiagnosticsState {
+  folderChosen: boolean;
+  cookiesChosen: boolean;
+  compatChosen: boolean;
   outputDir: string;
   outputDirValidated: boolean;
+  outputDirChanging: boolean;
   outputDirError: string | null;
   globalQuality: string;
   globalFormat: OutputFormat;
@@ -21,8 +25,12 @@ export interface SettingsDiagnosticsState {
 
 export function createSettingsDiagnosticsState(): SettingsDiagnosticsState {
   return {
+    folderChosen: false,
+    cookiesChosen: false,
+    compatChosen: false,
     outputDir: '',
     outputDirValidated: false,
+    outputDirChanging: false,
     outputDirError: null,
     globalQuality: 'best',
     globalFormat: 'mp4',
@@ -51,11 +59,6 @@ export interface SettingsDiagnosticsDialogs {
   }) => Promise<string | null>;
 }
 
-export interface QueueSettingsPort {
-  getItems: () => QueueItem[];
-  updateQueueItemSettings: (item: QueueItem, input: { outputDir: string }) => Promise<void>;
-}
-
 export interface SettingsDiagnosticsStartupPort {
   setSubsystem: (subsystem: StartupSubsystem, state: StartupSubsystemState) => void;
 }
@@ -69,7 +72,6 @@ export interface SettingsDiagnosticsWorkflowOptions {
   errors: UiErrorReporter;
   commands: WorkflowCommands;
   ui: SettingsDiagnosticsUi;
-  queue: QueueSettingsPort;
   startup: SettingsDiagnosticsStartupPort;
 }
 
@@ -83,34 +85,42 @@ export function pickFirstPath(selection: PathSelection): string | null {
   return null;
 }
 
+export function cookieConfigSnapshot(state: SettingsDiagnosticsState): CookieConfig | null {
+  if (!state.useCookies) return null;
+  return {
+    enabled: true,
+    mode: state.cookieMode,
+    browser: state.cookieBrowser,
+    cookie_file: state.cookieMode === 'file' ? state.cookieFilePath || null : null
+  };
+}
+
+export function compatConfigSnapshot(state: SettingsDiagnosticsState): string | null {
+  return state.compatConfigPath.trim() || null;
+}
+
+export function retrySettingsSnapshot(state: SettingsDiagnosticsState) {
+  return {
+    ...(state.folderChosen ? { outputDir: state.outputDir } : {}),
+    ...(state.cookiesChosen ? { cookieConfig: cookieConfigSnapshot(state) } : {}),
+    ...(state.compatChosen ? { compatConfigPath: compatConfigSnapshot(state) } : {})
+  };
+}
+
 export class SettingsDiagnosticsWorkflow {
+  private folderRevision = 0;
+  private changing: Promise<void> | null = null;
+
+  async waitForFolder(): Promise<void> {
+    while (this.changing) await this.changing;
+  }
   constructor(
     readonly state: SettingsDiagnosticsState,
     private readonly options: SettingsDiagnosticsWorkflowOptions
   ) {}
 
-  getCookieConfig(): CookieConfig | null {
-    const { state } = this;
-    if (!state.useCookies) return null;
-    return {
-      enabled: true,
-      mode: state.cookieMode,
-      browser: state.cookieBrowser,
-      cookie_file: state.cookieMode === 'file' ? state.cookieFilePath || null : null
-    };
-  }
-
-  getCookieConfigSnapshot(): CookieConfig | null {
-    const config = this.getCookieConfig();
-    return config ? { ...config } : null;
-  }
-
-  getCompatConfigSnapshot(): string | null {
-    const value = this.state.compatConfigPath.trim();
-    return value ? value : null;
-  }
-
   async validateOutputDirectory(candidate: string): Promise<boolean> {
+    const revision = this.folderRevision;
     const { commands } = this.options;
     const { state } = this;
     if (!commands.isActive()) return false;
@@ -123,12 +133,12 @@ export class SettingsDiagnosticsWorkflow {
     }
     try {
       const validated = await commands.invoke('validate_output_directory', { path: candidate });
-      if (!commands.isActive()) return false;
+      if (!commands.isActive() || revision !== this.folderRevision) return false;
       state.outputDir = validated;
       state.outputDirValidated = true;
       return true;
     } catch (error) {
-      if (!commands.isActive()) return false;
+      if (!commands.isActive() || revision !== this.folderRevision) return false;
       state.outputDirValidated = false;
       state.outputDirError = attempt.fail(error);
       return false;
@@ -136,21 +146,22 @@ export class SettingsDiagnosticsWorkflow {
   }
 
   async initializeOutputDirectory(): Promise<void> {
+    const revision = this.folderRevision;
     const { commands, startup } = this.options;
     const { state } = this;
     try {
       const candidate = await commands.invoke('default_download_dir');
-      if (!commands.isActive()) return;
+      if (!commands.isActive() || revision !== this.folderRevision) return;
       state.outputDir = candidate;
       if (await this.validateOutputDirectory(candidate)) {
-        if (!commands.isActive()) return;
+        if (!commands.isActive() || revision !== this.folderRevision) return;
         startup.setSubsystem('outputDirectory', 'ready');
       } else {
-        if (!commands.isActive()) return;
+        if (!commands.isActive() || revision !== this.folderRevision) return;
         startup.setSubsystem('outputDirectory', 'error');
       }
     } catch (error) {
-      if (!commands.isActive()) return;
+      if (!commands.isActive() || revision !== this.folderRevision) return;
       state.outputDir = '';
       state.outputDirValidated = false;
       state.outputDirError = 'Choose a writable output folder before downloading.';
@@ -166,7 +177,10 @@ export class SettingsDiagnosticsWorkflow {
       })
     );
     if (!this.options.commands.isActive()) return;
-    if (file) this.state.cookieFilePath = file;
+    if (file) {
+      this.state.cookieFilePath = file;
+      this.state.cookiesChosen = true;
+    }
   }
 
   async browseCompatConfigFile(): Promise<void> {
@@ -181,34 +195,43 @@ export class SettingsDiagnosticsWorkflow {
         })
     );
     if (!this.options.commands.isActive()) return;
-    if (file) this.state.compatConfigPath = file;
+    if (file) {
+      this.state.compatConfigPath = file;
+      this.state.compatChosen = true;
+    }
   }
 
-  async browseOutputDir(): Promise<void> {
-    const dir = await this.choosePath(
-      'outputDirError',
-      'folder',
-      'Choosing a download folder',
-      () => this.options.ui.dialogs.open({ directory: true })
-    );
-    if (!this.options.commands.isActive() || !dir) return;
-    this.state.outputDir = dir;
-    if (await this.validateOutputDirectory(dir)) {
-      if (!this.options.commands.isActive()) return;
-      this.options.startup.setSubsystem('outputDirectory', 'ready');
-      await Promise.all(
-        this.options.queue
-          .getItems()
-          .filter((item) => item.status === 'ready')
-          .map((item) =>
-            this.options.queue.updateQueueItemSettings(item, {
-              outputDir: this.state.outputDir
-            })
-          )
-      );
-      if (!this.options.commands.isActive()) return;
-    } else {
-      this.options.startup.setSubsystem('outputDirectory', 'error');
+  browseOutputDir(): Promise<void> {
+    if (this.changing) return this.changing;
+    this.changing = this.changeOutputDir().finally(() => {
+      this.changing = null;
+    });
+    return this.changing;
+  }
+
+  private async changeOutputDir(): Promise<void> {
+    const { commands, ui, errors, startup } = this.options;
+    if (!commands.isActive() || this.state.outputDirChanging) return;
+    this.state.outputDirChanging = true;
+    this.state.outputDirError = null;
+    const attempt = errors.begin('folder', 'Changing the download folder');
+    try {
+      const dir = pickFirstPath(await ui.dialogs.open({ directory: true }));
+      if (!commands.isActive() || !dir) return;
+      this.folderRevision += 1;
+      const result = await commands.invoke('update_queue_output_directory', { outputDir: dir });
+      if (!commands.isActive()) return;
+      this.state.outputDir = result.outputDir;
+      this.state.folderChosen = true;
+      this.state.outputDirValidated = true;
+      startup.setSubsystem('outputDirectory', 'ready');
+    } catch (error) {
+      if (commands.isActive()) {
+        this.state.outputDirError = attempt.fail(error);
+        if (!this.state.outputDirValidated) startup.setSubsystem('outputDirectory', 'error');
+      }
+    } finally {
+      if (commands.isActive()) this.state.outputDirChanging = false;
     }
   }
 

@@ -202,3 +202,29 @@ async fn failed_installer_launch_finalizes_and_reopens_admission_without_exit() 
     drop(exits);
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn release_lookup_can_reuse_health_once_until_expiry_or_update() {
+    let cache = super::RecentHealth::default();
+    let status = crate::models::DownloaderRuntimeStatus {
+        state: crate::models::DownloaderRuntimeState::Ready,
+        runtime_version: None,
+        source: "bundled".into(),
+        update_available: false,
+        latest_runtime_version: None,
+        runtime_dir: None,
+        plugin_dir: String::new(),
+        message: None,
+        tools: vec![],
+    };
+    let generation = cache.reset();
+    cache.remember(generation, &status);
+    assert_eq!(cache.take().unwrap().source, "bundled");
+    assert!(cache.take().is_none());
+    cache.remember(generation, &status);
+    cache.inner.lock().unwrap().result.as_mut().unwrap().0 -= Duration::from_secs(31);
+    assert!(cache.take().is_none());
+    cache.reset();
+    cache.remember(generation, &status);
+    assert!(cache.take().is_none());
+}

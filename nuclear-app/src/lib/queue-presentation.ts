@@ -1,4 +1,4 @@
-import { latestOperationForItem } from './backend-state';
+import { latestOperationForItem, indexOperations } from './backend-state';
 import type { AppSnapshot } from './bindings/AppSnapshot';
 import type { QueueItemRecord } from './bindings/QueueItemRecord';
 import type { MediaSelection } from './bindings/MediaSelection';
@@ -62,6 +62,7 @@ export function createQueuePresentationState(): QueuePresentationState {
 }
 
 export class QueuePresentationController {
+  private readonly rowIndexes = new Map<string, number>();
   private readonly metadataByIdentity = new Map<string, RetainedMetadata[]>();
   private readonly playlistMetadataOwner: PlaylistMetadataOwner<QueueItemRecord>;
   private readonly displayUpdatedAt = new Map<string, { operationId: string; updatedAt: number }>();
@@ -71,10 +72,14 @@ export class QueuePresentationController {
     private readonly options: QueuePresentationOptions
   ) {
     this.playlistMetadataOwner = new PlaylistMetadataOwner(
-      (itemId) => this.state.backendSnapshot?.queue.find((record) => record.id === itemId),
+      (itemId) => {
+        const index = this.rowIndexes.get(itemId);
+        return index === undefined ? undefined : this.state.backendSnapshot?.queue[index];
+      },
       (record) => mediaIdentityKey({ url: record.sourceUrl, selection: record.selection }),
       (itemId, metadata) => {
-        const item = this.state.items.find((candidate) => candidate.id === itemId);
+        const index = this.rowIndexes.get(itemId);
+        const item = index === undefined ? undefined : this.state.items[index];
         if (!item) return false;
         item.duration ??= metadata.duration ?? null;
         item.channel ??= metadata.channel ?? null;
@@ -130,14 +135,18 @@ export class QueuePresentationController {
     try {
       if (!previous || !delta) {
         const existing = new Map(this.state.items.map((item) => [item.id, item]));
-        this.state.items = snapshot.queue.map((record) =>
-          this.project(snapshot, record, existing.get(record.id))
-        );
+        const operations = indexOperations(snapshot.operations);
+        this.rowIndexes.clear();
+        this.state.items = snapshot.queue.map((record, index) => {
+          this.rowIndexes.set(record.id, index);
+          return this.project(snapshot, record, existing.get(record.id), operations);
+        });
         return;
       }
       switch (delta.kind) {
         case 'queue_item_upserted': {
-          const prior = previous.queue.find((item) => item.id === delta.value.id);
+          const index = this.rowIndexes.get(delta.value.id);
+          const prior = index === undefined ? undefined : previous.queue[index];
           if (!projectionRecordChanged(prior, delta.value)) return;
           this.upsert(snapshot, delta.value);
           return;
@@ -145,6 +154,8 @@ export class QueuePresentationController {
         case 'queue_items_removed': {
           const removed = new Set(delta.value);
           this.state.items = this.state.items.filter((item) => !removed.has(item.id));
+          this.rowIndexes.clear();
+          this.state.items.forEach((item, index) => this.rowIndexes.set(item.id, index));
           this.playlistMetadataOwner.remove(delta.value);
           return;
         }
@@ -160,7 +171,9 @@ export class QueuePresentationController {
           return;
       }
     } finally {
-      this.playlistMetadataOwner.reconcile(delta === undefined);
+      if (!delta || !previous) this.playlistMetadataOwner.reconcile(true);
+      else if (delta.kind === 'queue_item_upserted')
+        this.playlistMetadataOwner.arrived(delta.value.id);
       this.pruneDisplayOwnership();
     }
   }
@@ -205,6 +218,7 @@ export class QueuePresentationController {
     this.displayUpdatedAt.delete(id);
   }
   dispose(): void {
+    this.rowIndexes.clear();
     this.metadataByIdentity.clear();
     this.playlistMetadataOwner.dispose();
     this.displayUpdatedAt.clear();
@@ -240,24 +254,35 @@ export class QueuePresentationController {
     return owner?.operationId === item.downloadId ? owner.updatedAt : 0;
   }
   private upsert(snapshot: AppSnapshot, record: QueueItemRecord): void {
-    const index = this.state.items.findIndex((item) => item.id === record.id);
-    if (index === -1) this.state.items.push(this.project(snapshot, record, undefined));
-    else this.state.items[index] = this.project(snapshot, record, this.state.items[index]);
+    const index = this.rowIndexes.get(record.id);
+    if (index === undefined) {
+      this.rowIndexes.set(record.id, this.state.items.length);
+      this.state.items.push(this.project(snapshot, record, undefined));
+    } else this.state.items[index] = this.project(snapshot, record, this.state.items[index]);
   }
   private projectOperation(snapshot: AppSnapshot, id: string): void {
-    const record = snapshot.queue.find((item) => item.id === id);
-    if (!record) return;
-    const index = this.state.items.findIndex((item) => item.id === id);
-    if (index === -1) this.state.items.push(this.project(snapshot, record, undefined));
-    else
-      assignQueueFields(
-        this.state.items[index],
-        this.project(snapshot, record, this.state.items[index]),
-        OPERATION_FIELDS
-      );
+    const index = this.rowIndexes.get(id);
+    if (index === undefined) return;
+    const record = snapshot.queue[index];
+    if (!record || record.id !== id) return;
+    assignQueueFields(
+      this.state.items[index],
+      this.project(snapshot, record, this.state.items[index]),
+      OPERATION_FIELDS
+    );
   }
-  private project(snapshot: AppSnapshot, record: QueueItemRecord, existing?: QueueItem): QueueItem {
-    const operation = latestOperationForItem(snapshot, record.id, record.latestOperationId);
+  private project(
+    snapshot: AppSnapshot,
+    record: QueueItemRecord,
+    existing?: QueueItem,
+    operations?: ReturnType<typeof indexOperations>
+  ): QueueItem {
+    const operation = latestOperationForItem(
+      snapshot,
+      record.id,
+      record.latestOperationId,
+      operations
+    );
     const retainedMetadata = this.claimMetadata(record);
     const metadata = inspectionDisplayMetadata(record, operation) ?? retainedMetadata;
     return projectQueueItem(record, operation, existing, metadata);
@@ -278,7 +303,8 @@ export class QueuePresentationController {
 
   private pruneDisplayOwnership(): void {
     for (const [itemId, owner] of this.displayUpdatedAt) {
-      const item = this.state.items.find((candidate) => candidate.id === itemId);
+      const index = this.rowIndexes.get(itemId);
+      const item = index === undefined ? undefined : this.state.items[index];
       if (!item || !isActiveStatus(item.status) || item.downloadId !== owner.operationId) {
         this.displayUpdatedAt.delete(itemId);
       }

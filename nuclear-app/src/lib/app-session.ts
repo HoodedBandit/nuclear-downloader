@@ -1,5 +1,5 @@
 import { AppStateController } from './app-state-controller';
-import { isTerminalOperation } from './backend-state';
+import { isTerminalOperation, SchemaVersionError } from './backend-state';
 import type { AppSnapshot } from './bindings/AppSnapshot';
 import type { StateDelta } from './bindings/StateDelta';
 import type { invokeCommand, listenEvent, EventMap, NuclearEvent } from './ipc-client';
@@ -36,8 +36,12 @@ interface AppSessionOptions {
   appUpdate: AppUpdateWorkflowState;
 }
 interface SessionWorkflows {
-  runtime: RuntimeWorkflowController;
-  appUpdate: AppUpdateWorkflowController;
+  queueActions?: { reconcileSnapshot: (snapshot: AppSnapshot) => void };
+  runtime: Pick<RuntimeWorkflowController, 'initialize' | 'applyProgress'>;
+  appUpdate: Pick<
+    AppUpdateWorkflowController,
+    'initializeAppVersion' | 'initializeUpdateCheck' | 'applyProgress'
+  >;
   initializeOutputDirectory: () => Promise<void>;
 }
 
@@ -48,6 +52,7 @@ export class AppSessionController {
   private readonly snapshots: AppStateController;
   private connectionFailure: ErrorAttempt | null = null;
   private persistenceFailure: ErrorAttempt | null = null;
+  private queueActions: SessionWorkflows['queueActions'];
 
   constructor(
     readonly state: AppSessionState,
@@ -83,6 +88,7 @@ export class AppSessionController {
   }
 
   async start(workflows: SessionWorkflows): Promise<void> {
+    this.queueActions = workflows.queueActions;
     try {
       await this.snapshots.start(
         (handler) =>
@@ -139,7 +145,11 @@ export class AppSessionController {
       id,
       () => this.options.queue.state.backendSnapshot?.operations ?? [],
       timeoutMs,
-      () => this.reload()
+      () =>
+        this.reload().catch((error: unknown) => {
+          if (error instanceof SchemaVersionError || !this.snapshots.subscriptionsActive)
+            throw error;
+        })
     );
   }
 
@@ -169,13 +179,15 @@ export class AppSessionController {
     this.state.backendStateError = this.connectionFailure.fail(error);
     this.state.synchronized = false;
     this.updateListenerReadiness();
-    this.waiters.rejectAll(
-      new Error(`The app state stream failed: ${this.state.backendStateError}`)
-    );
+    if (error instanceof SchemaVersionError || !this.snapshots.subscriptionsActive)
+      this.waiters.rejectAll(
+        new Error(`The app state stream failed: ${this.state.backendStateError}`)
+      );
   }
 
   private applySnapshot(snapshot: AppSnapshot, delta?: StateDelta): void {
     this.options.queue.applySnapshot(snapshot, delta);
+    this.queueActions?.reconcileSnapshot(snapshot);
     this.state.backendStateError = null;
     this.state.synchronized = true;
     this.connectionFailure = null;

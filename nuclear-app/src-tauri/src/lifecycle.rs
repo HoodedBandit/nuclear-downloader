@@ -42,6 +42,7 @@ pub(crate) enum TrackedTaskKind {
     // Only download workers satisfy the fixed download-pool startup barrier.
     Worker,
     PreparationWorker,
+    Conversion,
     Cleanup,
     Events,
 }

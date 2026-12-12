@@ -269,3 +269,32 @@ pub(super) fn validate_https_url(raw: &str) -> Result<(), String> {
         Err("Runtime asset URL must use HTTPS.".into())
     }
 }
+
+pub(super) fn compare_local_runtime(
+    local_status: &super::DownloaderRuntimeStatus,
+    latest: &str,
+) -> super::DownloaderRuntimeUpdateCheck {
+    use super::{version_sort_key, DownloaderRuntimeState, DownloaderRuntimeUpdateCheck};
+    let local_version = local_status.runtime_version.clone().or_else(|| {
+        local_status
+            .tools
+            .iter()
+            .find(|tool| tool.name == "yt-dlp" && tool.available)
+            .and_then(|tool| tool.version.clone())
+    });
+    let update_available = local_status.state == DownloaderRuntimeState::RepairRequired
+        || local_version
+            .as_deref()
+            .map(|version| version_sort_key(version) < version_sort_key(latest))
+            .unwrap_or(true);
+
+    DownloaderRuntimeUpdateCheck {
+        update_available,
+        latest_runtime_version: Some(latest.to_owned()),
+        message: Some(if update_available {
+            format!("Downloader runtime {} is available.", latest)
+        } else {
+            "Downloader runtime is current.".to_string()
+        }),
+    }
+}

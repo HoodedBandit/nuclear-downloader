@@ -55,6 +55,65 @@ function setup() {
 }
 
 describe('filename editing ownership', () => {
+  it.each(['escape', 'reselect', 'roundtrip'] as const)(
+    'invalidates a waiting row switch after %s',
+    async (action) => {
+      const { editor, items, state, save } = setup();
+      let finish!: () => void;
+      save.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+      );
+      await editor.begin(items[0]);
+      editor.setDraft('First');
+      const switchRow = editor.begin(items[1]);
+      if (action === 'escape') editor.cancel();
+      if (action === 'reselect') await editor.begin(items[0]);
+      if (action === 'roundtrip') {
+        editor.setDraft('Other');
+        editor.setDraft('First');
+      }
+      finish();
+      await switchRow;
+      expect(state.itemId).not.toBe('two');
+      if (action === 'roundtrip') expect(state).toMatchObject({ itemId: 'one', draft: 'First' });
+    }
+  );
+
+  it('keeps newer typing when switching rows awaits an older save', async () => {
+    const { editor, items, state, save } = setup();
+    let finish!: () => void;
+    save.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    await editor.begin(items[0]);
+    editor.setDraft('First');
+    const switching = editor.begin(items[1]);
+    editor.setDraft('Newer draft');
+    finish();
+    await switching;
+    expect(state).toMatchObject({ itemId: 'one', draft: 'Newer draft' });
+  });
+
+  it('does not open a row claimed by a worker while switching waits', async () => {
+    const { editor, items, state, save } = setup();
+    let finish!: () => void;
+    save.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    await editor.begin(items[0]);
+    const switching = editor.begin(items[1]);
+    items[1].status = 'downloading';
+    finish();
+    await switching;
+    expect(state.itemId).toBeNull();
+  });
+
   it.each(['ready', 'queued'] as const)(
     'renames a %s item through the existing filename command',
     async (status) => {
@@ -193,4 +252,16 @@ describe('filename editing ownership', () => {
     expect(state.error).toBe('');
     expect(inbox.entries).toHaveLength(0);
   });
+});
+
+it('strips only one media suffix even if the saved stem is edited again', async () => {
+  const { editor, items, save } = setup();
+  await editor.begin(items[0]);
+  editor.setDraft('demo.mp4.mkv');
+  await editor.commit();
+  expect(save).toHaveBeenCalledWith('one', 'demo.mp4');
+  items[0].customFilename = 'demo.mp4';
+  await editor.begin(items[0]);
+  await editor.commit();
+  expect(save).toHaveBeenCalledTimes(1);
 });

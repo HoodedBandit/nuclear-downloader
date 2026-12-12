@@ -60,9 +60,17 @@ pub(super) async fn cancel_known_operation(
         backend.download_manager.cancel(operation_id).await?;
         false
     };
+    let mut claimed = false;
     if !deferred {
-        match backend.state_store.request_cancellation(operation_id).await {
-            Ok(_delta) => {}
+        match backend
+            .state_store
+            .mark_cancelling(
+                operation_id,
+                matches!(kind, OperationKind::Download | OperationKind::Inspection),
+            )
+            .await
+        {
+            Ok((_, pending)) => claimed = pending,
             Err(_)
                 if backend
                     .state_store
@@ -74,9 +82,7 @@ pub(super) async fn cancel_known_operation(
             Err(error) => return Err(error),
         }
     }
-    if matches!(kind, OperationKind::Download | OperationKind::Inspection)
-        && backend.state_store.cancel_pending(operation_id).await
-    {
+    if claimed {
         super::preparation::finalize_pending_cancellation(
             &backend.state_store,
             operation_id,

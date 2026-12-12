@@ -1,4 +1,3 @@
-use super::validation::{AUDIO_FORMATS, VIDEO_FORMATS};
 use crate::models::DownloadRequest;
 use std::path::{Path, PathBuf};
 
@@ -89,17 +88,8 @@ pub(super) fn sanitize_filename_component(raw: &str) -> Option<String> {
 }
 
 pub(super) fn normalize_filename_override(raw: &str) -> Option<String> {
-    let mut value = raw.trim().to_string();
-    let lower = value.to_ascii_lowercase();
-    if let Some(extension) = VIDEO_FORMATS
-        .iter()
-        .chain(AUDIO_FORMATS.iter())
-        .find(|extension| lower.ends_with(&format!(".{extension}")))
-    {
-        value.truncate(value.len().saturating_sub(extension.len() + 1));
-    }
-
-    sanitize_filename_component(&value)
+    // Queue overrides are stems. The editor already removed one typed suffix.
+    sanitize_filename_component(raw)
 }
 
 fn escape_output_template_literal(value: &str) -> String {
@@ -273,7 +263,10 @@ mod tests {
             normalize_filename_override("NUL.txt"),
             Some("NUL_.txt".into())
         );
-        assert_eq!(normalize_filename_override("clip.MP4"), Some("clip".into()));
+        assert_eq!(
+            normalize_filename_override("clip.MP4"),
+            Some("clip.MP4".into())
+        );
 
         let long_name = format!("{}😀", "a".repeat(179));
         let normalized = normalize_filename_override(&long_name).expect("name should remain valid");

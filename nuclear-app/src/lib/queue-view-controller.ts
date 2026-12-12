@@ -73,6 +73,9 @@ export class QueueViewController {
   }
   changeFilter(filter: QueueFilter): void {
     this.state.filter = filter;
+    this.searchChanged();
+  }
+  searchChanged(): void {
     for (const item of this.getItems()) item.selected = false;
     this.resetScroll();
   }
@@ -88,6 +91,7 @@ export class QueueViewController {
     this.state.search.open = !this.state.search.open;
     if (this.state.search.open) await focus();
     else {
+      if (this.state.search.query) this.searchChanged();
       this.state.search.query = '';
       this.resetScroll();
     }

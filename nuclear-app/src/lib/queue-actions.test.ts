@@ -2,6 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { invokeCommand } from './ipc-client';
 import type { QueueItem } from './frontend-types';
 import {
+  createSettingsDiagnosticsState,
+  retrySettingsSnapshot
+} from './settings-diagnostics-workflow';
+import { InterfaceErrorReporter } from './ui-error-reporter';
+import { createErrorInbox } from './error-inbox';
+import {
   createQueueActionState,
   QueueActionsController,
   type QueueActionDependencies
@@ -51,7 +57,15 @@ function setup(initialItems: QueueItem[] = [item()]) {
   const cancelFilenameEdit = vi.fn();
   const reloadAppSnapshot = vi.fn(async () => undefined);
   const flushFilenameEdits = vi.fn(async (_ids: readonly string[]) => true);
+  const settings = createSettingsDiagnosticsState();
+  settings.outputDir = 'C:\\Downloads';
   const dependencies: QueueActionDependencies = {
+    errors: new InterfaceErrorReporter(
+      createErrorInbox(),
+      () => false,
+      () => active
+    ),
+    readRetrySettings: () => retrySettingsSnapshot(settings),
     invoke: invokeMock as unknown as typeof invokeCommand,
     isActive: () => active,
     unloadedError: new Error('unloaded'),
@@ -80,6 +94,7 @@ function setup(initialItems: QueueItem[] = [item()]) {
     cancelFilenameEdit,
     reloadAppSnapshot,
     flushFilenameEdits,
+    settings,
     getItems: () => items,
     setActive: (value: boolean) => (active = value),
     setCanStart: (value: boolean) => (canStart = value),
@@ -90,6 +105,33 @@ function setup(initialItems: QueueItem[] = [item()]) {
 }
 
 describe('QueueActionsController', () => {
+  it('excludes submitted downloads from a mixed removal selection', async () => {
+    const test = setup([
+      item({ id: 'ready', selected: true }),
+      item({ id: 'waiting', status: 'queued', downloadId: 'queued-op', selected: true }),
+      item({ id: 'preparing', status: 'fetching', downloadId: 'prep-op', selected: true })
+    ]);
+    await test.controller.removeSelected();
+    expect(test.invokeMock).toHaveBeenCalledWith('remove_queue_items', {
+      itemIds: ['ready', 'preparing']
+    });
+  });
+
+  it('does not let a stale cancellation failure modify a newer operation', async () => {
+    const test = setup([item({ status: 'queued', downloadId: 'old-op' })]);
+    let fail!: (error: Error) => void;
+    test.invokeMock.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject;
+      })
+    );
+    const pending = test.controller.cancelItem(test.getItems()[0]);
+    test.getItems()[0].downloadId = 'new-op';
+    fail(new Error('old failure'));
+    await pending;
+    expect(test.getItems()[0].error).toBeNull();
+  });
+
   it('waits for filename persistence and does not enqueue after a failed save', async () => {
     const test = setup();
     let finish!: (saved: boolean) => void;
@@ -207,7 +249,7 @@ describe('QueueActionsController', () => {
     test.invokeMock.mockRejectedValue(new Error('late'));
     test.setActive(false);
     await test.controller.cancelItem(original);
-    expect(test.getItems()[0].status).toBe('cancelling');
+    expect(test.getItems()[0].status).toBe('downloading');
     expect(test.state.queueActionError).toBeNull();
   });
 
@@ -229,11 +271,77 @@ describe('QueueActionsController', () => {
     await test.controller.retryItem(item({ id: 'bad', status: 'error' }));
     await test.controller.retryItem(item({ id: 'ready', status: 'ready' }));
     expect(test.clearProgressDisplayState).toHaveBeenCalledWith('bad');
+    // Startup has a default folder and disabled cookies. Neither was selected by the user.
     expect(test.invokeMock).toHaveBeenCalledOnce();
     expect(test.invokeMock).toHaveBeenCalledWith('enqueue_queue_items', {
       itemIds: ['bad'],
       priority: 'front'
     });
+  });
+
+  it('retries with the current signed-in browser and compatibility settings', async () => {
+    const test = setup();
+    const cookies = {
+      enabled: true,
+      mode: 'browser' as const,
+      browser: 'firefox' as const,
+      cookie_file: null
+    };
+    Object.assign(test.settings, {
+      cookiesChosen: true,
+      useCookies: true,
+      compatChosen: true,
+      compatConfigPath: 'C:\\Downloads\\compat.conf'
+    });
+    test.invokeMock.mockResolvedValue(undefined);
+    await test.controller.retryItem(item({ status: 'error' }));
+    expect(test.invokeMock).toHaveBeenNthCalledWith(1, 'update_queue_item', {
+      itemId: 'one',
+      input: {
+        cookieConfig: cookies,
+        compatConfigPath: 'C:\\Downloads\\compat.conf'
+      }
+    });
+    expect(test.invokeMock).toHaveBeenNthCalledWith(2, 'enqueue_queue_items', {
+      itemIds: ['one'],
+      priority: 'front'
+    });
+  });
+
+  it('clears only access settings the user explicitly disabled', async () => {
+    const test = setup();
+    test.settings.cookiesChosen = true;
+    await test.controller.retryItem(item({ status: 'cancelled' }));
+    expect(test.invokeMock).toHaveBeenNthCalledWith(1, 'update_queue_item', {
+      itemId: 'one',
+      input: { cookieConfig: null }
+    });
+  });
+
+  it('keeps the failed item intact if refreshed access settings cannot be saved', async () => {
+    const test = setup();
+    test.settings.folderChosen = true;
+    test.invokeMock.mockRejectedValue(new Error('settings unavailable'));
+    await test.controller.retryItem(item({ status: 'error' }));
+    expect(test.invokeMock).toHaveBeenCalledOnce();
+    expect(test.clearProgressDisplayState).not.toHaveBeenCalled();
+    expect(test.state.queueActionError).toContain('settings unavailable');
+  });
+
+  it('deduplicates pending retries and does not enqueue after disposal', async () => {
+    const test = setup();
+    let finish!: () => void;
+    test.invokeMock.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    test.settings.cookiesChosen = true;
+    const failed = item({ status: 'error' });
+    const retry = test.controller.retryItem(failed);
+    await test.controller.retryItem(failed);
+    expect(test.invokeMock).toHaveBeenCalledOnce();
+    test.setActive(false);
+    finish();
+    await retry;
+    expect(test.invokeMock).toHaveBeenCalledOnce();
+    expect(test.clearProgressDisplayState).not.toHaveBeenCalled();
   });
 
   it('removes only selected inactive rows and closes their active title editor', async () => {
@@ -258,7 +366,7 @@ describe('QueueActionsController', () => {
     });
   });
 
-  it('clears completed and cancelled rows with the original payload ordering', async () => {
+  it('clears completed rows and preserves cancelled rows for retry', async () => {
     const test = setup([
       item({ id: 'done', status: 'completed' }),
       item({ id: 'failed', status: 'error' }),
@@ -267,7 +375,7 @@ describe('QueueActionsController', () => {
     test.invokeMock.mockResolvedValue(undefined);
     await test.controller.clearCompleted();
     expect(test.invokeMock).toHaveBeenCalledWith('remove_queue_items', {
-      itemIds: ['done', 'cancelled']
+      itemIds: ['done']
     });
   });
 
@@ -282,21 +390,62 @@ describe('QueueActionsController', () => {
     expect(test.reloadAppSnapshot).toHaveBeenCalledOnce();
   });
 
-  it('applies dynamic global settings concurrently to editable rows', async () => {
-    const test = setup([
-      item({ id: 'video', hasAudio: true, availableQualities: ['best', '1080p'] }),
-      item({ id: 'silent', hasAudio: false, availableQualities: ['best'] }),
-      item({ id: 'done', status: 'completed' })
-    ]);
+  it.each([true, false])(
+    'starts retry only after a successful format save (%s)',
+    async (success) => {
+      const test = setup();
+      const failed = item({ status: 'error' });
+      test.settings.cookiesChosen = true;
+      let finish!: () => void;
+      test.invokeMock.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            finish = () => (success ? resolve() : reject(new Error('disk full')));
+          })
+      );
+      const change = test.controller.updateQueueItemSettings(failed, { format: 'mkv' });
+      const retry = test.controller.retryItem(failed);
+      await Promise.resolve();
+      expect(test.invokeMock).toHaveBeenCalledOnce();
+      finish();
+      await Promise.all([change, retry]);
+      expect(test.invokeMock.mock.calls.some(([name]) => name === 'enqueue_queue_items')).toBe(
+        success
+      );
+    }
+  );
+
+  it('sends one batch command per default change for a 1,000-row queue', async () => {
+    const test = setup(Array.from({ length: 1000 }, (_, index) => item({ id: String(index) })));
     test.invokeMock.mockResolvedValue(undefined);
     await test.controller.applyGlobalQuality();
     test.setGlobalFormat('mp3');
     await test.controller.applyGlobalFormat();
     expect(test.invokeMock.mock.calls).toEqual([
-      ['update_queue_item', { itemId: 'video', input: { quality: '1080p' } }],
-      ['update_queue_item', { itemId: 'silent', input: { quality: 'best' } }],
-      ['update_queue_item', { itemId: 'video', input: { format: 'mp3' } }],
-      ['update_queue_item', { itemId: 'silent', input: { format: 'mp4' } }]
+      ['apply_queue_default', { setting: { quality: '1080p' } }],
+      ['apply_queue_default', { setting: { format: 'mp3' } }]
     ]);
   });
 });
+
+it.each(['download', 'retry'])(
+  'blocks %s after a previous edit in the same group failed',
+  async (action) => {
+    const row = item({ status: action === 'retry' ? 'error' : 'ready' });
+    const test = setup([row]);
+    test.invokeMock.mockRejectedValueOnce(new Error('format failed')).mockResolvedValue(undefined);
+    const first = test.controller.updateQueueItemSettings(row, { format: 'mkv' });
+    const second = test.controller.updateQueueItemSettings(row, { quality: '720p' });
+    const start =
+      action === 'retry' ? test.controller.retryItem(row) : test.controller.downloadItem(row);
+    await Promise.all([first, second, start]);
+    expect(test.invokeMock.mock.calls.map(([name]) => name)).toEqual([
+      'update_queue_item',
+      'update_queue_item'
+    ]);
+    expect(test.state.queueActionError).toContain('format failed');
+    await test.controller.updateQueueItemSettings(row, { format: 'mkv' });
+    await test.controller.enqueueItems([row.id]);
+    expect(test.invokeMock.mock.calls.at(-1)?.[0]).toBe('enqueue_queue_items');
+  }
+);

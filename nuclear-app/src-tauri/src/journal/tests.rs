@@ -128,6 +128,7 @@ fn queue_item(index: usize, latest_operation_id: Option<String>) -> QueueItemRec
         preparation_operation_id: None,
         state: QueueItemState::Completed,
         latest_operation_id,
+        published_output: None,
         created_at_ms: 1,
         updated_at_ms: 1,
     }
@@ -142,6 +143,57 @@ fn schema_one_journal_defaults_a_missing_pending_update_record() {
 
     assert!(journal.pending_app_update.is_none());
     assert_eq!(journal.schema_version, APP_SCHEMA_VERSION);
+}
+
+#[test]
+fn completed_output_is_backfilled_before_age_retention_prunes_its_operation() {
+    let mut operation = operation(1, OperationState::Completed, 1);
+    let item = queue_item(1, Some(operation.id.clone()));
+    operation.queue_item_id = Some(item.id.clone());
+    operation.published_output = Some(crate::models::PublishedOutput {
+        path: "C:\\Downloads\\video.mp4".into(),
+        recorded_at_ms: 1,
+    });
+    let mut journal = PersistentJournal {
+        queue: vec![item],
+        operations: vec![operation],
+        ..Default::default()
+    };
+    assert!(journal.normalize_after_restart(TERMINAL_RETENTION_MS + 2));
+    assert!(journal.operations.is_empty());
+    assert!(journal.queue[0].latest_operation_id.is_none());
+    assert_eq!(
+        journal.queue[0].published_output.as_ref().unwrap().path,
+        "C:\\Downloads\\video.mp4"
+    );
+    let persisted = serde_json::to_vec(&journal).unwrap();
+    let reloaded: PersistentJournal = serde_json::from_slice(&persisted).unwrap();
+    assert_eq!(
+        reloaded.queue[0].published_output,
+        journal.queue[0].published_output
+    );
+}
+
+#[test]
+fn completed_output_survives_count_retention_and_missing_legacy_output_is_not_guessed() {
+    let mut journal = PersistentJournal::default();
+    for index in 0..=MAX_TERMINAL_ATTEMPTS {
+        let mut operation = operation(index, OperationState::Completed, index as u64 + 1);
+        let item = queue_item(index, Some(operation.id.clone()));
+        operation.queue_item_id = Some(item.id.clone());
+        operation.published_output = Some(crate::models::PublishedOutput {
+            path: format!("C:\\Downloads\\{index}.mp4"),
+            recorded_at_ms: 1,
+        });
+        journal.operations.push(operation);
+        journal.queue.push(item);
+    }
+    journal.queue.push(queue_item(999, None));
+    journal.normalize_after_restart(1_000);
+    assert_eq!(journal.operations.len(), MAX_TERMINAL_ATTEMPTS);
+    assert!(journal.queue[0].latest_operation_id.is_none());
+    assert!(journal.queue[0].published_output.is_some());
+    assert!(journal.queue.last().unwrap().published_output.is_none());
 }
 
 #[test]

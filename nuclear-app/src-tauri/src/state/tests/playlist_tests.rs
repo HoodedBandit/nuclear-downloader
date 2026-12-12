@@ -104,6 +104,122 @@ async fn admitted_pending_batch(store: &StateStore, count: usize, request: &str)
 }
 
 #[tokio::test]
+async fn changing_folder_during_playlist_preparation_applies_to_every_later_download() {
+    let store = test_store();
+    let entries = vec![
+        entry("ready", None, true),
+        entry("reading", None, false),
+        entry("waiting", None, false),
+    ];
+    let parent = completed_playlist(&store, entries).await;
+    let (receipt, _) = store
+        .add_playlist_items(playlist_input(&parent, "move", vec![0, 1, 2]))
+        .await
+        .unwrap();
+    let reading = store.take_next_preparation().await.unwrap();
+    store
+        .set_operation_state(&reading.operation_id, OperationState::Running, None)
+        .await
+        .unwrap();
+    let updated = store
+        .update_queue_output_directory(r"D:\New".into())
+        .await
+        .unwrap();
+    assert_eq!(updated, receipt.item_ids);
+    for work in [reading, store.take_next_preparation().await.unwrap()] {
+        let video = entry(
+            work.queue_item.source_media_id.as_deref().unwrap(),
+            None,
+            true,
+        )
+        .video
+        .unwrap();
+        store
+            .complete_inspection(&work.operation_id, UrlInspection::Video { video: *video })
+            .await
+            .unwrap();
+    }
+    store
+        .enqueue(&receipt.item_ids, QueuePriority::Normal)
+        .await
+        .unwrap();
+    for _ in &receipt.item_ids {
+        assert_eq!(
+            store
+                .take_next_pending()
+                .await
+                .unwrap()
+                .queue_item
+                .output_dir,
+            r"D:\New"
+        );
+    }
+}
+
+#[tokio::test]
+async fn default_changes_commit_once_skip_active_rows_and_preserve_the_quality_cap() {
+    use crate::models::QueueDefault;
+    let store = test_store();
+    let mut silent = entry("silent", None, true);
+    silent.video.as_mut().unwrap().has_audio = false;
+    let entries = vec![
+        entry("one", None, true),
+        entry("two", None, true),
+        silent,
+        entry("running", None, true),
+    ];
+    let parent = completed_playlist(&store, entries).await;
+    let (receipt, _) = store
+        .add_playlist_items(playlist_input(&parent, "batch", vec![0, 1, 2, 3]))
+        .await
+        .unwrap();
+    let ids = receipt.item_ids;
+    store
+        .enqueue(&ids[3..], QueuePriority::Normal)
+        .await
+        .unwrap();
+    store.fail_next_persistence_for_test();
+    assert!(store
+        .apply_queue_default(QueueDefault::Quality("480p".into()))
+        .await
+        .is_err());
+    assert!(ids
+        .iter()
+        .all(|id| store.queue_item(id).unwrap().quality == "720p"));
+    store.reset_save_attempts_for_test();
+    store
+        .apply_queue_default(QueueDefault::Quality("480p".into()))
+        .await
+        .unwrap();
+    store
+        .apply_queue_default(QueueDefault::Quality("480p".into()))
+        .await
+        .unwrap();
+    assert_eq!(store.save_attempts_for_test(), 1);
+    store
+        .apply_queue_default(QueueDefault::Format("mp3".into()))
+        .await
+        .unwrap();
+    assert_eq!(store.save_attempts_for_test(), 2);
+    for id in &ids[..3] {
+        assert_eq!(store.queue_item(id).unwrap().quality, "480p");
+    }
+    for id in &ids[..2] {
+        assert_eq!(store.queue_item(id).unwrap().format, "mp3");
+    }
+    assert_eq!(store.queue_item(&ids[2]).unwrap().format, "mp4");
+    let active = store.queue_item(&ids[3]).unwrap();
+    assert_eq!(
+        (active.quality.as_str(), active.format.as_str()),
+        ("720p", "mp4")
+    );
+    assert!(store
+        .apply_queue_default(QueueDefault::Format("invalid".into()))
+        .await
+        .is_err());
+}
+
+#[tokio::test]
 async fn playlist_indices_address_retained_entries_and_allow_plain_child_urls() {
     let store = test_store();
     let parent = completed_playlist(
@@ -521,6 +637,21 @@ async fn pending_preparation_blocks_edit_and_retries_inspection_after_failure() 
         .await
         .unwrap();
     let item_id = &result.item_ids[0];
+    let access = UpdateQueueItemInput {
+        output_dir: Some("C:\\Recovered".into()),
+        cookie_config: Some(Some(crate::models::CookieConfig {
+            enabled: true,
+            mode: "browser".into(),
+            browser: "firefox".into(),
+            cookie_file: None,
+        })),
+        compat_config_path: Some(None),
+        ..Default::default()
+    };
+    assert!(store
+        .update_queue_item(item_id, access.clone())
+        .await
+        .is_err());
     assert!(store
         .update_queue_item(
             item_id,
@@ -539,11 +670,20 @@ async fn pending_preparation_blocks_edit_and_retries_inspection_after_failure() 
         )
         .await
         .unwrap();
+    store.update_queue_item(item_id, access).await.unwrap();
+    assert_eq!(
+        store.queue_item(item_id).unwrap().output_dir,
+        "C:\\Recovered"
+    );
     let (retry, _) = store
         .enqueue(std::slice::from_ref(item_id), QueuePriority::Normal)
         .await
         .unwrap();
     assert_eq!(retry.len(), 1);
+    assert_eq!(
+        retry[0].queue_item.cookie_config.as_ref().unwrap().browser,
+        "firefox"
+    );
     assert_eq!(
         store.operation_kind(&retry[0].operation_id),
         Some(OperationKind::Inspection)
@@ -675,6 +815,7 @@ async fn playlist_capacity_failure_adds_nothing() {
                     preparation_operation_id: None,
                     state: QueueItemState::Inert,
                     latest_operation_id: None,
+                    published_output: None,
                     created_at_ms: 1,
                     updated_at_ms: 1,
                 }
@@ -825,5 +966,64 @@ async fn simultaneous_identical_playlist_requests_create_one_durable_batch() {
     assert!(first_preparations.is_empty() || second_preparations.is_empty());
     assert_eq!(first_preparations.len() + second_preparations.len(), 2);
     assert_eq!(store.snapshot().unwrap().queue.len(), 2);
+    assert_eq!(store.save_attempts_for_test(), 1);
+}
+
+#[tokio::test]
+async fn full_playlist_receipt_and_history_survive_download_all_and_restart() {
+    let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let open = || StateStore::open_at(root.join("queue.dpapi"), root.join("logs")).unwrap();
+    let store = open();
+    let entries = (0..1000)
+        .map(|i| entry(&i.to_string(), None, true))
+        .collect();
+    let parent = completed_playlist(&store, entries).await;
+    let input = playlist_input(&parent, "full", (0..1000).collect());
+    let (receipt, _) = store.add_playlist_items(input.clone()).await.unwrap();
+    // Seed the same history produced by successful metadata preparation,
+    // without performing a thousand individual disk flushes.
+    {
+        let mut state = store.lock().unwrap();
+        let template = state.operations[&parent].snapshot();
+        for item in receipt.item_ids.iter().take(MAX_TERMINAL_ATTEMPTS) {
+            let mut op = template.clone();
+            op.id = uuid::Uuid::new_v4().to_string();
+            op.queue_item_id = Some(item.clone());
+            op.playlist_admission = None;
+            op.finished_at_ms = Some(crate::journal::now_ms() + 1);
+            state.operation_order.push(op.id.clone());
+            state.operations.insert(op.id.clone(), op.into());
+        }
+    }
+    store
+        .enqueue(&receipt.item_ids, QueuePriority::Normal)
+        .await
+        .unwrap();
+    assert_eq!(store.snapshot().unwrap().operations.len(), 1201);
+    drop(store);
+    let reopened = open();
+    assert_eq!(reopened.snapshot().unwrap().queue.len(), 1000);
+    assert!(reopened
+        .playlist_admission_receipt(&input)
+        .unwrap()
+        .is_some());
+    drop(reopened);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn bulk_removal_reserves_only_pending_preparations() {
+    let store = test_store();
+    let ids = admitted_pending_batch(&store, 100, "remove").await;
+    let claimed = store.take_next_preparation().await.unwrap();
+    let taken = store.take_pending_preparations(&ids).await.unwrap();
+    assert_eq!(taken.len(), 99);
+    assert!(!taken.contains(&claimed.operation_id));
+    assert!(store.take_next_preparation().await.is_none());
+    store.reset_save_attempts_for_test();
+    store
+        .finalize_pending_batch(&taken, OperationState::Cancelled, None)
+        .await
+        .unwrap();
     assert_eq!(store.save_attempts_for_test(), 1);
 }

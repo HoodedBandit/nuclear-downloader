@@ -2,46 +2,15 @@ import { InterfaceErrorReporter } from './ui-error-reporter';
 import { createErrorInbox } from './error-inbox';
 import { describe, expect, it, vi } from 'vitest';
 import type { WorkflowCommands } from './frontend-workflow-ports';
-import type { QueueItem } from './frontend-types';
 import {
   createSettingsDiagnosticsState,
+  cookieConfigSnapshot,
+  compatConfigSnapshot,
   getPathBasename,
   pickFirstPath,
   SettingsDiagnosticsWorkflow,
   type SettingsDiagnosticsWorkflowOptions
 } from './settings-diagnostics-workflow';
-
-function queueItem(overrides: Partial<QueueItem> = {}): QueueItem {
-  return {
-    id: 'item-1',
-    downloadId: null,
-    url: 'https://example.test/video',
-    title: 'Video',
-    customFilename: null,
-    duration: null,
-    channel: null,
-    thumbnail: null,
-    infoLoaded: true,
-    hasAudio: true,
-    status: 'ready',
-    quality: 'best',
-    format: 'mp4',
-    cookieConfig: null,
-    availableQualities: ['best'],
-    progress: 0,
-    downloadProgress: 0,
-    conversionProgress: null,
-    phase: null,
-    speed: '',
-    eta: '',
-    error: null,
-    errorCode: null,
-    errorDetail: null,
-    filename: null,
-    selected: false,
-    ...overrides
-  };
-}
 
 function setup(overrides: Partial<SettingsDiagnosticsWorkflowOptions> = {}) {
   const state = createSettingsDiagnosticsState();
@@ -66,7 +35,6 @@ function setup(overrides: Partial<SettingsDiagnosticsWorkflowOptions> = {}) {
       dialogs: { open, save },
       confirm: () => true
     },
-    queue: { getItems: () => [], updateQueueItemSettings },
     startup: { setSubsystem },
     ...overrides
   };
@@ -83,6 +51,28 @@ function setup(overrides: Partial<SettingsDiagnosticsWorkflowOptions> = {}) {
 }
 
 describe('settings diagnostics workflow', () => {
+  it('keeps the prior destination until the queue-wide folder change commits', async () => {
+    const { workflow, state, open, invoke } = setup();
+    state.outputDir = 'C:\\Old';
+    state.outputDirValidated = true;
+    open.mockResolvedValue('C:\\New');
+    let fail!: (error: Error) => void;
+    invoke.mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        })
+    );
+    const changing = workflow.browseOutputDir();
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalled());
+    expect(state.outputDir).toBe('C:\\Old');
+    fail(new Error('journal unavailable'));
+    await changing;
+    expect(state.outputDir).toBe('C:\\Old');
+    expect(state.outputDirValidated).toBe(true);
+    expect(invoke).toHaveBeenCalledWith('update_queue_output_directory', { outputDir: 'C:\\New' });
+  });
+
   it.each(['browseCookieFile', 'browseCompatConfigFile', 'exportDiagnostics'] as const)(
     'captures failures from %s exactly once without changing settings',
     async (method) => {
@@ -149,10 +139,14 @@ describe('settings diagnostics workflow', () => {
   });
 
   it('creates the exact settings defaults and snapshots cookies and config at read time', () => {
-    const { workflow, state } = setup();
+    const { state } = setup();
     expect(state).toEqual({
+      folderChosen: false,
+      cookiesChosen: false,
+      compatChosen: false,
       outputDir: '',
       outputDirValidated: false,
+      outputDirChanging: false,
       outputDirError: null,
       globalQuality: 'best',
       globalFormat: 'mp4',
@@ -165,12 +159,12 @@ describe('settings diagnostics workflow', () => {
       diagnosticsMessage: null,
       diagnosticsError: null
     });
-    expect(workflow.getCookieConfigSnapshot()).toBeNull();
+    expect(cookieConfigSnapshot(state)).toBeNull();
     state.useCookies = true;
     state.cookieMode = 'file';
     state.cookieFilePath = 'cookies.txt';
     state.compatConfigPath = '  yt-dlp.conf  ';
-    const snapshot = workflow.getCookieConfigSnapshot();
+    const snapshot = cookieConfigSnapshot(state);
     expect(snapshot).toEqual({
       enabled: true,
       mode: 'file',
@@ -179,7 +173,7 @@ describe('settings diagnostics workflow', () => {
     });
     state.cookieFilePath = 'changed.txt';
     expect(snapshot?.cookie_file).toBe('cookies.txt');
-    expect(workflow.getCompatConfigSnapshot()).toBe('yt-dlp.conf');
+    expect(compatConfigSnapshot(state)).toBe('yt-dlp.conf');
   });
 
   it('validates and initializes the output directory with the original startup callbacks', async () => {
@@ -209,22 +203,20 @@ describe('settings diagnostics workflow', () => {
     expect(second.invoke).not.toHaveBeenCalled();
   });
 
-  it('uses the exact dialog options and fans a validated output folder to ready items', async () => {
-    const ready = queueItem();
-    const active = queueItem({ id: 'item-2', status: 'downloading' });
-    const update = vi.fn().mockResolvedValue(undefined);
-    const configured = setup({
-      queue: {
-        getItems: () => [ready, active],
-        updateQueueItemSettings: update
-      }
-    });
+  it('commits a selected output folder with one backend command', async () => {
+    const configured = setup();
     configured.open.mockResolvedValueOnce(['D:\\Media']);
-    configured.invoke.mockResolvedValueOnce('D:\\Media');
+    configured.invoke.mockResolvedValueOnce({
+      outputDir: 'D:\\Media',
+      updatedItemIds: ['ready', 'failed']
+    });
     await configured.workflow.browseOutputDir();
     expect(configured.open).toHaveBeenCalledWith({ directory: true });
-    expect(update).toHaveBeenCalledOnce();
-    expect(update).toHaveBeenCalledWith(ready, { outputDir: 'D:\\Media' });
+    expect(configured.invoke).toHaveBeenCalledExactlyOnceWith('update_queue_output_directory', {
+      outputDir: 'D:\\Media'
+    });
+    expect(configured.state.outputDir).toBe('D:\\Media');
+    expect(configured.state.outputDirChanging).toBe(false);
   });
 
   it('browses cookie and compatibility config files with unchanged filters', async () => {

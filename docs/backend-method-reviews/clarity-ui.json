@@ -282,11 +282,11 @@
       "classification": "production",
       "file": "src/appearance.rs",
       "line": 84,
-      "endLine": 118,
+      "endLine": 125,
       "symbol": "published_file",
       "qualifiedName": "appearance::published_file",
       "signature": "pub fn published_file(snapshot: &AppSnapshot, item_id: &str) -> Result<PathBuf, AppError>",
-      "sourceDigest": "f05a9d5a342c5e6112c1abca4a2296c18593a67ef080af5c6aee2af7b2992b69",
+      "sourceDigest": "293a0ae83f800e54a14637f644124562a1fb2ca2571baa22ed8feaf172bf0cec",
       "cfg": [],
       "callers": [
         "Appearance IPC boundary or appearance unit tests."
@@ -307,26 +307,27 @@
         "No new synchronization locks; shutdown guards retain atomic single-execution semantics."
       ],
       "invariants": [
-        "Queue id, latest operation id, operation owner, completed state, and published output must agree."
+        "Completed queue state is required.",
+        "Never infer a path from the display title or destination. Missing files return output_missing."
       ],
       "tests": [
         "appearance_round_trips_across_restarts_and_replaces_existing_value",
         "malformed_or_oversized_preferences_are_reported_without_overwriting"
       ],
       "evidence": [
-        "Source read: src/appearance.rs:84-118; SHA-256 f05a9d5a342c5e6112c1abca4a2296c18593a67ef080af5c6aee2af7b2992b69.",
-        "UI preview implementation review in the current task; static source review is distinct from native workflow qualification."
+        "Reviewed current source span src/appearance.rs:84-125 with digest 293a0ae83f800e54a14637f644124562a1fb2ca2571baa22ed8feaf172bf0cec",
+        "Regression coverage: folder rollback/admission/restart, output retention/reveal, existing queue rename and lifecycle suites."
       ],
-      "purpose": "Resolve a completed output from authoritative queue state.",
+      "purpose": "Resolve completed queue output independently of retained attempts; keep ownership-checked legacy fallback and existing-file checks.",
       "output": "Result<PathBuf, AppError>",
       "cancellation": "Synchronous file/UI boundary or existing service delegation; no new cancellable background owner.",
-      "findingStatus": "none",
-      "disposition": "keep",
+      "findingStatus": "resolved",
+      "disposition": "fix",
       "destination": "src/appearance.rs",
-      "reviewer": "Codex UI implementation review",
-      "reviewedAt": "2026-09-18T18:34:15.880Z",
+      "reviewer": "codex-reliability-cleanup-review",
+      "reviewedAt": "2026-09-21T22:53:02Z",
       "status": "reviewed",
-      "notes": "Reviewed for profile isolation, bounded preference I/O, authoritative output lookup, and preservation of existing lifecycle behavior. This is a local implementation review, not an independent release qualification.",
+      "notes": "Reviewed this changed body and its callers for the six approved reliability fixes. Browser mocks and native executable acceptance are reported separately.",
       "ownerCall": null
     },
     {
@@ -334,8 +335,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/appearance.rs",
-      "line": 120,
-      "endLine": 139,
+      "line": 127,
+      "endLine": 146,
       "symbol": "reveal_file",
       "qualifiedName": "appearance::reveal_file",
       "signature": "pub fn reveal_file(path: &Path) -> Result<(), AppError>",
@@ -387,8 +388,8 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/appearance.rs",
-      "line": 145,
-      "endLine": 155,
+      "line": 152,
+      "endLine": 162,
       "symbol": "appearance_round_trips_across_restarts_and_replaces_existing_value",
       "qualifiedName": "appearance::tests::appearance_round_trips_across_restarts_and_replaces_existing_value",
       "signature": "fn appearance_round_trips_across_restarts_and_replaces_existing_value()",
@@ -442,8 +443,8 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/appearance.rs",
-      "line": 157,
-      "endLine": 168,
+      "line": 164,
+      "endLine": 175,
       "symbol": "malformed_or_oversized_preferences_are_reported_without_overwriting",
       "qualifiedName": "appearance::tests::malformed_or_oversized_preferences_are_reported_without_overwriting",
       "signature": "fn malformed_or_oversized_preferences_are_reported_without_overwriting()",
@@ -497,8 +498,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/lib.rs",
-      "line": 218,
-      "endLine": 225,
+      "line": 234,
+      "endLine": 241,
       "symbol": "set_window_appearance",
       "qualifiedName": "set_window_appearance",
       "signature": "fn set_window_appearance(window: &tauri::Window, theme: appearance::UiTheme)",
@@ -551,8 +552,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/lib.rs",
-      "line": 228,
-      "endLine": 232,
+      "line": 244,
+      "endLine": 248,
       "symbol": "get_ui_theme",
       "qualifiedName": "get_ui_theme",
       "signature": "fn get_ui_theme(window: tauri::Window) -> Result<appearance::UiTheme, AppError>",
@@ -605,8 +606,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/lib.rs",
-      "line": 235,
-      "endLine": 239,
+      "line": 251,
+      "endLine": 255,
       "symbol": "set_ui_theme",
       "qualifiedName": "set_ui_theme",
       "signature": "fn set_ui_theme(window: tauri::Window, theme: appearance::UiTheme) -> Result<(), AppError>",
@@ -659,8 +660,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/lib.rs",
-      "line": 242,
-      "endLine": 245,
+      "line": 258,
+      "endLine": 261,
       "symbol": "reveal_download",
       "qualifiedName": "reveal_download",
       "signature": "fn reveal_download(state: State<'_, AppState>, item_id: String) -> Result<(), AppError>",
@@ -713,8 +714,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/lib.rs",
-      "line": 336,
-      "endLine": 367,
+      "line": 355,
+      "endLine": 386,
       "symbol": "run_with_graceful_shutdown",
       "qualifiedName": "run_with_graceful_shutdown",
       "signature": "fn run_with_graceful_shutdown( app: tauri::App, shutdown_started: Arc<AtomicBool>, shutdown_complete: Arc<AtomicBool>, )",
@@ -763,12 +764,12 @@
       "ownerCall": null
     },
     {
-      "id": "src/lib.rs::run_with_graceful_shutdown::owned_async_closure#1@360[cfg=all]",
+      "id": "src/lib.rs::run_with_graceful_shutdown::owned_async_closure#1@379[cfg=all]",
       "kind": "owned_async_closure",
       "classification": "production",
       "file": "src/lib.rs",
-      "line": 360,
-      "endLine": 364,
+      "line": 379,
+      "endLine": 383,
       "symbol": "owned_async_closure#1",
       "qualifiedName": "run_with_graceful_shutdown::owned_async_closure#1",
       "signature": "async move",
@@ -802,6 +803,7 @@
         "download_worker_pool_is_started_once_during_setup"
       ],
       "evidence": [
+        "src/lib.rs lines 379-383 at f5820d09ec96427e26bfc3d1d712e7db7891887d56b0f9c3f726b463ba3f73a1",
         "Source read: src/lib.rs:360-364; SHA-256 f5820d09ec96427e26bfc3d1d712e7db7891887d56b0f9c3f726b463ba3f73a1.",
         "UI preview implementation review in the current task; static source review is distinct from native workflow qualification."
       ],
@@ -811,12 +813,10 @@
       "findingStatus": "none",
       "disposition": "keep",
       "destination": "src/lib.rs",
-      "reviewer": "Codex UI implementation review",
-      "reviewedAt": "2026-09-18T18:34:15.880Z",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
       "status": "reviewed",
-      "notes": "Reviewed for profile isolation, bounded preference I/O, authoritative output lookup, and preservation of existing lifecycle behavior. This is a local implementation review, not an independent release qualification.",
-      "movedFrom": "src/lib.rs::run::owned_async_closure#1@310[cfg=all]",
-      "staleReason": "moved_requires_context_review"
+      "notes": "Retained the same enclosing function and closure body after edits above this block. Reviewed for profile isolation, bounded preference I/O, authoritative output lookup, and preservation of existing lifecycle behavior. This is a local implementation review, not an independent release qualification."
     },
     {
       "id": "src/updater/artifact/path.rs::updater::artifact::path::updater_directory[cfg=all]",
@@ -870,9 +870,7 @@
       "reviewedAt": "2026-09-18T18:34:15.881Z",
       "status": "reviewed",
       "notes": "Reviewed for profile isolation, bounded preference I/O, authoritative output lookup, and preservation of existing lifecycle behavior. This is a local implementation review, not an independent release qualification.",
-      "ownerCall": null,
-      "previousDigest": "51c9f0559d4f9f68d20d5f58dd0459a570fed3e7c5633fc8dc0112898613f9a2",
-      "staleReason": "source_changed"
+      "ownerCall": null
     }
   ]
 }

@@ -160,8 +160,14 @@ fn video_info(
         .as_array()
         .into_iter()
         .flatten()
+        .filter(|format| {
+            format["vcodec"] != "none"
+                && format["ext"] != "mhtml"
+                && format["protocol"] != "mhtml"
+                && format["format_note"] != "storyboard"
+        })
         .filter_map(|format| format["height"].as_u64())
-        .filter(|height| *height > 0)
+        .filter(|height| (100..=9999).contains(height))
         .collect();
     heights.sort_unstable();
     heights.dedup();
@@ -263,4 +269,16 @@ pub(super) fn parse_inspection(
             inspection_settings_fingerprint: None,
         },
     })
+}
+
+#[cfg(test)]
+mod quality_tests {
+    #[test]
+    fn excludes_storyboards_audio_and_unselectable_heights() {
+        let data = serde_json::json!({"id":"v","formats":[
+            {"height":720},{"height":90},{"height":1080,"vcodec":"none"},
+            {"height":180,"ext":"mhtml"},{"height":10000},{"height":360,"format_note":"storyboard"}]});
+        let video = super::video_info("https://example.org", &data, None).unwrap();
+        assert_eq!(video.available_qualities, ["720p"]);
+    }
 }

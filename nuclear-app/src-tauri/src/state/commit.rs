@@ -366,9 +366,11 @@ impl StateStore {
             let _mutation = mutation;
             #[cfg(test)]
             store.pause_commit_for_test().await;
+            let candidate = Arc::new(candidate);
             store
-                .persist_candidate(Arc::new(candidate.clone()), retention_now)
+                .persist_candidate(candidate.clone(), retention_now)
                 .await?;
+            let candidate = Arc::unwrap_or_clone(candidate);
             let latest_sequence = candidate.sequence;
             store.install_candidate(candidate)?;
             store.inner.outbox.enqueue(publication, latest_sequence);

@@ -14,11 +14,13 @@ import type { DownloadProgress } from './bindings/DownloadProgress';
 import type { QueueItemRecord } from './bindings/QueueItemRecord';
 import type { PlaylistAdmissionInput } from './bindings/PlaylistAdmissionInput';
 import type { PlaylistAdmissionResult } from './bindings/PlaylistAdmissionResult';
+import type { QueueDefault } from './bindings/QueueDefault';
 import type { QueuePriority } from './bindings/QueuePriority';
 import type { StateDelta } from './bindings/StateDelta';
 import type { UpdateCheckResult } from './bindings/UpdateCheckResult';
 import type { UpdateInstallProgress } from './bindings/UpdateInstallProgress';
 import type { UpdateQueueItemInput } from './bindings/UpdateQueueItemInput';
+import type { OutputDirectoryUpdateResult } from './bindings/OutputDirectoryUpdateResult';
 
 const WEBDRIVER_STARTUP_RELEASE = '__NUCLEAR_WEBDRIVER_RELEASE_STARTUP__';
 
@@ -57,6 +59,11 @@ export interface CommandMap {
   begin_inspection: CommandContract<{ input: BeginInspectionInput }, BeginOperationResult>;
   add_inspection_result_to_queue: CommandContract<{ input: AddQueueItemInput }, AddQueueItemResult>;
   update_queue_item: CommandContract<{ itemId: string; input: UpdateQueueItemInput }, undefined>;
+  apply_queue_default: CommandContract<{ setting: QueueDefault }, undefined>;
+  update_queue_output_directory: CommandContract<
+    { outputDir: string },
+    OutputDirectoryUpdateResult
+  >;
   remove_queue_items: CommandContract<{ itemIds: string[] }, undefined>;
   enqueue_queue_items: CommandContract<
     { itemIds: string[]; priority: QueuePriority },

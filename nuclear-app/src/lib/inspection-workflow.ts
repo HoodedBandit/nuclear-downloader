@@ -1,7 +1,7 @@
 import type { QueueItemRecord } from './bindings/QueueItemRecord';
 import type { UrlInspection } from './bindings/UrlInspection';
 import type { VideoInfo } from './bindings/VideoInfo';
-import { normalizeAppError, normalizeDownloadError } from './frontend-errors';
+import { normalizeAppError, downloadFailureDetail } from './frontend-errors';
 import type {
   CookieConfig,
   OutputFormat,
@@ -10,7 +10,7 @@ import type {
   QueueItem
 } from './frontend-types';
 import type { OperationWorkflow } from './frontend-workflow-ports';
-import { resolveAvailableFormat, resolveAvailableQuality } from './queue-logic';
+import { resolveAvailableFormat } from './queue-logic';
 import type { MediaSelection } from './bindings/MediaSelection';
 import { mediaIdentityKey } from './media-identity';
 import type { PlaylistAdmissionResult } from './bindings/PlaylistAdmissionResult';
@@ -23,6 +23,7 @@ const INSPECTION_TIMEOUT_MS = 5 * 60 * 1000;
 export interface InspectionState {
   urlInput: string;
   urlError: string;
+  readingLink: boolean;
   playlistLoading: boolean;
   activeInspectionId: string | null;
   cancelRequested: boolean;
@@ -34,6 +35,7 @@ export function createInspectionState(): InspectionState {
   return {
     urlInput: '',
     urlError: '',
+    readingLink: false,
     playlistLoading: false,
     activeInspectionId: null,
     cancelRequested: false,
@@ -69,6 +71,7 @@ export interface InspectionQueuePort {
 
 export interface InspectionWorkflowDependencies extends OperationWorkflow {
   getSettings: () => InspectionSettings;
+  waitForFolder?: () => Promise<void>;
   readCookie: () => CookieConfig | null;
   readCompat: () => string | null;
   queue: InspectionQueuePort;
@@ -118,6 +121,7 @@ export class InspectionWorkflow {
     });
     if (!this.active()) throw this.dependencies.unloadedError;
     this.state.activeInspectionId = result.operationId;
+    if (this.state.cancelRequested) await this.sendCancellation(result.operationId);
     const operation = await this.dependencies.waitForOperation(
       result.operationId,
       INSPECTION_TIMEOUT_MS
@@ -140,14 +144,13 @@ export class InspectionWorkflow {
       { duration: info.duration, channel: info.channel, thumbnail: info.thumbnail },
       info.selection
     );
-    const availableQualities = ['best', ...info.available_qualities];
     const settings = this.dependencies.getSettings();
     try {
       return await this.dependencies.invoke('add_inspection_result_to_queue', {
         input: {
           inspectionOperationId,
           format: resolveAvailableFormat(settings.globalFormat, info.has_audio, 'mp4'),
-          quality: resolveAvailableQuality(settings.globalQuality, availableQualities),
+          quality: settings.globalQuality,
           outputDir: settings.outputDir,
           cookieConfig,
           filenameOverride: null,
@@ -200,6 +203,7 @@ export class InspectionWorkflow {
     const cookieConfig = this.dependencies.readCookie();
     this.state.cancelRequested = false;
     this.state.playlistLoading = true;
+    this.state.readingLink = true;
     try {
       const completed = await this.inspect(url, cookieConfig);
       if (!this.active()) return;
@@ -209,8 +213,17 @@ export class InspectionWorkflow {
         return;
       }
 
-      this.state.urlInput = '';
+      if (this.dependencies.waitForFolder) await this.dependencies.waitForFolder();
+      if (!this.active()) return;
+      if (this.state.cancelRequested || !this.dependencies.getSettings().canStartDownloads) {
+        await this.dependencies.invoke('dismiss_operation', { operationId: completed.operationId });
+        if (this.active() && !this.state.cancelRequested)
+          this.state.urlError = 'Download settings changed. Please add the link again.';
+        return;
+      }
+      this.state.readingLink = false;
       if (completed.inspection.kind === 'playlist') {
+        this.state.urlInput = '';
         const info = completed.inspection.playlist;
         this.state.playlistPage = 0;
         this.state.playlistModal = {
@@ -223,15 +236,19 @@ export class InspectionWorkflow {
         return;
       }
       await this.admit(completed.inspection.video, completed.operationId, cookieConfig);
+      if (this.active()) this.state.urlInput = '';
     } catch (error) {
       if (!this.active()) return;
-      const message = normalizeDownloadError(normalizeAppError(error));
+      const message = downloadFailureDetail(error);
       if (!this.state.cancelRequested && !message.toLowerCase().includes('cancelled')) {
-        this.state.urlError = 'Failed to inspect URL: ' + message;
+        this.state.urlError =
+          (this.state.readingLink ? 'Failed to inspect URL: ' : 'Could not add to queue: ') +
+          message;
       }
     } finally {
       if (this.active()) {
         this.state.activeInspectionId = null;
+        this.state.readingLink = false;
         this.state.playlistLoading = false;
         this.state.cancelRequested = false;
       }
@@ -239,15 +256,17 @@ export class InspectionWorkflow {
   }
 
   async cancelInspection(): Promise<void> {
-    const operationId = this.state.activeInspectionId;
-    if (!operationId) return;
+    if (!this.state.readingLink || this.state.cancelRequested) return;
     this.state.cancelRequested = true;
+    if (this.state.activeInspectionId) await this.sendCancellation(this.state.activeInspectionId);
+  }
+
+  private async sendCancellation(operationId: string): Promise<void> {
     try {
       await this.dependencies.invoke('cancel_operation', { operationId });
     } catch (error) {
       if (!this.active()) return;
-      this.state.urlError =
-        'Failed to cancel inspection: ' + normalizeDownloadError(normalizeAppError(error));
+      this.state.urlError = 'Failed to cancel inspection: ' + downloadFailureDetail(error);
     }
   }
 
@@ -365,10 +384,11 @@ export class InspectionWorkflow {
     } catch (error) {
       metadataLease?.discard();
       if (!this.active()) return;
-      this.state.urlError = 'Some playlist entries could not be added. ' + normalizeAppError(error);
+      this.state.urlError = 'Could not add the playlist selection. ' + normalizeAppError(error);
     } finally {
       if (this.active()) {
         this.state.activeInspectionId = null;
+        this.state.readingLink = false;
         this.state.playlistLoading = false;
         this.state.cancelRequested = false;
       }

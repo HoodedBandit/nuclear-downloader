@@ -5,11 +5,41 @@ use crate::downloader;
 use crate::lifecycle::TrackedTaskKind;
 use crate::models::{
     AddQueueItemInput, AddQueueItemResult, BeginOperationResult, DownloadRequest, OperationKind,
-    QueuePriority, UpdateQueueItemInput,
+    OutputDirectoryUpdateResult, QueuePriority, UpdateQueueItemInput,
 };
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) async fn apply_queue_default(
+    backend: Backend,
+    setting: crate::models::QueueDefault,
+) -> Result<(), AppError> {
+    let coordinator = backend.download_manager.clone();
+    run_tracked_command(&coordinator, TrackedTaskKind::Admission, async move {
+        backend.state_store.apply_queue_default(setting).await
+    })
+    .await
+}
+
+pub(crate) async fn update_queue_output_directory(
+    backend: Backend,
+    output_dir: String,
+) -> Result<OutputDirectoryUpdateResult, AppError> {
+    let coordinator = backend.download_manager.clone();
+    run_tracked_command(&coordinator, TrackedTaskKind::Admission, async move {
+        let canonical = downloader::validate_output_directory(&output_dir)?;
+        let updated_item_ids = backend
+            .state_store
+            .update_queue_output_directory(canonical.clone())
+            .await?;
+        Ok(OutputDirectoryUpdateResult {
+            output_dir: display_output_directory(canonical),
+            updated_item_ids,
+        })
+    })
+    .await
+}
 
 pub(crate) async fn add_inspection_result_to_queue(
     backend: Backend,
@@ -111,13 +141,20 @@ pub(crate) async fn update_queue_item(
         if let Some(filename_override) = input.filename_override.as_ref() {
             request.filename_override.clone_from(filename_override);
         }
+        if let Some(cookie_config) = input.cookie_config.as_ref() {
+            request.cookie_config.clone_from(cookie_config);
+        }
+        if let Some(compat_config_path) = input.compat_config_path.as_ref() {
+            request.compat_config_path.clone_from(compat_config_path);
+        }
         downloader::validate_download_request(&request).map_err(AppError::invalid)?;
         let canonical_output = downloader::validate_output_directory(&request.output_dir)?;
         request.output_dir.clone_from(&canonical_output);
         if input.output_dir.is_some() {
             input.output_dir = Some(canonical_output);
         }
-        if !current.has_audio
+        if current.preparation.is_none()
+            && !current.has_audio
             && matches!(
                 request.format.as_str(),
                 "mp3" | "flac" | "wav" | "aac" | "opus"
@@ -166,6 +203,23 @@ pub(crate) async fn remove_queue_items(
         }
         let no_download_progress: crate::notifications::DownloadProgressSink =
             std::sync::Arc::new(|_| {});
+        let pending = backend
+            .state_store
+            .take_pending_preparations(&preparations)
+            .await?;
+        if !pending.is_empty() {
+            super::preparation::finalize_pending_cancellations(
+                &backend.state_store,
+                &pending,
+                &no_download_progress,
+            )
+            .await?;
+            for id in &pending {
+                backend.download_manager.finish(id).await;
+            }
+            let finished = pending.iter().collect::<std::collections::HashSet<_>>();
+            preparations.retain(|id| !finished.contains(id));
+        }
         for operation_id in preparations {
             super::operations::cancel_known_operation(
                 &no_download_progress,

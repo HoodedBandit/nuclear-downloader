@@ -271,6 +271,15 @@ describe('mounted page playlist dialog baseline', () => {
     expect(ipc.invoke).toHaveBeenCalledWith('dismiss_operation', { operationId: inspectionId });
   });
 
+  it('shows an admission error inside the open picker and keeps the selection', async () => {
+    const { view } = await openPlaylist();
+    const dialog = within(view.getByRole('dialog', { name: 'Large mounted playlist' }));
+    ipc.invoke.mockRejectedValueOnce(new Error('Queue is full'));
+    await fireEvent.click(dialog.getByRole('button', { name: 'Add 205 Videos to Queue' }));
+    expect((await dialog.findByRole('alert')).textContent).toContain('Queue is full');
+    expect(dialog.getByRole('button', { name: 'Add 205 Videos to Queue' })).toBeDefined();
+  });
+
   it('blocks Escape only while playlist admission is awaiting its response', async () => {
     let resolveAdmission!: (value: unknown) => void;
     ipc.invoke.mockImplementation((command: string, args?: unknown) => {

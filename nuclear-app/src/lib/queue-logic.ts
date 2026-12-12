@@ -23,13 +23,6 @@ export function isUpdateBlockingStatus(status: QueueLifecycleStatus): boolean {
   );
 }
 
-export function resolveAvailableQuality(
-  requestedQuality: string,
-  availableQualities: string[]
-): string {
-  return availableQualities.includes(requestedQuality) ? requestedQuality : 'best';
-}
-
 export function isAudioOnlyFormat(format: string): boolean {
   return AUDIO_ONLY_FORMATS.has(format);
 }

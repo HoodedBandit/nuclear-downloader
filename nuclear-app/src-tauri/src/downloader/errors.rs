@@ -1,5 +1,8 @@
 use super::validation::is_x_or_twitter_url;
+use crate::app_error::AppError;
 use crate::runtime;
+
+mod classification;
 
 #[derive(Debug, Clone)]
 pub(super) struct DownloadErrorInfo {
@@ -89,99 +92,13 @@ pub(super) fn classify_process_error(
     format_hint: Option<&str>,
 ) -> DownloadErrorInfo {
     let summary = build_error_message(stderr_output, exit_code);
-    let lower = stderr_output.to_ascii_lowercase();
-    let format_hint = format_hint.unwrap_or_default();
-
-    let (code, message) = if lower.contains("no supported javascript runtime")
-        || lower.contains("js runtime")
-        || lower.contains("ejs")
-    {
-        (
-            "youtube_missing_js_runtime",
-            "YouTube extraction needs the bundled JavaScript runtime. Update the downloader runtime and retry.".to_string(),
-        )
-    } else if lower.contains("po token")
-        || lower.contains("potoken")
-        || lower.contains("proof of origin")
-        || lower.contains("confirm you")
-        || lower.contains("not a bot")
-        || lower.contains("bot verification")
-    {
-        (
-            "youtube_bot_verification",
-            "YouTube asked for bot or PO-token verification for this public video. Update the downloader runtime first; if it still fails, use the advanced compatibility config/plugin hook for that network.".to_string(),
-        )
-    } else if lower.contains("login required")
-        || lower.contains("authentication required")
-        || lower.contains("private video")
-        || lower.contains("members-only")
-        || lower.contains("age-restricted")
-        || lower.contains("sign in to confirm your age")
-    {
-        (
-            "login_required",
-            "This video requires an account that can access it. Enable cookies or provide a cookies.txt file, then retry.".to_string(),
-        )
-    } else if lower.contains("could not copy") && lower.contains("cookie")
-        || lower.contains("cookie database")
-        || lower.contains("cookies-from-browser")
-        || lower.contains("decrypt") && lower.contains("cookie")
-        || lower.contains("cookie") && lower.contains("locked")
-        || lower.contains("cookie") && lower.contains("expired")
-    {
-        (
-            "cookie_failure",
-            "The selected cookies could not be used. Refresh the cookies.txt file or close the browser before importing cookies.".to_string(),
-        )
-    } else if lower.contains("requested format is not available")
-        || lower.contains("no video formats found")
-        || lower.contains("no compatible formats")
-    {
-        if format_hint == "mp4" {
-            (
-                "format_unavailable",
-                "No compatible MP4 stream is available for this video. Choose MKV for best quality or WebM conversion and retry.".to_string(),
-            )
-        } else {
-            (
-                "format_unavailable",
-                "The requested format is not available for this video. Choose another format or quality and retry.".to_string(),
-            )
-        }
-    } else if lower.contains("not available in your country")
-        || lower.contains("geo")
-        || lower.contains("region")
-    {
-        (
-            "region_unavailable",
-            "This video is not available from the current region or network.".to_string(),
-        )
-    } else if lower.contains("video unavailable")
-        || lower.contains("this video is unavailable")
-        || lower.contains("removed")
-        || lower.contains("unsupported url")
-    {
-        (
-            "unavailable",
-            "This URL is unavailable or unsupported by the downloader runtime.".to_string(),
-        )
-    } else if lower.contains("ffmpeg")
-        || lower.contains("ffprobe")
-        || lower.contains("post-process")
-        || lower.contains("postprocess")
-    {
-        (
-            "postprocess_failed",
-            "The media downloaded but post-processing failed. Update the downloader runtime and retry.".to_string(),
-        )
-    } else {
-        ("download_failed", summary.clone())
-    };
+    let (code, message) = classification::classify(stderr_output, format_hint)
+        .unwrap_or(("download_failed", &summary));
 
     let detail = format!(
         "{}\n\nRuntime: {}",
         if stderr_output.trim().is_empty() {
-            summary
+            summary.clone()
         } else {
             stderr_output.trim().to_string()
         },
@@ -190,22 +107,89 @@ pub(super) fn classify_process_error(
 
     DownloadErrorInfo {
         code: code.to_string(),
-        message,
+        message: message.to_string(),
         detail,
     }
 }
 
-pub(super) fn error_for_fetch(stderr_output: &str, exit_code: Option<i32>) -> String {
+pub(super) fn error_for_fetch(stderr_output: &str, exit_code: Option<i32>) -> AppError {
     let error = classify_process_error(stderr_output, exit_code, None);
-    error.message
+    AppError::new(error.code, error.message)
+        .with_detail(error.detail)
+        .retryable(true)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        build_error_message, classify_process_error, is_twitter_api_auth_error,
+        build_error_message, classify_process_error, error_for_fetch, is_twitter_api_auth_error,
         is_twitter_missing_video_error, is_x_or_twitter_url, should_retry_with_twitter_syndication,
     };
+
+    #[test]
+    fn inspection_failure_retains_code_and_redacted_diagnostics() {
+        let error = error_for_fetch(
+            "ERROR: Failed to decrypt with DPAPI. See https://example.test/private\nCookie: private-session\nC:\\Users\\Private\\Cookies",
+            Some(1));
+        assert_eq!(error.code, "cookie_decryption_failed");
+        let detail = error.detail.unwrap();
+        assert!(detail.contains("DPAPI"));
+        assert!(detail.contains("Runtime:"));
+        assert!(!detail.contains("private-session"));
+        assert!(!detail.contains("https://"));
+        assert!(!detail.contains("C:\\Users"));
+    }
+
+    #[test]
+    fn distinguishes_cookie_failures_and_server_denials() {
+        for (stderr, code) in [
+            (
+                "ERROR: Failed to decrypt with DPAPI. See https://example.test/help",
+                "cookie_decryption_failed",
+            ),
+            (
+                "ERROR: Could not copy Chrome cookie database",
+                "cookie_database_locked",
+            ),
+            (
+                "ERROR: cookies are no longer valid; use --cookies-from-browser",
+                "cookie_session_expired",
+            ),
+            (
+                "ERROR: does not look like a Netscape format cookies file",
+                "cookie_file_invalid",
+            ),
+            (
+                "ERROR: could not find firefox cookies database",
+                "cookie_profile_missing",
+            ),
+            (
+                "ERROR: unable to download video data: HTTP Error 403: Forbidden",
+                "http_forbidden",
+            ),
+            (
+                "ERROR: HTTP Error 429: Too Many Requests",
+                "http_rate_limited",
+            ),
+            (
+                "ERROR: [youtube] Sign in to confirm your age",
+                "login_required",
+            ),
+        ] {
+            let error = classify_process_error(stderr, Some(1), None);
+            assert_eq!(error.code, code, "{stderr}");
+        }
+    }
+
+    #[test]
+    fn a_warning_about_tokens_does_not_hide_the_actual_http_failure() {
+        let error = classify_process_error(
+            "WARNING: Some formats are missing a PO Token\nERROR: unable to download video data: HTTP Error 403: Forbidden",
+            Some(1), None,
+        );
+        assert_eq!(error.code, "http_forbidden");
+        assert!(error.detail.contains("PO Token"));
+    }
 
     #[test]
     fn classifies_youtube_runtime_and_format_errors() {

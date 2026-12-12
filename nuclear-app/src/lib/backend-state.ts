@@ -107,13 +107,32 @@ export function publishedOutputPath(operation: OperationSnapshot | null): string
   return operation?.publishedOutput?.path ?? null;
 }
 
+export function indexOperations(operations: readonly OperationSnapshot[]) {
+  const byId = new Map<string, OperationSnapshot>();
+  const byItem = new Map<string, OperationSnapshot>();
+  for (const op of operations) {
+    byId.set(op.id, op);
+    if (!op.queueItemId) continue;
+    const previous = byItem.get(op.queueItemId);
+    if (!previous || previous.updatedAtMs < op.updatedAtMs) byItem.set(op.queueItemId, op);
+  }
+  return { byId, byItem };
+}
+
 export function latestOperationForItem(
   snapshot: AppSnapshot,
   itemId: string,
-  preferredId: string | null
+  preferredId: string | null,
+  index?: ReturnType<typeof indexOperations>
 ): OperationSnapshot | null {
+  if (index) {
+    const match = preferredId ? index.byId.get(preferredId) : index.byItem.get(itemId);
+    return match?.queueItemId === itemId ? match : null;
+  }
   if (preferredId) {
-    const preferred = snapshot.operations.find((operation) => operation.id === preferredId);
+    const preferred = snapshot.operations.find(
+      (operation) => operation.id === preferredId && operation.queueItemId === itemId
+    );
     return preferred ?? null;
   }
 

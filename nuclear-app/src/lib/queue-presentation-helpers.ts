@@ -58,6 +58,15 @@ export function getQueueItemDisplayTitle(item: QueueItem): string {
 export function canRetryItem(item: QueueItem): boolean {
   return item.status === 'error' || item.status === 'cancelled';
 }
+export function canCancelItem(item: QueueItem): boolean {
+  return (
+    !!item.downloadId &&
+    (item.status === 'queued' || item.status === 'fetching' || isActiveStatus(item.status))
+  );
+}
+export function canRemoveItem(item: QueueItem): boolean {
+  return item.status === 'ready' || item.status === 'fetching' || isTerminalStatus(item.status);
+}
 export function shouldShowConversionProgress(item: QueueItem): boolean {
   return (
     item.format === 'webm' &&
@@ -154,8 +163,10 @@ export function projectQueueItem(
   const interrupted = record.state === 'interrupted';
   return {
     id: record.id,
+    latestOperationId: record.latestOperationId,
     downloadId: operation && !isTerminalOperation(operation) ? operation.id : null,
     url: record.sourceUrl,
+    outputDir: record.outputDir,
     ...(record.selection ? { selection: record.selection } : {}),
     title: record.title,
     customFilename: record.filenameOverride,
@@ -163,7 +174,7 @@ export function projectQueueItem(
     channel: existing?.channel ?? metadata?.channel ?? null,
     thumbnail: existing?.thumbnail ?? metadata?.thumbnail ?? null,
     infoLoaded: recordPreparation(record) !== 'pending',
-    hasAudio: record.hasAudio,
+    hasAudio: recordPreparation(record) === 'pending' ? null : record.hasAudio,
     status,
     quality: record.quality,
     format: format as QueueItem['format'],
@@ -190,7 +201,9 @@ export function projectQueueItem(
       (interrupted ? 'The previous app session ended before this attempt completed.' : null),
     errorCode: operation?.error?.code ?? (interrupted ? 'interrupted' : null),
     errorDetail: operationErrorDetail(operation),
-    filename: publishedOutputPath(operation) ?? (same ? (existing?.filename ?? null) : null),
+    filename:
+      record.publishedOutput?.path ??
+      (operation?.queueItemId === record.id ? publishedOutputPath(operation) : null),
     selected: existing?.selected ?? false
   };
 }
@@ -248,6 +261,7 @@ export function projectionRecordChanged(
     previous.compatConfigPath !== next.compatConfigPath ||
     previous.state !== next.state ||
     previous.latestOperationId !== next.latestOperationId ||
+    previous.publishedOutput?.path !== next.publishedOutput?.path ||
     recordPreparation(previous) !== recordPreparation(next) ||
     previous.availableQualities.length !== next.availableQualities.length ||
     previous.availableQualities.some(
@@ -321,13 +335,12 @@ export function buildQueueSummary(items: QueueItem[]) {
     }
     if (isActiveStatus(item.status)) {
       counts.downloading += 1;
-      hasActive = true;
     }
+    if (canCancelItem(item)) hasActive = true;
     if (item.status === 'completed') {
       counts.completed += 1;
       hasCompleted = true;
-    } else if (item.status === 'cancelled') hasCompleted = true;
-    else if (item.status === 'error') counts.failed += 1;
+    } else if (item.status === 'error') counts.failed += 1;
     if (item.selected) hasSelected = true;
   }
   return { counts, hasReady, hasSelectedReady, hasActive, hasCompleted, hasSelected };
@@ -353,7 +366,9 @@ function queueStatus(record: QueueItemRecord, operation: OperationSnapshot | nul
     if (operation.state === 'cancelling') return 'cancelling';
     if (operation.state === 'queued' || operation.state === 'starting') return 'queued';
     if (operation.state === 'running')
-      return operation.phase === 'conversion' || operation.phase === 'postprocess'
+      return operation.phase === 'conversion' ||
+        operation.phase === 'postprocess' ||
+        operation.phase === 'waiting_conversion'
         ? 'postprocessing'
         : 'downloading';
   }

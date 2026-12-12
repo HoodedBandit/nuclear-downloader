@@ -78,3 +78,47 @@ mod tests {
         assert_eq!(parse_ffmpeg_progress_percent("out_time_us=1000", 0.0), None);
     }
 }
+
+#[derive(Default)]
+pub(super) struct ConversionProgress {
+    pending: Option<f64>,
+    last: f64,
+}
+impl ConversionProgress {
+    pub(super) fn push(&mut self, line: &str, duration: f64) -> Option<f64> {
+        let pct = match line.trim() {
+            "progress=end" => 100.0,
+            "progress=continue" => self.pending.take()?,
+            other => {
+                if self.pending.is_none() {
+                    self.pending =
+                        parse_ffmpeg_progress_percent(other, duration).filter(|v| v.is_finite());
+                }
+                return None;
+            }
+        };
+        if pct <= self.last {
+            return None;
+        }
+        self.last = pct;
+        Some(pct)
+    }
+}
+
+#[test]
+fn one_update_per_ffmpeg_report() {
+    let mut progress = ConversionProgress::default();
+    let updates = [
+        "out_time_us=5000000",
+        "out_time_ms=5000000",
+        "out_time=00:00:05",
+        "progress=continue",
+        "out_time_us=5000000",
+        "progress=continue",
+        "progress=end",
+    ]
+    .into_iter()
+    .filter_map(|line| progress.push(line, 20.0))
+    .collect::<Vec<_>>();
+    assert_eq!(updates, [25.0, 100.0]);
+}

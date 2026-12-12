@@ -58,6 +58,7 @@ impl StateStore {
             preparation_operation_id: None,
             state: QueueItemState::Inert,
             latest_operation_id: None,
+            published_output: None,
             created_at_ms: now,
             updated_at_ms: now,
         };
@@ -96,6 +97,15 @@ impl StateStore {
         if let Some(filename) = &input.filename_override {
             validate_optional_actionable_field("filename", filename.as_deref())?;
         }
+        if let Some(cookie_config) = &input.cookie_config {
+            validate_cookie_config(cookie_config.as_ref())?;
+        }
+        if let Some(compat_config_path) = &input.compat_config_path {
+            validate_optional_actionable_field(
+                "compatibility configuration path",
+                compat_config_path.as_deref(),
+            )?;
+        }
         let mutation = self.inner.mutation_gate.clone().lock_owned().await;
         let (mut state, mut recovery_deltas, retention_now) = self.durable_candidate()?;
         let waiting_filename = permits_waiting_filename(&state, id, &input);
@@ -109,7 +119,12 @@ impl StateStore {
                 "This download has already been claimed, or the requested settings cannot be changed while queued.",
             ));
         }
-        if item.preparation == Some(QueuePreparation::Pending) {
+        let editing_retry_settings = input.filename_override.is_none()
+            && matches!(
+                item.state,
+                QueueItemState::Failed | QueueItemState::Cancelled | QueueItemState::Interrupted
+            );
+        if item.preparation == Some(QueuePreparation::Pending) && !editing_retry_settings {
             return Err(AppError::new(
                 "queue_item_preparing",
                 "A queue item cannot be edited while metadata preparation is pending.",
@@ -126,6 +141,12 @@ impl StateStore {
         }
         if let Some(filename_override) = input.filename_override {
             item.filename_override = filename_override;
+        }
+        if let Some(cookie_config) = input.cookie_config {
+            item.cookie_config = cookie_config;
+        }
+        if let Some(compat_config_path) = input.compat_config_path {
+            item.compat_config_path = compat_config_path;
         }
         item.updated_at_ms = now_ms();
         let item = item.snapshot();
@@ -166,8 +187,10 @@ impl StateStore {
         }
         for id in ids {
             state.queue.remove(id);
-            state.queue_order.retain(|candidate| candidate != id);
         }
+        state
+            .queue_order
+            .retain(|candidate| !removed_ids.contains(candidate.as_str()));
         let detached_operation_ids = state
             .operation_order
             .iter()
@@ -222,6 +245,8 @@ fn permits_waiting_filename(
         || input.format.is_some()
         || input.quality.is_some()
         || input.output_dir.is_some()
+        || input.cookie_config.is_some()
+        || input.compat_config_path.is_some()
     {
         return false;
     }

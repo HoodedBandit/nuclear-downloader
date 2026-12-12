@@ -201,6 +201,6 @@ pub(super) async fn execute_inspection(
             Ok(Some(inspection))
         }
         Err(_) if job.is_cancelled() => Ok(None),
-        Err(summary) => Err(AppError::new("inspection_failed", summary).retryable(true)),
+        Err(error) => Err(error),
     }
 }

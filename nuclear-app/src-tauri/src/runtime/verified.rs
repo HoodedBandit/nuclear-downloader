@@ -30,6 +30,16 @@ pub(crate) struct RuntimeToolLease {
     _cache_read: Option<RuntimeCacheRead<VerifiedRuntimeSnapshot>>,
 }
 
+impl RuntimeToolLease {
+    pub(super) fn diagnostic_summary(&self, tool: &str) -> String {
+        let release = self
+            .runtime_version
+            .clone()
+            .unwrap_or_else(|| format!("bundled with app {}", env!("CARGO_PKG_VERSION")));
+        format!("{tool} (source: {}; runtime: {release})", self.source)
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct VerifiedRuntimeTool {
     pub(super) path: PathBuf,

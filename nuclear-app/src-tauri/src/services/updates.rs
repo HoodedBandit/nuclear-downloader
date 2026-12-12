@@ -18,6 +18,40 @@ use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
+// Only the paired release lookup may consume the last explicit health check.
+// Never retain a runtime read lease across network I/O or a runtime update.
+#[derive(Default)]
+pub(crate) struct RecentHealth {
+    inner: std::sync::Mutex<HealthState>,
+}
+
+#[derive(Default)]
+struct HealthState {
+    generation: u64,
+    result: Option<(std::time::Instant, DownloaderRuntimeStatus)>,
+}
+
+impl RecentHealth {
+    fn reset(&self) -> u64 {
+        let mut state = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        state.result = None;
+        state.generation = state.generation.wrapping_add(1);
+        state.generation
+    }
+
+    fn remember(&self, generation: u64, status: &DownloaderRuntimeStatus) {
+        let mut state = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if state.generation == generation {
+            state.result = Some((std::time::Instant::now(), status.clone()));
+        }
+    }
+
+    fn take(&self) -> Option<DownloaderRuntimeStatus> {
+        let (time, status) = self.inner.lock().ok()?.result.take()?;
+        (time.elapsed() < std::time::Duration::from_secs(30)).then_some(status)
+    }
+}
+
 type InstallerLauncher = Arc<dyn Fn(&InstallerHandoff) -> Result<(), AppError> + Send + Sync>;
 
 #[derive(Clone)]
@@ -54,10 +88,12 @@ pub(crate) async fn check_downloader_runtime(
     let manager = backend.download_manager.clone();
     let shutdown = manager.shutdown_token();
     run_tracked_command(&manager, TrackedTaskKind::Health, async move {
+        let generation = backend.recent_health.reset();
         let status = runtime::check_downloader_runtime_cancellable(shutdown.clone())
             .await
             .map_err(|summary| runtime_check_error("runtime_check_failed", summary, &shutdown))?;
         record_runtime_readiness(&backend.state_store, &status).await?;
+        backend.recent_health.remember(generation, &status);
         Ok(status)
     })
     .await
@@ -69,12 +105,14 @@ pub(crate) async fn check_runtime_update(
     let manager = backend.download_manager.clone();
     let shutdown = manager.shutdown_token();
     run_tracked_command(&manager, TrackedTaskKind::Network, async move {
-        let (result, status) =
-            runtime::check_downloader_runtime_update_with_status_cancellable(shutdown.clone())
-                .await
-                .map_err(|summary| {
-                    runtime_check_error("runtime_update_check_failed", summary, &shutdown)
-                })?;
+        let (result, status) = runtime::check_downloader_runtime_update_with_status_cancellable(
+            shutdown.clone(),
+            || backend.recent_health.take(),
+        )
+        .await
+        .map_err(|summary| {
+            runtime_check_error("runtime_update_check_failed", summary, &shutdown)
+        })?;
         let readiness = if result.update_available {
             RuntimeReadiness::UpdateAvailable
         } else {
@@ -110,6 +148,7 @@ pub(crate) async fn begin_runtime_update(
             tracked,
             context,
         } = acquire_app_maintenance(&backend, OperationKind::RuntimeUpdate).await?;
+        backend.recent_health.reset();
         let operation_id = operation.id;
         let result_id = operation_id.clone();
         let store = backend.state_store.clone();
@@ -136,6 +175,7 @@ pub(crate) async fn begin_runtime_update(
                     "The runtime updater stopped unexpectedly.",
                 )))
             });
+            backend.recent_health.reset();
             let (state, error) = match result {
                 Ok(status) => {
                     if let Err(error) = record_runtime_readiness(&store, &status).await {

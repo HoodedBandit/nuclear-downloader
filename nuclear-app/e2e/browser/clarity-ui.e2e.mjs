@@ -76,6 +76,110 @@ async function noOverflow() {
 }
 
 describe('Clarity UI', () => {
+  for (const theme of ['light', 'dark']) {
+    for (const [width, height] of [
+      [1340, 850],
+      [800, 500]
+    ]) {
+      it(`cancels a waiting download and commits folder changes in ${theme} at ${width}x${height}`, async () => {
+        await browser.setViewport({ width, height, devicePixelRatio: scale });
+        const waiting = {
+          ...queueItem(itemId(8), { ...video, title: 'Waiting fixture' }),
+          state: 'queued',
+          latestOperationId: opId(8)
+        };
+        const seed = {
+          ...structuredClone(initialSnapshot),
+          queue: [waiting],
+          operations: [operation(opId(8), 'download', 'queued', { queueItemId: waiting.id })]
+        };
+        const mocks = await start(seed, async (mocks) => {
+          await mocks.get_ui_theme.mockResolvedValue(theme);
+        });
+        await $('button[aria-label="Cancel Waiting fixture"]').click();
+        await waitForMockCalls(mocks.cancel_operation, 1);
+        assert.deepEqual(mocks.cancel_operation.mock.calls[0][0], { operationId: opId(8) });
+        await expect($('button[aria-label="Cancel Waiting fixture"]')).toBeDisabled();
+        await mocks['plugin:dialog|open'].mockResolvedValueOnce('C:\\new-output');
+        await mocks.update_queue_output_directory.mockRejectedValueOnce(
+          'Folder transaction rejected'
+        );
+        await $('#outdir').click();
+        await waitForMockCalls(mocks.update_queue_output_directory, 1);
+        await expect($('#outdir')).toHaveAttribute('title', 'C:\\fixture-output');
+        await $('.notification-dot').waitForDisplayed();
+        await mocks['plugin:dialog|open'].mockResolvedValueOnce('C:\\new-output');
+        await $('#outdir').click();
+        await waitForMockCalls(mocks.update_queue_output_directory, 2);
+        await expect($('#outdir')).toHaveAttribute('title', 'C:\\new-output');
+        await noOverflow();
+      });
+
+      it(`uses changed cookie settings on Retry in ${theme} at ${width}x${height}`, async () => {
+        await browser.setViewport({ width, height, devicePixelRatio: scale });
+        const failed = {
+          ...queueItem(itemId(1), video),
+          state: 'failed',
+          latestOperationId: opId(1)
+        };
+        const seed = {
+          ...structuredClone(initialSnapshot),
+          queue: [failed],
+          operations: [
+            operation(opId(1), 'download', 'failed', {
+              queueItemId: failed.id,
+              error: {
+                code: 'http_forbidden',
+                summary: 'The site refused access to the media.',
+                detail: 'HTTP 403 fixture',
+                correlationId: 'access-test',
+                retryable: true
+              }
+            })
+          ]
+        };
+        const mocks = await start(seed, async (mocks) => {
+          await mocks.get_ui_theme.mockResolvedValue(theme);
+        });
+        await $('.settings-nav').click();
+        await expect($('.notification-dot')).not.toBeExisting();
+        assert.equal((await $$('.error-entry')).length, 1);
+        await $('label=Use cookies for sign-in').click();
+        await $('#cookie-browser').selectByAttribute('value', 'chrome');
+        await expect($('.cookie-warn')).toHaveText(expect.stringContaining('decryption'));
+        await $('#cookie-browser').selectByAttribute('value', 'firefox');
+        await expect($('.cookie-warn')).not.toBeExisting();
+        await $('#cookie-browser').scrollIntoView();
+        await capture(`clarity-access-${theme}-${width}`);
+        await browser.keys('Escape');
+        await $('button[aria-label^="Retry "]').click();
+        await waitForMockCalls(mocks.enqueue_queue_items, 1);
+        await mocks.update_queue_item.update();
+        assert.deepEqual(mocks.update_queue_item.mock.calls[0][0], {
+          itemId: failed.id,
+          input: {
+            cookieConfig: {
+              enabled: true,
+              mode: 'browser',
+              browser: 'firefox',
+              cookie_file: null
+            }
+          }
+        });
+        await $('.settings-nav').click();
+        await $('label=Use cookies for sign-in').click();
+        await browser.keys('Escape');
+        await $('button[aria-label^="Retry "]').click();
+        await waitForMockCalls(mocks.enqueue_queue_items, 2);
+        await mocks.update_queue_item.update();
+        assert.deepEqual(mocks.update_queue_item.mock.calls[1][0], {
+          itemId: failed.id,
+          input: { cookieConfig: null }
+        });
+        await noOverflow();
+      });
+    }
+  }
   it('retains a failed draft when its virtualized row scrolls out of view and returns through a filter', async () => {
     await browser.setViewport({ width: 1340, height: 850, devicePixelRatio: scale });
     const seed = {

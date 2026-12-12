@@ -9,7 +9,7 @@ use url::Url;
 
 pub(super) const MAX_ACTIONABLE_FIELD_BYTES: usize = 4 * 1024;
 pub(super) const VIDEO_FORMATS: &[&str] = &["mp4", "mkv", "webm"];
-pub(super) const AUDIO_FORMATS: &[&str] = &["mp3", "flac", "wav", "aac", "opus"];
+pub(crate) const AUDIO_FORMATS: &[&str] = &["mp3", "flac", "wav", "aac", "opus"];
 const COOKIE_BROWSERS: &[&str] = &["firefox", "chrome", "edge", "brave", "opera", "chromium"];
 
 static QUALITY_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{3,4}p$").unwrap());
@@ -290,11 +290,11 @@ pub(super) fn validate_actionable_input(name: &str, value: &str) -> Result<(), S
     }
 }
 
-fn is_allowed_format(format: &str) -> bool {
+pub(crate) fn is_allowed_format(format: &str) -> bool {
     VIDEO_FORMATS.contains(&format) || AUDIO_FORMATS.contains(&format)
 }
 
-fn is_allowed_quality(quality: &str) -> bool {
+pub(crate) fn is_allowed_quality(quality: &str) -> bool {
     quality == "best" || QUALITY_RE.is_match(quality)
 }
 

@@ -4,6 +4,7 @@
 
   let {
     urlInput = $bindable(),
+    readingLink,
     playlistLoading,
     maintenanceActive,
     canStartDownloads,
@@ -13,6 +14,7 @@
     cancelInspection
   }: {
     urlInput: string;
+    readingLink: boolean;
     playlistLoading: boolean;
     maintenanceActive: boolean;
     canStartDownloads: boolean;
@@ -44,13 +46,13 @@
     />
   </div>
   <button type="submit" class="primary" disabled={!canStartDownloads || playlistLoading}>
-    {playlistLoading ? 'Reading link…' : 'Add link'}
+    {readingLink ? 'Reading link…' : playlistLoading ? 'Adding…' : 'Add link'}
   </button>
-  {#if playlistLoading}
-    <button onclick={cancelInspection}>Cancel</button>
+  {#if readingLink}
+    <button type="button" onclick={cancelInspection}>Cancel</button>
   {/if}
   {#if urlError}<span id="url-error" class="sr-only"
-      >This link could not be read. Check Settings for more information.</span
+      >Check Settings for details about this link.</span
     >{/if}
   {#if runtimeState.updateRunning}
     <span class="muted" role="status" aria-live="polite"> Updating download tools… </span>

@@ -25,6 +25,58 @@ const maintenance = (sequence: number, active: boolean): StateDelta => ({
 });
 
 describe('AppStateController', () => {
+  it('backs off a single retry loop despite repeated refresh requests', async () => {
+    vi.useFakeTimers();
+    const load = vi.fn<() => Promise<AppSnapshot>>().mockRejectedValue(new Error('offline'));
+    const controller = new AppStateController(load, vi.fn());
+    try {
+      await expect(
+        controller.start(async () => () => undefined, subscribeNoResync)
+      ).rejects.toThrow('offline');
+      for (const delay of [250, 500, 1_000, 2_000, 4_000, 5_000, 5_000]) {
+        const calls = load.mock.calls.length;
+        await Promise.all([
+          controller.reload(),
+          controller.reload(),
+          controller.accept(maintenance(calls + 1, true))
+        ]);
+        await vi.advanceTimersByTimeAsync(delay - 1);
+        expect(load).toHaveBeenCalledTimes(calls);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(load).toHaveBeenCalledTimes(calls + 1);
+      }
+    } finally {
+      controller.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it('recovers a failed refresh without another event and stops retrying after disposal', async () => {
+    vi.useFakeTimers();
+    const load = vi
+      .fn<() => Promise<AppSnapshot>>()
+      .mockResolvedValueOnce(snapshot(1))
+      .mockRejectedValueOnce(new Error('transport unavailable'))
+      .mockResolvedValueOnce(snapshot(4));
+    const publish = vi.fn();
+    const controller = new AppStateController(load, publish);
+    try {
+      await controller.start(async () => () => undefined, subscribeNoResync);
+      await expect(controller.reload()).rejects.toThrow('transport unavailable');
+      await vi.advanceTimersByTimeAsync(250);
+      expect(controller.current()?.latestSequence).toBe(4);
+      expect(publish).toHaveBeenCalledTimes(2);
+      load.mockRejectedValue(new Error('offline again'));
+      await expect(controller.reload()).rejects.toThrow();
+      controller.stop();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(load).toHaveBeenCalledTimes(4);
+    } finally {
+      controller.stop();
+      vi.useRealTimers();
+    }
+  });
+
   it('disposes a subscription that resolves after stop without continuing startup', async () => {
     let resolveSubscription!: (unlisten: () => void) => void;
     const unlisten = vi.fn();
@@ -274,7 +326,10 @@ describe('AppStateController', () => {
     controller.stop();
     expect(firstUnlisten).toHaveBeenCalledOnce();
     expect(secondUnlisten).toHaveBeenCalledOnce();
-    expect(cleanupErrors).toHaveLength(1);
+    expect(cleanupErrors.map((error) => (error as Error).message)).toEqual([
+      'snapshot failed',
+      'first cleanup failed'
+    ]);
   });
 
   it('subscribes before requesting the initial snapshot and applies buffered events', async () => {

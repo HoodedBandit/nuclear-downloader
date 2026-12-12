@@ -120,6 +120,7 @@ impl PersistentJournal {
         &mut self,
         now_ms: u64,
     ) -> JournalRetentionChanges {
+        let outputs_backfilled = self.backfill_completed_outputs();
         let pending_app_update_id = self
             .pending_app_update
             .as_ref()
@@ -192,9 +193,34 @@ impl PersistentJournal {
         }
 
         JournalRetentionChanges {
+            outputs_backfilled,
             removed_operation_ids,
             cleared_latest_operation_item_ids,
         }
+    }
+
+    fn backfill_completed_outputs(&mut self) -> bool {
+        let mut changed = false;
+        for item in &mut self.queue {
+            if item.state != QueueItemState::Completed || item.published_output.is_some() {
+                continue;
+            }
+            let output = self
+                .operations
+                .iter()
+                .find(|operation| {
+                    Some(&operation.id) == item.latest_operation_id.as_ref()
+                        && operation.queue_item_id.as_deref() == Some(item.id.as_str())
+                        && operation.kind == OperationKind::Download
+                        && operation.state == OperationState::Completed
+                })
+                .and_then(|operation| operation.published_output.clone());
+            if output.is_some() {
+                item.published_output = output;
+                changed = true;
+            }
+        }
+        changed
     }
 
     pub(crate) fn prepare_for_persistence(
@@ -255,13 +281,16 @@ pub(crate) fn retained_operation_ids<'a>(
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct JournalRetentionChanges {
+    outputs_backfilled: bool,
     pub(crate) removed_operation_ids: Vec<String>,
     pub(crate) cleared_latest_operation_item_ids: Vec<String>,
 }
 
 impl JournalRetentionChanges {
     fn changed(&self) -> bool {
-        !self.removed_operation_ids.is_empty() || !self.cleared_latest_operation_item_ids.is_empty()
+        self.outputs_backfilled
+            || !self.removed_operation_ids.is_empty()
+            || !self.cleared_latest_operation_item_ids.is_empty()
     }
 }
 

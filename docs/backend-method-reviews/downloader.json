@@ -72,9 +72,7 @@
       "reviewedAt": "2026-09-10T00:40:09Z",
       "status": "reviewed",
       "notes": "Reviewed against the cargo-fmt-stable source after the typed media-selection and one-pass inspection change. No UI behavior or native qualification claim is implied.",
-      "ownerCall": null,
-      "previousDigest": "f83cb6cf4cda01d18ba1f248eec289c19a67cba6ba1fa6e01d83376ee4dfa2a3",
-      "staleReason": "source_changed"
+      "ownerCall": null
     },
     {
       "id": "src/downloader/command_args.rs::downloader::command_args::append_ytdlp_runtime_args[cfg=all]",
@@ -382,9 +380,7 @@
       "reviewedAt": "2026-09-10T00:40:09Z",
       "status": "reviewed",
       "notes": "Reviewed against the cargo-fmt-stable source after the typed media-selection and one-pass inspection change. No UI behavior or native qualification claim is implied.",
-      "ownerCall": null,
-      "previousDigest": "2d2aafc2fae70a3e21ff3dca7186610a99ea5b0107ee6b12d10b2aae941f5775",
-      "staleReason": "source_changed"
+      "ownerCall": null
     },
     {
       "id": "src/downloader/command_args.rs::downloader::command_args::build_download_args[cfg=test]",
@@ -1160,8 +1156,8 @@
       "kind": "trait_impl",
       "classification": "production",
       "file": "src/downloader/engine.rs",
-      "line": 54,
-      "endLine": 62,
+      "line": 55,
+      "endLine": 63,
       "symbol": "impl From<DownloadErrorInfo> for DownloadOutcome",
       "qualifiedName": "impl From<DownloadErrorInfo> for DownloadOutcome",
       "signature": "impl From<DownloadErrorInfo> for DownloadOutcome",
@@ -1211,8 +1207,8 @@
       "kind": "trait_method",
       "classification": "production",
       "file": "src/downloader/engine.rs",
-      "line": 55,
-      "endLine": 61,
+      "line": 56,
+      "endLine": 62,
       "symbol": "from",
       "qualifiedName": "downloader::engine::impl From<DownloadErrorInfo> for DownloadOutcome::from",
       "signature": "fn from(error: DownloadErrorInfo) -> Self",
@@ -1262,8 +1258,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/engine.rs",
-      "line": 64,
-      "endLine": 86,
+      "line": 65,
+      "endLine": 87,
       "symbol": "emit_progress",
       "qualifiedName": "downloader::engine::emit_progress",
       "signature": "async fn emit_progress( notifications: &DownloadNotifications, download_id: &str, status: &str, progress: f64, fields: ProgressFields, )",
@@ -1309,68 +1305,12 @@
       "ownerCall": null
     },
     {
-      "id": "src/downloader/engine.rs::downloader::engine::probe_media_duration_seconds[cfg=all]",
-      "kind": "free_function",
-      "classification": "production",
-      "file": "src/downloader/engine.rs",
-      "line": 88,
-      "endLine": 138,
-      "symbol": "probe_media_duration_seconds",
-      "qualifiedName": "downloader::engine::probe_media_duration_seconds",
-      "signature": "async fn probe_media_duration_seconds(path: &Path, job: &DownloadJob) -> Result<f64, String>",
-      "sourceDigest": "7b7abc39b6e2ab7f8949a0b4210d700ad8434f1ab374a860e40f2126900b125c",
-      "cfg": [],
-      "callers": [
-        "run_webm_conversion."
-      ],
-      "inputs": [
-        "Input media Path and DownloadJob."
-      ],
-      "sideEffects": [
-        "Resolves retained ffprobe, spawns/reaps it, and reads bounded stdout/stderr for at most 30 seconds."
-      ],
-      "errors": [
-        "Pre-cancel, runtime, spawn, output, nonzero status, parse, and nonpositive/nonfinite duration return String errors.",
-        "Maps ProcessSpawnError through into_message; preserves bounded-output/status/parse errors."
-      ],
-      "ownership": [
-        "DownloadJob retains ffprobe lease/process job; this function owns Child/Output until reap."
-      ],
-      "locks": [
-        "No engine mutex; DownloadJob/lifecycle/injected callbacks own their synchronization boundaries.",
-        "DownloadJob owns attachment synchronization."
-      ],
-      "invariants": [
-        "Only a successful supervised ffprobe with a positive finite scalar produces progress duration."
-      ],
-      "tests": [
-        "process supervisor/output-limit tests and WebM conversion integration."
-      ],
-      "evidence": [
-        "Frozen span src/downloader/engine.rs:88-138; digest 7b7abc39b6e2ab7f8949a0b4210d700ad8434f1ab374a860e40f2126900b125c.",
-        "Native RED candidate 34438718733 exposed pre-spawn Cancel All as a false yt-dlp start failure and second-job error; target/release-0.7.1-34438718733/acceptance.",
-        "Focused downloader GREEN: 80 passed, 0 failed; target/release-0.7.1-cancellation-downloader-tests-green.log. Named tests are direct evidence; suite count is supporting evidence.",
-        "Full Rust library GREEN: 335 passed, 0 failed, 3 ignored; target/release-0.7.1-cancellation-rust-tests.log."
-      ],
-      "purpose": "Run verified ffprobe under supervision and parse a positive finite duration for conversion progress.",
-      "output": "Positive finite f64 duration or String error.",
-      "cancellation": "Checks cancellation before resolution and supervisor cancellation remains live during bounded wait. Typed spawn cancellation maps to stable string at this existing API boundary.",
-      "findingStatus": "none",
-      "disposition": "keep",
-      "destination": "src/downloader/engine.rs",
-      "reviewer": "root_ledger",
-      "reviewedAt": "2026-09-10T05:40:50Z",
-      "status": "reviewed",
-      "notes": "Reviewed after Stage 4 callback injection; engine owns no AppHandle, state lookup, or direct Tauri event emission.",
-      "ownerCall": null
-    },
-    {
       "id": "src/downloader/engine.rs::downloader::engine::publish_converted_output[cfg=all]",
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/engine.rs",
-      "line": 140,
-      "endLine": 146,
+      "line": 131,
+      "endLine": 137,
       "symbol": "publish_converted_output",
       "qualifiedName": "downloader::engine::publish_converted_output",
       "signature": "async fn publish_converted_output( staged_output: &Path, final_path: &Path, job: &DownloadJob, ) -> Result<PathBuf, String>",
@@ -1420,8 +1360,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/engine.rs",
-      "line": 165,
-      "endLine": 176,
+      "line": 156,
+      "endLine": 167,
       "symbol": "terminal_outcome_from_attempt",
       "qualifiedName": "downloader::engine::terminal_outcome_from_attempt",
       "signature": "fn terminal_outcome_from_attempt(result: DownloadAttemptResult) -> DownloadOutcome",
@@ -1472,8 +1412,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/engine.rs",
-      "line": 178,
-      "endLine": 281,
+      "line": 169,
+      "endLine": 272,
       "symbol": "run_download_attempt",
       "qualifiedName": "downloader::engine::run_download_attempt",
       "signature": "async fn run_download_attempt( notifications: &DownloadNotifications, download_id: &str, request: &DownloadRequest, job: &DownloadJob, use_twitter_syndication: bool, ) -> DownloadAttemptResult",
@@ -1525,12 +1465,12 @@
       "ownerCall": null
     },
     {
-      "id": "src/downloader/engine.rs::downloader::engine::run_download_attempt::async_block#1@246[cfg=all]",
+      "id": "src/downloader/engine.rs::downloader::engine::run_download_attempt::async_block#1@237[cfg=all]",
       "kind": "async_block",
       "classification": "production",
       "file": "src/downloader/engine.rs",
-      "line": 246,
-      "endLine": 251,
+      "line": 237,
+      "endLine": 242,
       "symbol": "async_block#1",
       "qualifiedName": "downloader::engine::run_download_attempt::async_block#1",
       "signature": "async move",
@@ -1563,11 +1503,9 @@
         "process::tests::child_exit_starts_drain_deadline_while_progress_callback_is_blocked"
       ],
       "evidence": [
+        "src/downloader/engine.rs lines 237-242 at 27a206f6a28557576c02e1b30d4d93315fa399844d2d00a717d1701c3d030ced",
         "Frozen span src/downloader/engine.rs:246-251; digest 27a206f6a28557576c02e1b30d4d93315fa399844d2d00a717d1701c3d030ced.",
-        "Native RED candidate 34438718733 exposed pre-spawn Cancel All as a false yt-dlp start failure and second-job error; target/release-0.7.1-34438718733/acceptance.",
-        "Focused downloader GREEN: 80 passed, 0 failed; target/release-0.7.1-cancellation-downloader-tests-green.log. Named tests are direct evidence; suite count is supporting evidence.",
-        "Full Rust library GREEN: 335 passed, 0 failed, 3 ignored; target/release-0.7.1-cancellation-rust-tests.log.",
-        "Strict Clippy all targets/features with warnings denied passed; target/release-0.7.1-cancellation-clippy.log."
+        "Native RED candidate 34438718733 exposed pre-spawn Cancel All as a false yt-dlp start failure and second-job error; target/release-0.7.1-34438718733/acceptance."
       ],
       "purpose": "Own one stdout progress callback future inside run_download_attempt.",
       "output": "Result<(), String> after any progress publication.",
@@ -1575,176 +1513,60 @@
       "findingStatus": "none",
       "disposition": "keep",
       "destination": "src/downloader/engine.rs",
-      "reviewer": "root_ledger",
-      "reviewedAt": "2026-09-10T05:40:50Z",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
       "status": "reviewed",
-      "notes": "Reviewed after Stage 4 injection; the engine callback future owns no AppHandle or application-state lookup."
+      "notes": "Retained the same enclosing function and closure body after edits above this block. Reviewed after Stage 4 injection; the engine callback future owns no AppHandle or application-state lookup."
     },
     {
       "id": "src/downloader/engine.rs::downloader::engine::run_webm_conversion[cfg=all]",
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/engine.rs",
-      "line": 283,
-      "endLine": 426,
+      "line": 274,
+      "endLine": 400,
       "symbol": "run_webm_conversion",
       "qualifiedName": "downloader::engine::run_webm_conversion",
       "signature": "async fn run_webm_conversion( notifications: &DownloadNotifications, download_id: &str, input_path: &Path, staged_output: &Path, final_path: &Path, job: &DownloadJob, ) -> DownloadAttemptResult",
-      "sourceDigest": "139250c72b3a4b7f18446b8a9b7f3268e529d0404f9b1aa928e0804dedc18a22",
+      "sourceDigest": "d927e554dfeed490b217578a36ae8961ee22742fe03694721c057ce64969390f",
       "cfg": [],
       "callers": [
-        "run_webm_download while holding a conversion permit."
+        "WebmWork::convert"
       ],
       "inputs": [
-        "DownloadNotifications, download ID, intermediate/staged/final Paths, and DownloadJob."
+        "async fn run_webm_conversion( notifications: &DownloadNotifications, download_id: &str, input_path: &Path, staged_output: &Path, final_path: &Path, job: &DownloadJob, ) -> DownloadAttemptResult"
       ],
       "sideEffects": [
-        "Runs supervised ffprobe then FFmpeg, parses progress, invokes injected progress callbacks, and publishes the synced converted file."
+        "Publish through the existing staged output path and return an attempt outcome."
       ],
       "errors": [
-        "Probe/runtime/spawn/output/callback/nonzero-exit/publication failures become structured errors; cancellation becomes Cancelled.",
-        "Typed ffmpeg cancellation returns Cancelled; Failed retains runtime_missing and existing launch wording; other errors unchanged."
+        "Report failed publication or processing through the worker result. Staging cleanup errors are diagnostic."
       ],
       "ownership": [
-        "DownloadJob owns tool/process lifetime; function owns commands/output and transfers successful staged file to publication."
+        "Staging responsibility passes from the transfer worker to the tracked conversion only on successful registration."
       ],
       "locks": [
-        "No engine mutex; DownloadJob/lifecycle/injected callbacks own their synchronization boundaries."
+        "WebM staging capacity and the converter semaphore have separate owners."
       ],
       "invariants": [
-        "Conversion progress never decreases and completion carries the actual collision-resolved published filename.",
-        "Cancel All cannot surface pre-spawn cancellation as Failed to start ffmpeg."
+        "Retry an unsuccessful stream copy once with encoding and never retry publication."
       ],
       "tests": [
-        "FFmpeg progress tests, process supervisor tests, publication tests, and isolated soak."
+        "WebM plan, progress and staged publication tests"
       ],
       "evidence": [
-        "Frozen span src/downloader/engine.rs:283-426; digest 139250c72b3a4b7f18446b8a9b7f3268e529d0404f9b1aa928e0804dedc18a22.",
-        "Native RED candidate 34438718733 exposed pre-spawn Cancel All as a false yt-dlp start failure and second-job error; target/release-0.7.1-34438718733/acceptance.",
-        "Focused downloader GREEN: 80 passed, 0 failed; target/release-0.7.1-cancellation-downloader-tests-green.log. Named tests are direct evidence; suite count is supporting evidence.",
-        "Full Rust library GREEN: 335 passed, 0 failed, 3 ignored; target/release-0.7.1-cancellation-rust-tests.log.",
-        "Strict Clippy all targets/features with warnings denied passed; target/release-0.7.1-cancellation-clippy.log."
+        "src/downloader/engine.rs lines 274-400 at d927e554dfeed490b217578a36ae8961ee22742fe03694721c057ce64969390f"
       ],
-      "purpose": "Probe duration, run supervised FFmpeg conversion, stream monotonic progress, and publish the converted file.",
-      "output": "DownloadAttemptResult.",
-      "cancellation": "Supervisor observes cancellation during both processes; output/job state is checked before publication and publication checks between suffixes. Pre-spawn ffmpeg cancellation is terminal cancellation, with later process/output cancellation unchanged.",
+      "purpose": "Apply the least destructive compatible WebM plan.",
+      "output": "DownloadAttemptResult",
+      "cancellation": "The conversion job observes cancellation and the tracked owner completes cleanup.",
       "findingStatus": "resolved",
       "disposition": "fix",
       "destination": "src/downloader/engine.rs",
-      "reviewer": "root_ledger",
-      "reviewedAt": "2026-09-10T05:40:50Z",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
       "status": "reviewed",
-      "notes": "Reviewed after Stage 4 callback injection; engine owns no AppHandle, state lookup, or direct Tauri event emission.",
-      "ownerCall": null
-    },
-    {
-      "id": "src/downloader/engine.rs::downloader::engine::run_webm_conversion::async_block#1@376[cfg=all]",
-      "kind": "async_block",
-      "classification": "production",
-      "file": "src/downloader/engine.rs",
-      "line": 376,
-      "endLine": 394,
-      "symbol": "async_block#1",
-      "qualifiedName": "downloader::engine::run_webm_conversion::async_block#1",
-      "signature": "async move",
-      "sourceDigest": "453bf54427e1ef5ff81a2c722c57348bf7afec573ce9009ea7479995c4891849",
-      "cfg": [],
-      "ownerCall": null,
-      "callers": [
-        "process::wait_with_streamed_stdout invoked by run_webm_conversion."
-      ],
-      "inputs": [
-        "One owned parsed progress update plus borrowed application/download identifiers captured by the parent callback."
-      ],
-      "sideEffects": [
-        "May await authoritative state progress and emit a legacy download-progress event."
-      ],
-      "errors": [
-        "Progress publication intentionally returns Ok; delivery failures are recorded by emit_progress."
-      ],
-      "ownership": [
-        "The callback future owns its computed update until completion; it does not own the child process."
-      ],
-      "locks": [
-        "State/event synchronization occurs inside the injected DownloadNotifications progress callback, outside this module."
-      ],
-      "invariants": [
-        "A blocked progress callback cannot prevent cancellation or start the post-exit pipe-drain deadline."
-      ],
-      "tests": [
-        "process::tests::cancellation_remains_live_while_progress_callback_is_blocked",
-        "process::tests::child_exit_starts_drain_deadline_while_progress_callback_is_blocked"
-      ],
-      "evidence": [
-        "Frozen span src/downloader/engine.rs:376-394; digest 453bf54427e1ef5ff81a2c722c57348bf7afec573ce9009ea7479995c4891849.",
-        "Native RED candidate 34438718733 exposed pre-spawn Cancel All as a false yt-dlp start failure and second-job error; target/release-0.7.1-34438718733/acceptance.",
-        "Focused downloader GREEN: 80 passed, 0 failed; target/release-0.7.1-cancellation-downloader-tests-green.log. Named tests are direct evidence; suite count is supporting evidence.",
-        "Full Rust library GREEN: 335 passed, 0 failed, 3 ignored; target/release-0.7.1-cancellation-rust-tests.log.",
-        "Strict Clippy all targets/features with warnings denied passed; target/release-0.7.1-cancellation-clippy.log."
-      ],
-      "purpose": "Own one stdout progress callback future inside run_webm_conversion.",
-      "output": "Result<(), String> after any progress publication.",
-      "cancellation": "The supervisor polls cancellation concurrently while this callback is pending.",
-      "findingStatus": "none",
-      "disposition": "keep",
-      "destination": "src/downloader/engine.rs",
-      "reviewer": "root_ledger",
-      "reviewedAt": "2026-09-10T05:40:50Z",
-      "status": "reviewed",
-      "notes": "Reviewed after Stage 4 injection; the engine callback future owns no AppHandle or application-state lookup."
-    },
-    {
-      "id": "src/downloader/engine.rs::downloader::engine::run_webm_download[cfg=all]",
-      "kind": "free_function",
-      "classification": "production",
-      "file": "src/downloader/engine.rs",
-      "line": 428,
-      "endLine": 535,
-      "symbol": "run_webm_download",
-      "qualifiedName": "downloader::engine::run_webm_download",
-      "signature": "async fn run_webm_download( notifications: &DownloadNotifications, download_id: &str, request: &DownloadRequest, manager: &DownloadManager, job: &DownloadJob, ) -> DownloadAttemptResult",
-      "sourceDigest": "46289d4b939f66e61cd8363d332231dc3025e1204be7b101292deabb766fc24c",
-      "cfg": [],
-      "callers": [
-        "Download service/process orchestration."
-      ],
-      "inputs": [
-        "Validated DownloadRequest, runtime, progress callback, cancellation and job ownership."
-      ],
-      "sideEffects": [
-        "Runs yt-dlp and optional conversion, then resolves and publishes staged output using request.selection."
-      ],
-      "errors": [
-        "Propagates validation, process, cancellation, conversion, identity, and publication errors."
-      ],
-      "ownership": [
-        "DownloadJob and publication guards retain process/staged-output ownership."
-      ],
-      "locks": [
-        "Delegates process and publication synchronization to existing owners."
-      ],
-      "invariants": [
-        "The same selection used for yt-dlp ordinal targeting is required by final machine-record resolution."
-      ],
-      "tests": [
-        "selected_media_uses_exact_playlist_ordinal_and_machine_identity_record; selected-media publication tests."
-      ],
-      "evidence": [
-        "Current source span src/downloader/engine.rs:425-533, digest c35f85d796bdf555119b99208e1c7ab4813335b29d52618786dced93b1a9285d.",
-        "Executed Rust backend suite: target/inspection-fix/rust-tests-final.log, 332 passed, 0 failed, 3 ignored; suite count is supporting evidence, while named tests above are the direct behavior evidence.",
-        "Source-matched review confirms optional MediaSelection is validated and preserved across inspection, queue persistence/retry, download targeting, and final publication authority; captured JSON uses its aggregate bound while streamed progress retains its line bound.",
-        "Reviewed immutable inventory span src/downloader/engine.rs:428-535, digest 46289d4b939f66e61cd8363d332231dc3025e1204be7b101292deabb766fc24c; direct callers and named tests were checked in source."
-      ],
-      "purpose": "Run the existing download workflow while carrying selected-media identity into publication.",
-      "output": "Completed download result/path according to signature.",
-      "cancellation": "Existing cancellation checks and DownloadJob termination remain unchanged.",
-      "findingStatus": "none",
-      "disposition": "keep",
-      "destination": "src/downloader/engine.rs",
-      "reviewer": "/root/playlist_frontend",
-      "reviewedAt": "2026-09-13T20:30:00Z",
-      "status": "reviewed",
-      "notes": "Reviewed for machine final-record authority, request identity/selection, resource ownership, and cleanup distinctions. Reviewed against the cargo-fmt-stable source after the typed media-selection and one-pass inspection change. No UI behavior or native qualification claim is implied.",
+      "notes": "Retry an unsuccessful stream copy once with encoding and never retry publication.",
       "ownerCall": null
     },
     {
@@ -1752,53 +1574,50 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/engine.rs",
-      "line": 537,
-      "endLine": 689,
+      "line": 506,
+      "endLine": 608,
       "symbol": "start_download",
       "qualifiedName": "downloader::engine::start_download",
-      "signature": "pub async fn start_download( notifications: DownloadNotifications, download_id: String, mut request: DownloadRequest, manager: DownloadManager, job: DownloadJob, ) -> DownloadOutcome",
-      "sourceDigest": "01e103585b6564343e151595e1b0f0b14a246ea25c4b55cdcadd3977cf4fd87f",
+      "signature": "pub async fn start_download( notifications: DownloadNotifications, download_id: String, mut request: DownloadRequest, job: DownloadJob, ) -> DownloadOutcome",
+      "sourceDigest": "354aed36f2490262ec2172a93b91de98a768077e0bac74c995ce3e42655d34b5",
       "cfg": [],
       "callers": [
-        "Download service/process orchestration."
+        "spawn_download_workers"
       ],
       "inputs": [
-        "Validated DownloadRequest, runtime, progress callback, cancellation and job ownership."
+        "pub async fn start_download( notifications: DownloadNotifications, download_id: String, mut request: DownloadRequest, job: DownloadJob, ) -> DownloadOutcome"
       ],
       "sideEffects": [
-        "Runs yt-dlp and optional conversion, then resolves and publishes staged output using request.selection."
+        "Return one outcome, deferring WebM publication to a tracked job."
       ],
       "errors": [
-        "Propagates validation, process, cancellation, conversion, identity, and publication errors."
+        "Report failed publication or processing through the worker result. Staging cleanup errors are diagnostic."
       ],
       "ownership": [
-        "DownloadJob and publication guards retain process/staged-output ownership."
+        "Staging responsibility passes from the transfer worker to the tracked conversion only on successful registration."
       ],
       "locks": [
-        "Delegates process and publication synchronization to existing owners."
+        "WebM staging capacity and the converter semaphore have separate owners."
       ],
       "invariants": [
-        "The same selection used for yt-dlp ordinal targeting is required by final machine-record resolution."
+        "Failed, cancelled and retried transfers release their staging files."
       ],
       "tests": [
-        "selected_media_uses_exact_playlist_ordinal_and_machine_identity_record; selected-media publication tests."
+        "Process and staging tests"
       ],
       "evidence": [
-        "Current source span src/downloader/engine.rs:535-688, digest e6253098510d145f764c0e3aa0dad0e2c2089793e88fbe49c6b010b28bf7ad0d.",
-        "Executed Rust backend suite: target/inspection-fix/rust-tests-final.log, 332 passed, 0 failed, 3 ignored; suite count is supporting evidence, while named tests above are the direct behavior evidence.",
-        "Source-matched review confirms optional MediaSelection is validated and preserved across inspection, queue persistence/retry, download targeting, and final publication authority; captured JSON uses its aggregate bound while streamed progress retains its line bound.",
-        "Reviewed immutable inventory span src/downloader/engine.rs:537-689, digest 01e103585b6564343e151595e1b0f0b14a246ea25c4b55cdcadd3977cf4fd87f; direct callers and named tests were checked in source."
+        "src/downloader/engine.rs lines 506-608 at 354aed36f2490262ec2172a93b91de98a768077e0bac74c995ce3e42655d34b5"
       ],
-      "purpose": "Run the existing download workflow while carrying selected-media identity into publication.",
-      "output": "Completed download result/path according to signature.",
-      "cancellation": "Existing cancellation checks and DownloadJob termination remain unchanged.",
-      "findingStatus": "none",
-      "disposition": "keep",
+      "purpose": "Validate the request and supervise the transfer attempt.",
+      "output": "DownloadOutcome",
+      "cancellation": "The conversion job observes cancellation and the tracked owner completes cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
       "destination": "src/downloader/engine.rs",
-      "reviewer": "/root/playlist_frontend",
-      "reviewedAt": "2026-09-13T20:30:00Z",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
       "status": "reviewed",
-      "notes": "Reviewed for machine final-record authority, request identity/selection, resource ownership, and cleanup distinctions. Reviewed against the cargo-fmt-stable source after the typed media-selection and one-pass inspection change. No UI behavior or native qualification claim is implied.",
+      "notes": "Failed, cancelled and retried transfers release their staging files.",
       "ownerCall": null
     },
     {
@@ -1806,8 +1625,8 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/downloader/engine.rs",
-      "line": 724,
-      "endLine": 737,
+      "line": 643,
+      "endLine": 656,
       "symbol": "terminal_outcome_preserves_published_filename",
       "qualifiedName": "downloader::engine::tests::terminal_outcome_preserves_published_filename",
       "signature": "fn terminal_outcome_preserves_published_filename()",
@@ -1859,8 +1678,8 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/downloader/engine.rs",
-      "line": 740,
-      "endLine": 757,
+      "line": 659,
+      "endLine": 676,
       "symbol": "terminal_outcome_preserves_structured_failure",
       "qualifiedName": "downloader::engine::tests::terminal_outcome_preserves_structured_failure",
       "signature": "fn terminal_outcome_preserves_structured_failure()",
@@ -1912,8 +1731,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/errors.rs",
-      "line": 11,
-      "endLine": 17,
+      "line": 14,
+      "endLine": 20,
       "symbol": "is_twitter_api_auth_error",
       "qualifiedName": "downloader::errors::is_twitter_api_auth_error",
       "signature": "fn is_twitter_api_auth_error(message: &str) -> bool",
@@ -1963,8 +1782,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/errors.rs",
-      "line": 19,
-      "endLine": 22,
+      "line": 22,
+      "endLine": 25,
       "symbol": "should_retry_with_twitter_syndication",
       "qualifiedName": "downloader::errors::should_retry_with_twitter_syndication",
       "signature": "pub(super) fn should_retry_with_twitter_syndication(url: &str, message: &str) -> bool",
@@ -2015,8 +1834,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/errors.rs",
-      "line": 24,
-      "endLine": 31,
+      "line": 27,
+      "endLine": 34,
       "symbol": "is_twitter_missing_video_error",
       "qualifiedName": "downloader::errors::is_twitter_missing_video_error",
       "signature": "fn is_twitter_missing_video_error(message: &str) -> bool",
@@ -2066,8 +1885,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/errors.rs",
-      "line": 33,
-      "endLine": 39,
+      "line": 36,
+      "endLine": 42,
       "symbol": "is_non_actionable_error_line",
       "qualifiedName": "downloader::errors::is_non_actionable_error_line",
       "signature": "fn is_non_actionable_error_line(line: &str) -> bool",
@@ -2117,8 +1936,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/errors.rs",
-      "line": 41,
-      "endLine": 75,
+      "line": 44,
+      "endLine": 78,
       "symbol": "build_error_message",
       "qualifiedName": "downloader::errors::build_error_message",
       "signature": "fn build_error_message(stderr_output: &str, exit_code: Option<i32>) -> String",
@@ -2169,8 +1988,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/errors.rs",
-      "line": 77,
-      "endLine": 84,
+      "line": 80,
+      "endLine": 87,
       "symbol": "simple_error",
       "qualifiedName": "downloader::errors::simple_error",
       "signature": "pub(super) fn simple_error(code: &str, message: impl Into<String>) -> DownloadErrorInfo",
@@ -2220,12 +2039,12 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/errors.rs",
-      "line": 86,
-      "endLine": 196,
+      "line": 89,
+      "endLine": 113,
       "symbol": "classify_process_error",
       "qualifiedName": "downloader::errors::classify_process_error",
       "signature": "pub(super) fn classify_process_error( stderr_output: &str, exit_code: Option<i32>, format_hint: Option<&str>, ) -> DownloadErrorInfo",
-      "sourceDigest": "b2c5d59a21d04fa670fe70af53d0344aee957c19f2b6ff7adf38dca2c144f2a0",
+      "sourceDigest": "c8e09a19912e40878954cc99c39f08c6c8d5c8669413d0972dac2a64ecdd138b",
       "cfg": [],
       "callers": [
         "engine download and conversion failure branches; error_for_fetch."
@@ -2252,18 +2071,19 @@
         "errors::tests::classifies_youtube_runtime_and_format_errors"
       ],
       "evidence": [
-        "Source review src/downloader/errors.rs:86-196 (b2c5d59a21d04fa670fe70af53d0344aee957c19f2b6ff7adf38dca2c144f2a0): pub(super) fn classify_process_error( stderr_output: &str, exit_code: Option<i32>, format_hint: Option<&str>, ) -> DownloadErrorInfo { let summary = build_error_message(stderr_output, exit_code); let lower = stderr_output.to_ascii_lowercase(); let format_hint "
+        "Current source reviewed: src/downloader/errors.rs:89-113; SHA256 c8e09a19912e40878954cc99c39f08c6c8d5c8669413d0972dac2a64ecdd138b",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
       ],
-      "purpose": "Map bounded stderr and exit status to a stable user-facing code/message plus diagnostic detail.",
+      "purpose": "Combine causal error classification with bounded process output and path-free runtime provenance.",
       "output": "Owned DownloadErrorInfo.",
       "cancellation": "No cancellation point; classification runs after a supervised process attempt has ended.",
-      "findingStatus": "none",
-      "disposition": "keep",
+      "findingStatus": "resolved",
+      "disposition": "fix",
       "destination": "src/downloader/errors.rs",
-      "reviewer": "download-engine-review",
-      "reviewedAt": "2026-09-08T23:09:26Z",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
       "status": "reviewed",
-      "notes": "I/O or orchestration boundary reviewed for bounded resources, cleanup, and error propagation.",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
       "ownerCall": null
     },
     {
@@ -2271,12 +2091,12 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/errors.rs",
-      "line": 198,
-      "endLine": 201,
+      "line": 115,
+      "endLine": 120,
       "symbol": "error_for_fetch",
       "qualifiedName": "downloader::errors::error_for_fetch",
-      "signature": "pub(super) fn error_for_fetch(stderr_output: &str, exit_code: Option<i32>) -> String",
-      "sourceDigest": "3688f05262a26863593ad6f418782eb655d87879846995fa37ffd2b910a402f2",
+      "signature": "pub(super) fn error_for_fetch(stderr_output: &str, exit_code: Option<i32>) -> AppError",
+      "sourceDigest": "05546d0c61de898de46d1b1c7e814cf9d2427c4e092926062055f521d231d607",
       "cfg": [],
       "callers": [
         "inspection::run_fetch_info_command."
@@ -2303,18 +2123,19 @@
         "inspection deadline/output tests and error classification tests"
       ],
       "evidence": [
-        "Source review src/downloader/errors.rs:198-201 (3688f05262a26863593ad6f418782eb655d87879846995fa37ffd2b910a402f2): pub(super) fn error_for_fetch(stderr_output: &str, exit_code: Option<i32>) -> String { let error = classify_process_error(stderr_output, exit_code, None); error.message }"
+        "Current source reviewed: src/downloader/errors.rs:115-120; SHA256 05546d0c61de898de46d1b1c7e814cf9d2427c4e092926062055f521d231d607",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
       ],
-      "purpose": "Return only the user-facing message for a failed inspection command.",
+      "purpose": "Preserve classified inspection failures as redacted typed AppError values.",
       "output": "Owned error message String.",
       "cancellation": "No cancellation point; called after the inspection child exits.",
-      "findingStatus": "none",
-      "disposition": "keep",
+      "findingStatus": "resolved",
+      "disposition": "fix",
       "destination": "src/downloader/errors.rs",
-      "reviewer": "download-engine-review",
-      "reviewedAt": "2026-09-08T23:09:26Z",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
       "status": "reviewed",
-      "notes": "I/O or orchestration boundary reviewed for bounded resources, cleanup, and error propagation.",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
       "ownerCall": null
     },
     {
@@ -2322,8 +2143,8 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/downloader/errors.rs",
-      "line": 211,
-      "endLine": 233,
+      "line": 195,
+      "endLine": 217,
       "symbol": "classifies_youtube_runtime_and_format_errors",
       "qualifiedName": "downloader::errors::tests::classifies_youtube_runtime_and_format_errors",
       "signature": "fn classifies_youtube_runtime_and_format_errors()",
@@ -2375,8 +2196,8 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/downloader/errors.rs",
-      "line": 236,
-      "endLine": 246,
+      "line": 220,
+      "endLine": 230,
       "symbol": "build_error_message_skips_drm_warning_when_real_error_exists",
       "qualifiedName": "downloader::errors::tests::build_error_message_skips_drm_warning_when_real_error_exists",
       "signature": "fn build_error_message_skips_drm_warning_when_real_error_exists()",
@@ -2428,8 +2249,8 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/downloader/errors.rs",
-      "line": 249,
-      "endLine": 256,
+      "line": 233,
+      "endLine": 240,
       "symbol": "build_error_message_keeps_drm_warning_when_it_is_all_we_have",
       "qualifiedName": "downloader::errors::tests::build_error_message_keeps_drm_warning_when_it_is_all_we_have",
       "signature": "fn build_error_message_keeps_drm_warning_when_it_is_all_we_have()",
@@ -2481,8 +2302,8 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/downloader/errors.rs",
-      "line": 259,
-      "endLine": 266,
+      "line": 243,
+      "endLine": 250,
       "symbol": "identifies_x_and_twitter_hosts",
       "qualifiedName": "downloader::errors::tests::identifies_x_and_twitter_hosts",
       "signature": "fn identifies_x_and_twitter_hosts()",
@@ -2534,8 +2355,8 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/downloader/errors.rs",
-      "line": 269,
-      "endLine": 281,
+      "line": 253,
+      "endLine": 265,
       "symbol": "detects_twitter_guest_auth_failures",
       "qualifiedName": "downloader::errors::tests::detects_twitter_guest_auth_failures",
       "signature": "fn detects_twitter_guest_auth_failures()",
@@ -2587,8 +2408,8 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/downloader/errors.rs",
-      "line": 284,
-      "endLine": 300,
+      "line": 268,
+      "endLine": 284,
       "symbol": "retries_x_missing_video_errors_with_syndication",
       "qualifiedName": "downloader::errors::tests::retries_x_missing_video_errors_with_syndication",
       "signature": "fn retries_x_missing_video_errors_with_syndication()",
@@ -2640,8 +2461,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/inspection.rs",
-      "line": 39,
-      "endLine": 75,
+      "line": 40,
+      "endLine": 76,
       "symbol": "run_fetch_info_command",
       "qualifiedName": "downloader::inspection::run_fetch_info_command",
       "signature": "async fn run_fetch_info_command( url: &str, cookie_config: Option<&CookieConfig>, compat_config_path: Option<&str>, selection: Option<&MediaSelection>, use_twitter_syndication: bool, job: &DownloadJob, ) -> Result<std::process::Output, String>",
@@ -2689,21 +2510,19 @@
       "reviewedAt": "2026-09-10T05:40:50Z",
       "status": "reviewed",
       "notes": "Reviewed against the cargo-fmt-stable source after the typed media-selection and one-pass inspection change. No UI behavior or native qualification claim is implied.",
-      "ownerCall": null,
-      "previousDigest": "37aeeb75484b27e7a2be46c35cfdd207359b62d616c3722eab38ce471f57e2e6",
-      "staleReason": "source_changed"
+      "ownerCall": null
     },
     {
       "id": "src/downloader/inspection.rs::downloader::inspection::with_inspection_timeout[cfg=all]",
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/inspection.rs",
-      "line": 77,
-      "endLine": 92,
+      "line": 78,
+      "endLine": 96,
       "symbol": "with_inspection_timeout",
       "qualifiedName": "downloader::inspection::with_inspection_timeout",
-      "signature": "async fn with_inspection_timeout<T, F>( job: &DownloadJob, timeout: Duration, operation: F, ) -> Result<T, String> where F: Future<Output = Result<T, String>>,",
-      "sourceDigest": "9a67a231326331e4cf98c4be157b84b4883025dfe90bd2287a1bf5db8255eaea",
+      "signature": "async fn with_inspection_timeout<T, F>( job: &DownloadJob, timeout: Duration, operation: F, ) -> Result<T, AppError> where F: Future<Output = Result<T, AppError>>,",
+      "sourceDigest": "b78ea12237cd9c019ab02f83ea34280bff77f9da95fe922c404eba36bfdb0d06",
       "cfg": [],
       "callers": [
         "inspect_url."
@@ -2730,18 +2549,19 @@
         "inspection::tests::stalled_inspection_hits_deadline_without_becoming_user_cancelled"
       ],
       "evidence": [
-        "Source review src/downloader/inspection.rs:222-237 (9a67a231326331e4cf98c4be157b84b4883025dfe90bd2287a1bf5db8255eaea): async fn with_inspection_timeout<T, F>( job: &DownloadJob, timeout: Duration, operation: F, ) -> Result<T, String> where F: Future<Output = Result<T, String>>, { match tokio::time::timeout(timeout, operation).await { Ok(result) => result, Err(_) => { job.termi"
+        "Current source reviewed: src/downloader/inspection.rs:78-96; SHA256 b78ea12237cd9c019ab02f83ea34280bff77f9da95fe922c404eba36bfdb0d06",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
       ],
-      "purpose": "Apply the authoritative 120-second deadline to an inspection future and terminate supervised descendants on timeout.",
+      "purpose": "Terminate the existing process owner on deadline and return a typed inspection timeout.",
       "output": "Inner result or the stable inspection-timeout error String.",
       "cancellation": "Deadline is independent of user cancellation; timeout terminates processes without marking the job user-cancelled.",
-      "findingStatus": "none",
-      "disposition": "keep",
+      "findingStatus": "resolved",
+      "disposition": "fix",
       "destination": "src/downloader/inspection.rs",
-      "reviewer": "download-engine-review",
-      "reviewedAt": "2026-09-08T23:09:26Z",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
       "status": "reviewed",
-      "notes": "I/O or orchestration boundary reviewed for bounded resources, cleanup, and error propagation.",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
       "ownerCall": null
     },
     {
@@ -2749,12 +2569,12 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/inspection.rs",
-      "line": 94,
-      "endLine": 111,
+      "line": 98,
+      "endLine": 115,
       "symbol": "inspect_url",
       "qualifiedName": "downloader::inspection::inspect_url",
-      "signature": "pub(crate) async fn inspect_url( url: &str, cookie_config: Option<&CookieConfig>, compat_config_path: Option<&str>, selection: Option<&MediaSelection>, job: &DownloadJob, ) -> Result<UrlInspection, String>",
-      "sourceDigest": "e49e0451f108c34816737f9d80602e0128da7aa5e55edcef46ba97472e6ab237",
+      "signature": "pub(crate) async fn inspect_url( url: &str, cookie_config: Option<&CookieConfig>, compat_config_path: Option<&str>, selection: Option<&MediaSelection>, job: &DownloadJob, ) -> Result<UrlInspection, AppError>",
+      "sourceDigest": "e69811940afba1ba5762036b77f7d561787dc0a77b1c7197d7cb769e0b9896e4",
       "cfg": [],
       "callers": [
         "services::inspection::execute_inspection and inspection tests."
@@ -2781,35 +2601,32 @@
         "inspection_command_uses_one_bounded_pass_and_selected_ordinal; stalled_inspection_hits_deadline_without_becoming_user_cancelled."
       ],
       "evidence": [
-        "Current source span src/downloader/inspection.rs:91-108, digest e49e0451f108c34816737f9d80602e0128da7aa5e55edcef46ba97472e6ab237.",
-        "Executed Rust backend suite: target/inspection-fix/rust-tests-final.log, 332 passed, 0 failed, 3 ignored; suite count is supporting evidence, while named tests above are the direct behavior evidence.",
-        "Source-matched review confirms optional MediaSelection is validated and preserved across inspection, queue persistence/retry, download targeting, and final publication authority; captured JSON uses its aggregate bound while streamed progress retains its line bound."
+        "Current source reviewed: src/downloader/inspection.rs:98-115; SHA256 e69811940afba1ba5762036b77f7d561787dc0a77b1c7197d7cb769e0b9896e4",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
       ],
-      "purpose": "Validate and execute a deadline-bounded URL inspection.",
+      "purpose": "Validate requested URL, access settings and selection before bounded typed inspection.",
       "output": "Video or playlist inspection.",
       "cancellation": "Timeout terminates registered processes; caller cancellation remains owned by DownloadJob/service tracking.",
-      "findingStatus": "none",
-      "disposition": "keep",
+      "findingStatus": "resolved",
+      "disposition": "fix",
       "destination": "src/downloader/inspection.rs",
-      "reviewer": "root_ledger",
-      "reviewedAt": "2026-09-10T00:40:09Z",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
       "status": "reviewed",
-      "notes": "Reviewed against the cargo-fmt-stable source after the typed media-selection and one-pass inspection change. No UI behavior or native qualification claim is implied.",
-      "ownerCall": null,
-      "previousDigest": "86330f0ba3dbfdae907134119fbcafd6dd24fa22e8293b6c14d3e826d2274770",
-      "staleReason": "source_changed"
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
     },
     {
       "id": "src/downloader/inspection.rs::downloader::inspection::inspect_url_inner[cfg=all]",
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/inspection.rs",
-      "line": 113,
-      "endLine": 148,
+      "line": 117,
+      "endLine": 154,
       "symbol": "inspect_url_inner",
       "qualifiedName": "downloader::inspection::inspect_url_inner",
-      "signature": "async fn inspect_url_inner( url: &str, cookie_config: Option<&CookieConfig>, compat_config_path: Option<&str>, selection: Option<&MediaSelection>, job: &DownloadJob, ) -> Result<UrlInspection, String>",
-      "sourceDigest": "ff90d824ae36e3bbe50cfd622c7a1bcb4252e6c9225dbfc1930bce4f26b60bcf",
+      "signature": "async fn inspect_url_inner( url: &str, cookie_config: Option<&CookieConfig>, compat_config_path: Option<&str>, selection: Option<&MediaSelection>, job: &DownloadJob, ) -> Result<UrlInspection, AppError>",
+      "sourceDigest": "66a6ddb3f6ed7c04070434d9889c91252642d953dae046aa8428fe510d4fc363",
       "cfg": [],
       "callers": [
         "inspect_url."
@@ -2836,23 +2653,20 @@
         "selected identity and command/retry inspection tests in downloader::inspection::tests."
       ],
       "evidence": [
-        "Current source span src/downloader/inspection.rs:110-145, digest ff90d824ae36e3bbe50cfd622c7a1bcb4252e6c9225dbfc1930bce4f26b60bcf.",
-        "Executed Rust backend suite: target/inspection-fix/rust-tests-final.log, 332 passed, 0 failed, 3 ignored; suite count is supporting evidence, while named tests above are the direct behavior evidence.",
-        "Source-matched review confirms optional MediaSelection is validated and preserved across inspection, queue persistence/retry, download targeting, and final publication authority; captured JSON uses its aggregate bound while streamed progress retains its line bound."
+        "Current source reviewed: src/downloader/inspection.rs:117-154; SHA256 66a6ddb3f6ed7c04070434d9889c91252642d953dae046aa8428fe510d4fc363",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
       ],
-      "purpose": "Execute inspection, one bounded Twitter retry, and typed metadata parsing.",
+      "purpose": "Preserve the existing bounded fetch and X retry while forwarding typed process failures and mapping metadata errors.",
       "output": "Typed UrlInspection.",
       "cancellation": "Cancellation is delegated to the enclosing DownloadJob.",
-      "findingStatus": "none",
-      "disposition": "keep",
+      "findingStatus": "resolved",
+      "disposition": "fix",
       "destination": "src/downloader/inspection.rs",
-      "reviewer": "root_ledger",
-      "reviewedAt": "2026-09-10T00:40:09Z",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
       "status": "reviewed",
-      "notes": "Reviewed against the cargo-fmt-stable source after the typed media-selection and one-pass inspection change. No UI behavior or native qualification claim is implied.",
-      "ownerCall": null,
-      "previousDigest": "354835d2c26debc9efffcb2c4e67f9383b0a8aab2811880f73bc1552da99094a",
-      "staleReason": "source_changed"
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
+      "ownerCall": null
     },
     {
       "id": "src/downloader/inspection/tests.rs::downloader::inspection::tests::stalled_inspection_hits_deadline_without_becoming_user_cancelled[cfg=test]",
@@ -2864,7 +2678,7 @@
       "symbol": "stalled_inspection_hits_deadline_without_becoming_user_cancelled",
       "qualifiedName": "downloader::inspection::tests::stalled_inspection_hits_deadline_without_becoming_user_cancelled",
       "signature": "async fn stalled_inspection_hits_deadline_without_becoming_user_cancelled()",
-      "sourceDigest": "edcf904d5306b6f67ba39dccb723d159ffb41853f13697e8dfa87c5f096b9b6c",
+      "sourceDigest": "302ec27f9e290464ccdc6ec0277b96cf57c4758aaf8b26d5c9204b090134a5d2",
       "cfg": [
         "test"
       ],
@@ -2893,19 +2707,19 @@
         "downloader::inspection::tests::stalled_inspection_hits_deadline_without_becoming_user_cancelled"
       ],
       "evidence": [
-        "Source review src/downloader/inspection/tests.rs:152-165: async fn stalled_inspection_hits_deadline_without_becoming_user_cancelled() { let job = DownloadJob::new().unwrap(); let error = with_inspection_timeout( &job, Duration::from_millis(10), std::future::pending::<Result<(), String>>(), ) .await .unwrap_err(); ass",
-        "Rereviewed current changed test span src/downloader/inspection/tests.rs:338-349, digest edcf904d5306b6f67ba39dccb723d159ffb41853f13697e8dfa87c5f096b9b6c; existing scenario ownership and assertions remain applicable with typed selection fixtures."
+        "Current source reviewed: src/downloader/inspection/tests.rs:441-452; SHA256 302ec27f9e290464ccdc6ec0277b96cf57c4758aaf8b26d5c9204b090134a5d2",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
       ],
-      "purpose": "Verify URL inspection, playlist parsing, and inspection deadlines: stalled inspection hits deadline without becoming user cancelled.",
-      "output": "Unit-test completion; assertions encode the expected behavior and any failure panics the test.",
+      "purpose": "Exercise stalled inspection hits deadline without becoming user cancelled with isolated synthetic state and no user browser credentials.",
+      "output": "Assertions or fixture data.",
       "cancellation": "Exercises cancellation only when named in the test; otherwise the test is bounded by its fixture and Tokio test runtime.",
-      "findingStatus": "none",
+      "findingStatus": "resolved",
       "disposition": "test_only",
       "destination": "src/downloader/inspection/tests.rs",
-      "reviewer": "root_ledger",
-      "reviewedAt": "2026-09-10T00:40:09Z",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
       "status": "reviewed",
-      "notes": "Test or test-support row reviewed after extraction to its natural child module; production behavior is unchanged.",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
       "ownerCall": null
     },
     {
@@ -2913,8 +2727,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/naming.rs",
-      "line": 7,
-      "endLine": 33,
+      "line": 6,
+      "endLine": 32,
       "symbol": "is_windows_reserved_filename_stem",
       "qualifiedName": "downloader::naming::is_windows_reserved_filename_stem",
       "signature": "fn is_windows_reserved_filename_stem(value: &str) -> bool",
@@ -2964,8 +2778,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/naming.rs",
-      "line": 35,
-      "endLine": 49,
+      "line": 34,
+      "endLine": 48,
       "symbol": "truncate_utf16",
       "qualifiedName": "downloader::naming::truncate_utf16",
       "signature": "fn truncate_utf16(value: &str, max_units: usize) -> String",
@@ -3015,8 +2829,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/naming.rs",
-      "line": 51,
-      "endLine": 89,
+      "line": 50,
+      "endLine": 88,
       "symbol": "sanitize_filename_component",
       "qualifiedName": "downloader::naming::sanitize_filename_component",
       "signature": "pub(super) fn sanitize_filename_component(raw: &str) -> Option<String>",
@@ -3066,50 +2880,50 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/naming.rs",
-      "line": 91,
-      "endLine": 103,
+      "line": 90,
+      "endLine": 93,
       "symbol": "normalize_filename_override",
       "qualifiedName": "downloader::naming::normalize_filename_override",
       "signature": "pub(super) fn normalize_filename_override(raw: &str) -> Option<String>",
-      "sourceDigest": "ae6fdd3773b465632e22e707dafccc896f781889d0f6ef7248cc66e2224d8ff9",
+      "sourceDigest": "26e91b1040512d3673d4dc61a9629c7e0eb87baa9d98c595efdf724730ac6cf2",
       "cfg": [],
       "callers": [
-        "validate_download_request and output template/final-path builders."
+        "Download naming and output path builders"
       ],
       "inputs": [
-        "User filename override."
+        "pub(super) fn normalize_filename_override(raw: &str) -> Option<String>"
       ],
       "sideEffects": [
-        "none; computes from borrowed or owned values without filesystem, process, event, or network I/O."
+        "Sanitize a filename component without consuming a second extension."
       ],
       "errors": [
-        "All-invalid or empty input returns None."
+        "The caller handles an absent or invalid value."
       ],
       "ownership": [
-        "Retains no hidden resource; any borrowed output is tied to the input lifetime and any allocated output is returned to the caller."
+        "The enclosing workflow owns the input and result."
       ],
       "locks": [
-        "none; no shared mutable state is accessed."
+        "No additional lock in this pure helper."
       ],
       "invariants": [
-        "A supported extension is removed once before filename sanitization."
+        "Filename sanitation still enforces Windows reserved names and UTF-16 limits."
       ],
       "tests": [
-        "naming::tests::normalizes_reserved_extensions_and_utf16_length"
+        "Filename editor and naming tests"
       ],
       "evidence": [
-        "Source review src/downloader/naming.rs:91-103 (ae6fdd3773b465632e22e707dafccc896f781889d0f6ef7248cc66e2224d8ff9): pub(super) fn normalize_filename_override(raw: &str) -> Option<String> { let mut value = raw.trim().to_string(); let lower = value.to_ascii_lowercase(); if let Some(extension) = VIDEO_FORMATS .iter() .chain(AUDIO_FORMATS.iter()) .find(|extension| lower.ends_wi"
+        "src/downloader/naming.rs lines 90-93 at 26e91b1040512d3673d4dc61a9629c7e0eb87baa9d98c595efdf724730ac6cf2"
       ],
-      "purpose": "Remove a recognized media extension from an override and sanitize the remaining stem.",
-      "output": "Some normalized stem or None.",
-      "cancellation": "Not applicable to this synchronous bounded helper.",
-      "findingStatus": "none",
-      "disposition": "keep",
+      "purpose": "Treat the stored filename override as a stem.",
+      "output": "Option<String>",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
       "destination": "src/downloader/naming.rs",
-      "reviewer": "download-engine-review",
-      "reviewedAt": "2026-09-08T23:09:26Z",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
       "status": "reviewed",
-      "notes": "Pure leaf helper retained in the extracted downloader module that owns its policy.",
+      "notes": "Filename sanitation still enforces Windows reserved names and UTF-16 limits.",
       "ownerCall": null
     },
     {
@@ -3117,8 +2931,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/naming.rs",
-      "line": 105,
-      "endLine": 107,
+      "line": 95,
+      "endLine": 97,
       "symbol": "escape_output_template_literal",
       "qualifiedName": "downloader::naming::escape_output_template_literal",
       "signature": "fn escape_output_template_literal(value: &str) -> String",
@@ -3168,8 +2982,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/naming.rs",
-      "line": 109,
-      "endLine": 125,
+      "line": 99,
+      "endLine": 115,
       "symbol": "build_output_template",
       "qualifiedName": "downloader::naming::build_output_template",
       "signature": "pub(super) fn build_output_template(request: &DownloadRequest) -> String",
@@ -3220,8 +3034,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/naming.rs",
-      "line": 127,
-      "endLine": 129,
+      "line": 117,
+      "endLine": 119,
       "symbol": "path_to_string",
       "qualifiedName": "downloader::naming::path_to_string",
       "signature": "pub(super) fn path_to_string(path: &Path) -> String",
@@ -3271,8 +3085,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/naming.rs",
-      "line": 131,
-      "endLine": 148,
+      "line": 121,
+      "endLine": 138,
       "symbol": "build_webm_final_path",
       "qualifiedName": "downloader::naming::build_webm_final_path",
       "signature": "pub(super) fn build_webm_final_path( request: &DownloadRequest, intermediate_path: &Path, ) -> PathBuf",
@@ -3322,8 +3136,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/naming.rs",
-      "line": 150,
-      "endLine": 158,
+      "line": 140,
+      "endLine": 148,
       "symbol": "build_staged_webm_output_path",
       "qualifiedName": "downloader::naming::build_staged_webm_output_path",
       "signature": "pub(super) fn build_staged_webm_output_path(staging_dir: &Path, final_path: &Path) -> PathBuf",
@@ -3373,8 +3187,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/naming.rs",
-      "line": 160,
-      "endLine": 183,
+      "line": 150,
+      "endLine": 173,
       "symbol": "build_final_output_path",
       "qualifiedName": "downloader::naming::build_final_output_path",
       "signature": "pub(super) fn build_final_output_path( request: &DownloadRequest, staged_path: &Path, ) -> Result<PathBuf, String>",
@@ -3424,8 +3238,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/naming.rs",
-      "line": 185,
-      "endLine": 202,
+      "line": 175,
+      "endLine": 192,
       "symbol": "suffixed_output_path",
       "qualifiedName": "downloader::naming::suffixed_output_path",
       "signature": "pub(super) fn suffixed_output_path(base_path: &Path, suffix: usize) -> PathBuf",
@@ -3475,8 +3289,8 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/downloader/naming.rs",
-      "line": 211,
-      "endLine": 228,
+      "line": 201,
+      "endLine": 218,
       "symbol": "uses_default_template_without_override",
       "qualifiedName": "downloader::naming::tests::uses_default_template_without_override",
       "signature": "fn uses_default_template_without_override()",
@@ -3530,8 +3344,8 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/downloader/naming.rs",
-      "line": 231,
-      "endLine": 248,
+      "line": 221,
+      "endLine": 238,
       "symbol": "uses_custom_filename_override_when_present",
       "qualifiedName": "downloader::naming::tests::uses_custom_filename_override_when_present",
       "signature": "fn uses_custom_filename_override_when_present()",
@@ -3585,8 +3399,8 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/downloader/naming.rs",
-      "line": 251,
-      "endLine": 268,
+      "line": 241,
+      "endLine": 258,
       "symbol": "sanitizes_invalid_filename_characters_and_percent_signs",
       "qualifiedName": "downloader::naming::tests::sanitizes_invalid_filename_characters_and_percent_signs",
       "signature": "fn sanitizes_invalid_filename_characters_and_percent_signs()",
@@ -3640,52 +3454,52 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/downloader/naming.rs",
-      "line": 271,
-      "endLine": 281,
+      "line": 261,
+      "endLine": 274,
       "symbol": "normalizes_reserved_extensions_and_utf16_length",
       "qualifiedName": "downloader::naming::tests::normalizes_reserved_extensions_and_utf16_length",
       "signature": "fn normalizes_reserved_extensions_and_utf16_length()",
-      "sourceDigest": "7853281ed494a7a4d69c21592ff24fad67d4243c275a162dec4394a5819549e6",
+      "sourceDigest": "a1ee477712cb5234b8ac2d451b99aaddd3713703d594211f0df6beb635367263",
       "cfg": [
         "test"
       ],
       "callers": [
-        "Rust libtest invokes this cfg(test) case by its qualified test name."
+        "Rust test harness"
       ],
       "inputs": [
-        "Deterministic fixtures and literals declared at src/downloader/naming.rs:265-275."
+        "fn normalizes_reserved_extensions_and_utf16_length()"
       ],
       "sideEffects": [
-        "Uses only test-owned in-memory state, temporary filesystem state, or supervised fixture processes shown in this test body."
+        "Run the regression assertions on isolated fixture state."
       ],
       "errors": [
-        "Panics on failed setup or assertion so the regression gate fails closed."
+        "A violated assertion fails this test."
       ],
       "ownership": [
-        "The test owns its fixtures, temporary directories, jobs, tasks, and child processes until explicit cleanup or scope drop."
+        "The test owns its fixtures."
       ],
       "locks": [
-        "No production mutex is acquired unless the test explicitly invokes DownloadJob or lifecycle code under review."
+        "No additional lock in this pure helper."
       ],
       "invariants": [
-        "The assertions in normalizes_reserved_extensions_and_utf16_length must remain true after refactors of Windows-safe output naming and path construction."
+        "Normalizes reserved extensions and utf16 length."
       ],
       "tests": [
         "downloader::naming::tests::normalizes_reserved_extensions_and_utf16_length"
       ],
       "evidence": [
-        "Source review src/downloader/naming.rs:265-275: fn normalizes_reserved_extensions_and_utf16_length() { assert_eq!( normalize_filename_override(\"NUL.txt\"), Some(\"NUL_.txt\".into()) ); assert_eq!(normalize_filename_override(\"clip.MP4\"), Some(\"clip\".into())); let long_name = format!(\"{}ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â°ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¸ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¹ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬\", \"a\".repeat(179)); let"
+        "src/downloader/naming.rs lines 261-274 at a1ee477712cb5234b8ac2d451b99aaddd3713703d594211f0df6beb635367263"
       ],
-      "purpose": "Verify Windows-safe output naming and path construction: normalizes reserved extensions and utf16 length.",
-      "output": "Unit-test completion; assertions encode the expected behavior and any failure panics the test.",
-      "cancellation": "Exercises cancellation only when named in the test; otherwise the test is bounded by its fixture and Tokio test runtime.",
-      "findingStatus": "none",
+      "purpose": "Exercise normalizes reserved extensions and utf16 length.",
+      "output": "Run the regression assertions on isolated fixture state.",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
       "disposition": "test_only",
       "destination": "src/downloader/naming.rs",
-      "reviewer": "download-engine-review",
-      "reviewedAt": "2026-09-08T23:09:26Z",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
       "status": "reviewed",
-      "notes": "Test or test-support row reviewed after extraction to its natural child module; production behavior is unchanged.",
+      "notes": "Normalizes reserved extensions and utf16 length.",
       "ownerCall": null
     },
     {
@@ -3693,8 +3507,8 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/downloader/naming.rs",
-      "line": 284,
-      "endLine": 307,
+      "line": 277,
+      "endLine": 300,
       "symbol": "webm_final_path_uses_custom_filename_or_staged_stem",
       "qualifiedName": "downloader::naming::tests::webm_final_path_uses_custom_filename_or_staged_stem",
       "signature": "fn webm_final_path_uses_custom_filename_or_staged_stem()",
@@ -6254,9 +6068,7 @@
       "reviewedAt": "2026-09-10T00:40:09Z",
       "status": "reviewed",
       "notes": "Reviewed against the cargo-fmt-stable source after the typed media-selection and one-pass inspection change. No UI behavior or native qualification claim is implied.",
-      "ownerCall": null,
-      "previousDigest": "957e824296d1c4f63b1df132a10ab8de9d154522e9bafbbf20b5bde18b526f1e",
-      "staleReason": "source_changed"
+      "ownerCall": null
     },
     {
       "id": "src/downloader/process/output.rs::downloader::process::output::wait_with_bounded_output[cfg=all]",
@@ -6784,19 +6596,12 @@
         "windows"
       ],
       "ownerCall": null,
-      "reviewer": "root_ledger",
-      "reviewedAt": "2026-09-10T05:40:50Z",
-      "status": "reviewed",
-      "findingStatus": "none",
-      "disposition": "test_only",
-      "destination": "src/downloader/process/tests.rs",
       "callers": [
         "Current direct source caller."
       ],
       "inputs": [
         "Current signature inputs."
       ],
-      "output": "Current signature output.",
       "sideEffects": [
         "Only effects in this source span."
       ],
@@ -6809,21 +6614,28 @@
       "locks": [
         "No direct lock unless stated."
       ],
-      "cancellation": "No independent cancellation unless stated.",
       "invariants": [
         "Current source behavior remains invariant."
       ],
       "tests": [
         "Focused downloader suite."
       ],
-      "purpose": "Support typed supervised process spawning.",
-      "notes": "Frozen-source spawn-cancellation review.",
       "evidence": [
         "Frozen span src/downloader/process/tests.rs:316-320; digest ca9c8078657d1941ad8cad7b4b59fcce5f7e92804a3ef2a9ea4a964c2016dd7b.",
         "Native RED candidate 34438718733 exposed pre-spawn Cancel All as a false yt-dlp start failure and second-job error; target/release-0.7.1-34438718733/acceptance.",
         "Focused downloader GREEN: 80 passed, 0 failed; target/release-0.7.1-cancellation-downloader-tests-green.log. Named tests are direct evidence; suite count is supporting evidence.",
         "Full Rust library GREEN: 335 passed, 0 failed, 3 ignored; target/release-0.7.1-cancellation-rust-tests.log."
-      ]
+      ],
+      "purpose": "Support typed supervised process spawning.",
+      "output": "Current signature output.",
+      "cancellation": "No independent cancellation unless stated.",
+      "findingStatus": "none",
+      "disposition": "test_only",
+      "destination": "src/downloader/process/tests.rs",
+      "reviewer": "root_ledger",
+      "reviewedAt": "2026-09-10T05:40:50Z",
+      "status": "reviewed",
+      "notes": "Frozen-source spawn-cancellation review."
     },
     {
       "id": "src/downloader/process/tests.rs::downloader::process::tests::child_exit_starts_drain_deadline_while_progress_callback_is_blocked[cfg=test,windows]",
@@ -6952,19 +6764,12 @@
         "windows"
       ],
       "ownerCall": null,
-      "reviewer": "root_ledger",
-      "reviewedAt": "2026-09-10T05:40:50Z",
-      "status": "reviewed",
-      "findingStatus": "none",
-      "disposition": "test_only",
-      "destination": "src/downloader/process/tests.rs",
       "callers": [
         "Current direct source caller."
       ],
       "inputs": [
         "Current signature inputs."
       ],
-      "output": "Current signature output.",
       "sideEffects": [
         "Only effects in this source span."
       ],
@@ -6977,21 +6782,28 @@
       "locks": [
         "No direct lock unless stated."
       ],
-      "cancellation": "No independent cancellation unless stated.",
       "invariants": [
         "Current source behavior remains invariant."
       ],
       "tests": [
         "Focused downloader suite."
       ],
-      "purpose": "Support typed supervised process spawning.",
-      "notes": "Frozen-source spawn-cancellation review.",
       "evidence": [
         "Frozen span src/downloader/process/tests.rs:361-365; digest ca9c8078657d1941ad8cad7b4b59fcce5f7e92804a3ef2a9ea4a964c2016dd7b.",
         "Native RED candidate 34438718733 exposed pre-spawn Cancel All as a false yt-dlp start failure and second-job error; target/release-0.7.1-34438718733/acceptance.",
         "Focused downloader GREEN: 80 passed, 0 failed; target/release-0.7.1-cancellation-downloader-tests-green.log. Named tests are direct evidence; suite count is supporting evidence.",
         "Full Rust library GREEN: 335 passed, 0 failed, 3 ignored; target/release-0.7.1-cancellation-rust-tests.log."
-      ]
+      ],
+      "purpose": "Support typed supervised process spawning.",
+      "output": "Current signature output.",
+      "cancellation": "No independent cancellation unless stated.",
+      "findingStatus": "none",
+      "disposition": "test_only",
+      "destination": "src/downloader/process/tests.rs",
+      "reviewer": "root_ledger",
+      "reviewedAt": "2026-09-10T05:40:50Z",
+      "status": "reviewed",
+      "notes": "Frozen-source spawn-cancellation review."
     },
     {
       "id": "src/downloader/process/tests.rs::downloader::process::tests::split_stdout_line_survives_parent_exit_selection[cfg=test,windows]",
@@ -11314,11 +11126,12 @@
       "endLine": 295,
       "symbol": "is_allowed_format",
       "qualifiedName": "downloader::validation::is_allowed_format",
-      "signature": "fn is_allowed_format(format: &str) -> bool",
-      "sourceDigest": "692f0c06b9f0d02b0e9bf71441ae6d02d55c712b84794c5fc9a0ab0b9d84100d",
+      "signature": "pub(crate) fn is_allowed_format(format: &str) -> bool",
+      "sourceDigest": "41a2d29edf93742e29d77d954f9672aea675197d2bf17800fc27a08731c224ec",
       "cfg": [],
       "callers": [
-        "validate_download_request."
+        "validate_download_request.",
+        "StateStore::apply_queue_default validates the same selection accepted by the individual request validator."
       ],
       "inputs": [
         "Requested format token."
@@ -11339,10 +11152,12 @@
         "Only VIDEO_FORMATS or AUDIO_FORMATS members pass."
       ],
       "tests": [
-        "validation::tests::rejects_invalid_output_format"
+        "validation::tests::rejects_invalid_output_format",
+        "default_changes_commit_once_skip_active_rows_and_preserve_the_quality_cap"
       ],
       "evidence": [
-        "Source review src/downloader/validation.rs:281-283 (692f0c06b9f0d02b0e9bf71441ae6d02d55c712b84794c5fc9a0ab0b9d84100d): fn is_allowed_format(format: &str) -> bool { VIDEO_FORMATS.contains(&format) || AUDIO_FORMATS.contains(&format) }"
+        "Reviewed src/downloader/validation.rs lines 293 through 295 and its queue callers.",
+        "Verified with the locked all-features Rust suite."
       ],
       "purpose": "Recognize the fixed supported audio and video format allowlists.",
       "output": "Boolean membership decision.",
@@ -11350,10 +11165,10 @@
       "findingStatus": "none",
       "disposition": "keep",
       "destination": "src/downloader/validation.rs",
-      "reviewer": "download-engine-review",
-      "reviewedAt": "2026-09-08T23:09:26Z",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-11-19T03:20:55Z",
       "status": "reviewed",
-      "notes": "Pure leaf helper retained in the extracted downloader module that owns its policy.",
+      "notes": "Reviewed with the queue Retry and playlist workflow changes.",
       "ownerCall": null
     },
     {
@@ -11365,11 +11180,12 @@
       "endLine": 299,
       "symbol": "is_allowed_quality",
       "qualifiedName": "downloader::validation::is_allowed_quality",
-      "signature": "fn is_allowed_quality(quality: &str) -> bool",
-      "sourceDigest": "9bdc5662b46ae7bc02ad4cde7d56c88d8cf6c2aff925642661a1251578685bd0",
+      "signature": "pub(crate) fn is_allowed_quality(quality: &str) -> bool",
+      "sourceDigest": "8f68af339da3c79e3df35373d8787f406db1051da0f522e08163ae04e657ffb4",
       "cfg": [],
       "callers": [
-        "validate_download_request."
+        "validate_download_request.",
+        "StateStore::apply_queue_default validates the same selection accepted by the individual request validator."
       ],
       "inputs": [
         "Requested quality token."
@@ -11390,10 +11206,12 @@
         "Accepted capped qualities match the anchored digits-plus-p expression."
       ],
       "tests": [
-        "command_args::tests::capped_video_selectors_never_contain_an_uncapped_fallback"
+        "command_args::tests::capped_video_selectors_never_contain_an_uncapped_fallback",
+        "default_changes_commit_once_skip_active_rows_and_preserve_the_quality_cap"
       ],
       "evidence": [
-        "Source review src/downloader/validation.rs:285-287 (9bdc5662b46ae7bc02ad4cde7d56c88d8cf6c2aff925642661a1251578685bd0): fn is_allowed_quality(quality: &str) -> bool { quality == \"best\" || QUALITY_RE.is_match(quality) }"
+        "Reviewed src/downloader/validation.rs lines 297 through 299 and its queue callers.",
+        "Verified with the locked all-features Rust suite."
       ],
       "purpose": "Recognize best or a three/four digit vertical-resolution token.",
       "output": "Boolean quality-policy decision.",
@@ -11401,10 +11219,10 @@
       "findingStatus": "none",
       "disposition": "keep",
       "destination": "src/downloader/validation.rs",
-      "reviewer": "download-engine-review",
-      "reviewedAt": "2026-09-08T23:09:26Z",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-11-19T03:20:55Z",
       "status": "reviewed",
-      "notes": "Pure leaf helper retained in the extracted downloader module that owns its policy.",
+      "notes": "Reviewed with the queue Retry and playlist workflow changes.",
       "ownerCall": null
     },
     {
@@ -11845,8 +11663,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/inspection.rs",
-      "line": 18,
-      "endLine": 37,
+      "line": 19,
+      "endLine": 38,
       "symbol": "append_inspection_args",
       "qualifiedName": "downloader::inspection::append_inspection_args",
       "signature": "fn append_inspection_args(args: &mut Vec<String>, selection: Option<&MediaSelection>)",
@@ -12111,51 +11929,49 @@
       "classification": "production",
       "file": "src/downloader/inspection/metadata.rs",
       "line": 134,
-      "endLine": 186,
+      "endLine": 192,
       "symbol": "video_info",
       "qualifiedName": "downloader::inspection::metadata::video_info",
       "signature": "fn video_info( url: &str, data: &Value, selection: Option<&MediaSelection>, ) -> Result<VideoInfo, String>",
-      "sourceDigest": "149517f9dab09d2de1954ecd6e409332568a6d80ce49c91190ab9a621e8049fa",
+      "sourceDigest": "ff29b53786c8ac371f41887589ae0e942c59a3f89e13faf95fa68b9fa9532d7c",
       "cfg": [],
       "callers": [
-        "parse_inspection handles top-level/selected videos with it; PlaylistRecord::into_entry uses it only for resolved formatted children with an ID."
+        "Downloader inspection parsing"
       ],
       "inputs": [
-        "Canonical URL, raw JSON value, and optional authoritative MediaSelection."
+        "fn video_info( url: &str, data: &Value, selection: Option<&MediaSelection>, ) -> Result<VideoInfo, String>"
       ],
       "sideEffects": [
-        "Allocates owned metadata strings and a sorted/deduplicated quality list; no I/O."
+        "Build sorted unique video quality options."
       ],
       "errors": [
-        "Rejects non-object, playlist, URL-wrapper, absent/null/blank ID, invalid or changed selection identity."
+        "The caller handles an absent or invalid value."
       ],
       "ownership": [
-        "Borrows JSON and selection; returns fully owned VideoInfo."
+        "The enclosing workflow owns the input and result."
       ],
       "locks": [
-        "None."
+        "No additional lock in this pure helper."
       ],
       "invariants": [
-        "A literal ID value such as unknown is preserved; only structural absence/null/blank is rejected, and selected identity must match ID plus extractor key."
+        "Reject audio-only formats, storyboards and heights outside the request grammar."
       ],
       "tests": [
-        "downloader::inspection::tests::video_metadata_rejects_absent_null_or_blank_ids_but_preserves_literal_unknown; downloader::inspection::tests::selected_identity_rejects_wrong_id_or_extractor_key; downloader::inspection::tests::fully_resolved_youtube_entry_reuses_normalized_video_metadata"
+        "excludes_storyboards_audio_and_unselectable_heights"
       ],
       "evidence": [
-        "Current source span src/downloader/inspection/metadata.rs:134-186, digest 149517f9dab09d2de1954ecd6e409332568a6d80ce49c91190ab9a621e8049fa.",
-        "Current implementation plus direct callers and assertions were read for this review; source_changed entries were re-reviewed rather than inheriting prior approval.",
-        "target/engineering-metadata-before-fix.log is used only as the preserved pre-fix failure for the named missing-ID regression; the active full Rust gate is not claimed complete by this sidecar review."
+        "src/downloader/inspection/metadata.rs lines 134-192 at ff29b53786c8ac371f41887589ae0e942c59a3f89e13faf95fa68b9fa9532d7c"
       ],
-      "purpose": "Validate single-video metadata identity and build normalized VideoInfo.",
-      "output": "Normalized VideoInfo with exact nonblank media ID.",
-      "cancellation": "Synchronous and non-cancellable.",
-      "findingStatus": "none",
-      "disposition": "keep",
+      "purpose": "Project selectable video heights from the inspection result.",
+      "output": "Result<VideoInfo, String>",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
       "destination": "src/downloader/inspection/metadata.rs",
-      "reviewer": "Codex metadata and journal-test ledger review",
-      "reviewedAt": "2026-09-13T20:52:52.928Z",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
       "status": "reviewed",
-      "notes": "Current callable context was reviewed for purpose, callers, inputs/output, effects, errors, ownership, locks, cancellation, invariants, and test evidence; no separate defect remains in this span.",
+      "notes": "Reject audio-only formats, storyboards and heights outside the request grammar.",
       "ownerCall": null
     },
     {
@@ -12163,8 +11979,8 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/inspection/metadata.rs",
-      "line": 188,
-      "endLine": 266,
+      "line": 194,
+      "endLine": 272,
       "symbol": "parse_inspection",
       "qualifiedName": "downloader::inspection::metadata::parse_inspection",
       "signature": "pub(super) fn parse_inspection( url: &str, bytes: &[u8], selection: Option<&MediaSelection>, ) -> Result<UrlInspection, String>",
@@ -13752,27 +13568,19 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/downloader/engine.rs",
-      "line": 155,
-      "endLine": 163,
+      "line": 146,
+      "endLine": 154,
       "symbol": "spawn_error_result",
       "qualifiedName": "downloader::engine::spawn_error_result",
       "signature": "fn spawn_error_result(process_name: &str, error: ProcessSpawnError) -> DownloadAttemptResult",
       "sourceDigest": "f93120b18ba0e72f79a91a8e489beb893285f81b6f42a245745ba7583ecda5ae",
       "cfg": [],
-      "ownerCall": null,
-      "reviewer": "root_ledger",
-      "reviewedAt": "2026-09-10T05:40:50Z",
-      "status": "reviewed",
-      "findingStatus": "resolved",
-      "disposition": "fix",
-      "destination": "src/downloader/engine.rs",
       "callers": [
         "run_download_attempt; run_webm_conversion."
       ],
       "inputs": [
         "Process name and ProcessSpawnError."
       ],
-      "output": "Cancelled attempt or runtime_missing error attempt.",
       "sideEffects": [
         "None."
       ],
@@ -13785,30 +13593,38 @@
       "locks": [
         "None."
       ],
-      "cancellation": "Cancelled maps exactly to DownloadAttemptResult::Cancelled.",
       "invariants": [
         "Pre-spawn cancellation never becomes Failed to start yt-dlp/ffmpeg; true spawn failures preserve prior code and wording."
       ],
       "tests": [
         "typed_spawn_cancellation_becomes_a_cancelled_attempt; typed_spawn_failure_preserves_the_existing_runtime_failure_context."
       ],
-      "purpose": "Map typed process-spawn outcomes into download-attempt terminal semantics.",
-      "notes": "Frozen-source spawn-cancellation review.",
       "evidence": [
         "Frozen span src/downloader/engine.rs:155-163; digest f93120b18ba0e72f79a91a8e489beb893285f81b6f42a245745ba7583ecda5ae.",
         "Native RED candidate 34438718733 exposed pre-spawn Cancel All as a false yt-dlp start failure and second-job error; target/release-0.7.1-34438718733/acceptance.",
         "Focused downloader GREEN: 80 passed, 0 failed; target/release-0.7.1-cancellation-downloader-tests-green.log. Named tests are direct evidence; suite count is supporting evidence.",
         "Full Rust library GREEN: 335 passed, 0 failed, 3 ignored; target/release-0.7.1-cancellation-rust-tests.log.",
         "Strict Clippy all targets/features with warnings denied passed; target/release-0.7.1-cancellation-clippy.log."
-      ]
+      ],
+      "purpose": "Map typed process-spawn outcomes into download-attempt terminal semantics.",
+      "output": "Cancelled attempt or runtime_missing error attempt.",
+      "cancellation": "Cancelled maps exactly to DownloadAttemptResult::Cancelled.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/engine.rs",
+      "reviewer": "root_ledger",
+      "reviewedAt": "2026-09-10T05:40:50Z",
+      "status": "reviewed",
+      "notes": "Frozen-source spawn-cancellation review.",
+      "ownerCall": null
     },
     {
       "id": "src/downloader/engine.rs::downloader::engine::tests::typed_spawn_cancellation_becomes_a_cancelled_attempt[cfg=test]",
       "kind": "free_function",
       "classification": "test",
       "file": "src/downloader/engine.rs",
-      "line": 698,
-      "endLine": 703,
+      "line": 617,
+      "endLine": 622,
       "symbol": "typed_spawn_cancellation_becomes_a_cancelled_attempt",
       "qualifiedName": "downloader::engine::tests::typed_spawn_cancellation_becomes_a_cancelled_attempt",
       "signature": "fn typed_spawn_cancellation_becomes_a_cancelled_attempt()",
@@ -13816,20 +13632,12 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "reviewer": "root_ledger",
-      "reviewedAt": "2026-09-10T05:40:50Z",
-      "status": "reviewed",
-      "findingStatus": "none",
-      "disposition": "test_only",
-      "destination": "src/downloader/engine.rs",
       "callers": [
         "Current direct source caller."
       ],
       "inputs": [
         "Current signature inputs."
       ],
-      "output": "Current signature output.",
       "sideEffects": [
         "Only effects in this source span."
       ],
@@ -13842,30 +13650,38 @@
       "locks": [
         "No direct lock unless stated."
       ],
-      "cancellation": "No independent cancellation unless stated.",
       "invariants": [
         "Result is DownloadAttemptResult::Cancelled."
       ],
       "tests": [
         "typed_spawn_cancellation_becomes_a_cancelled_attempt; passed in focused 80-test run."
       ],
-      "purpose": "Verify typed cancellation maps to a cancelled download attempt.",
-      "notes": "Frozen-source spawn-cancellation review.",
       "evidence": [
         "Frozen span src/downloader/engine.rs:700-705; digest 3dda21b498352ea6e1579ece9552bd7e33c34ebb7c989efcf4c19a12c24dcd93.",
         "Native RED candidate 34438718733 exposed pre-spawn Cancel All as a false yt-dlp start failure and second-job error; target/release-0.7.1-34438718733/acceptance.",
         "Focused downloader GREEN: 80 passed, 0 failed; target/release-0.7.1-cancellation-downloader-tests-green.log. Named tests are direct evidence; suite count is supporting evidence.",
         "Full Rust library GREEN: 335 passed, 0 failed, 3 ignored; target/release-0.7.1-cancellation-rust-tests.log.",
         "Strict Clippy all targets/features with warnings denied passed; target/release-0.7.1-cancellation-clippy.log."
-      ]
+      ],
+      "purpose": "Verify typed cancellation maps to a cancelled download attempt.",
+      "output": "Current signature output.",
+      "cancellation": "No independent cancellation unless stated.",
+      "findingStatus": "none",
+      "disposition": "test_only",
+      "destination": "src/downloader/engine.rs",
+      "reviewer": "root_ledger",
+      "reviewedAt": "2026-09-10T05:40:50Z",
+      "status": "reviewed",
+      "notes": "Frozen-source spawn-cancellation review.",
+      "ownerCall": null
     },
     {
       "id": "src/downloader/engine.rs::downloader::engine::tests::typed_spawn_failure_preserves_the_existing_runtime_failure_context[cfg=test]",
       "kind": "free_function",
       "classification": "test",
       "file": "src/downloader/engine.rs",
-      "line": 706,
-      "endLine": 721,
+      "line": 625,
+      "endLine": 640,
       "symbol": "typed_spawn_failure_preserves_the_existing_runtime_failure_context",
       "qualifiedName": "downloader::engine::tests::typed_spawn_failure_preserves_the_existing_runtime_failure_context",
       "signature": "fn typed_spawn_failure_preserves_the_existing_runtime_failure_context()",
@@ -13873,20 +13689,12 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "reviewer": "root_ledger",
-      "reviewedAt": "2026-09-10T05:40:50Z",
-      "status": "reviewed",
-      "findingStatus": "none",
-      "disposition": "test_only",
-      "destination": "src/downloader/engine.rs",
       "callers": [
         "Current direct source caller."
       ],
       "inputs": [
         "Current signature inputs."
       ],
-      "output": "Current signature output.",
       "sideEffects": [
         "Only effects in this source span."
       ],
@@ -13899,22 +13707,30 @@
       "locks": [
         "No direct lock unless stated."
       ],
-      "cancellation": "No independent cancellation unless stated.",
       "invariants": [
         "Code and nested Failed to start yt-dlp wording are exact."
       ],
       "tests": [
         "typed_spawn_failure_preserves_the_existing_runtime_failure_context; passed in focused 80-test run."
       ],
-      "purpose": "Verify true spawn failure preserves runtime_missing and existing message context.",
-      "notes": "Frozen-source spawn-cancellation review.",
       "evidence": [
         "Frozen span src/downloader/engine.rs:708-723; digest 25af80131546542c28b97b749d0fd20c88aa9db667a569730613cf3603cd1d87.",
         "Native RED candidate 34438718733 exposed pre-spawn Cancel All as a false yt-dlp start failure and second-job error; target/release-0.7.1-34438718733/acceptance.",
         "Focused downloader GREEN: 80 passed, 0 failed; target/release-0.7.1-cancellation-downloader-tests-green.log. Named tests are direct evidence; suite count is supporting evidence.",
         "Full Rust library GREEN: 335 passed, 0 failed, 3 ignored; target/release-0.7.1-cancellation-rust-tests.log.",
         "Strict Clippy all targets/features with warnings denied passed; target/release-0.7.1-cancellation-clippy.log."
-      ]
+      ],
+      "purpose": "Verify true spawn failure preserves runtime_missing and existing message context.",
+      "output": "Current signature output.",
+      "cancellation": "No independent cancellation unless stated.",
+      "findingStatus": "none",
+      "disposition": "test_only",
+      "destination": "src/downloader/engine.rs",
+      "reviewer": "root_ledger",
+      "reviewedAt": "2026-09-10T05:40:50Z",
+      "status": "reviewed",
+      "notes": "Frozen-source spawn-cancellation review.",
+      "ownerCall": null
     },
     {
       "id": "src/downloader/process.rs::downloader::process::impl ProcessSpawnError::into_message[cfg=all]",
@@ -13928,20 +13744,12 @@
       "signature": "pub(super) fn into_message(self) -> String",
       "sourceDigest": "d7a40724ab2dd9abcc71ee3486f425b8344e5e62a3c8697ec7d3ee5fb2a03481",
       "cfg": [],
-      "ownerCall": null,
-      "reviewer": "root_ledger",
-      "reviewedAt": "2026-09-10T05:40:50Z",
-      "status": "reviewed",
-      "findingStatus": "resolved",
-      "disposition": "fix",
-      "destination": "src/downloader/process.rs",
       "callers": [
         "probe_media_duration_seconds; run_fetch_info_command; run_supervised_probe; test adapter."
       ],
       "inputs": [
         "Owned ProcessSpawnError."
       ],
-      "output": "Owned message String.",
       "sideEffects": [
         "None."
       ],
@@ -13954,22 +13762,30 @@
       "locks": [
         "None."
       ],
-      "cancellation": "Cancelled becomes Operation was cancelled.; Failed preserves its message.",
       "invariants": [
         "Download attempts match the typed variant before this lossy API conversion."
       ],
       "tests": [
         "typed engine mapping tests; missing executable process test."
       ],
-      "purpose": "Convert typed spawn outcomes for callers that retain a string error API.",
-      "notes": "Frozen-source spawn-cancellation review.",
       "evidence": [
         "Frozen span src/downloader/process.rs:31-36; digest d7a40724ab2dd9abcc71ee3486f425b8344e5e62a3c8697ec7d3ee5fb2a03481.",
         "Native RED candidate 34438718733 exposed pre-spawn Cancel All as a false yt-dlp start failure and second-job error; target/release-0.7.1-34438718733/acceptance.",
         "Focused downloader GREEN: 80 passed, 0 failed; target/release-0.7.1-cancellation-downloader-tests-green.log. Named tests are direct evidence; suite count is supporting evidence.",
         "Full Rust library GREEN: 335 passed, 0 failed, 3 ignored; target/release-0.7.1-cancellation-rust-tests.log.",
         "Strict Clippy all targets/features with warnings denied passed; target/release-0.7.1-cancellation-clippy.log."
-      ]
+      ],
+      "purpose": "Convert typed spawn outcomes for callers that retain a string error API.",
+      "output": "Owned message String.",
+      "cancellation": "Cancelled becomes Operation was cancelled.; Failed preserves its message.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/process.rs",
+      "reviewer": "root_ledger",
+      "reviewedAt": "2026-09-10T05:40:50Z",
+      "status": "reviewed",
+      "notes": "Frozen-source spawn-cancellation review.",
+      "ownerCall": null
     },
     {
       "id": "src/downloader/process/tests.rs::downloader::process::tests::missing_executable_is_a_spawn_failure_even_when_cancellation_is_not_requested[cfg=test]",
@@ -13985,20 +13801,12 @@
       "cfg": [
         "test"
       ],
-      "ownerCall": null,
-      "reviewer": "root_ledger",
-      "reviewedAt": "2026-09-10T05:40:50Z",
-      "status": "reviewed",
-      "findingStatus": "none",
-      "disposition": "test_only",
-      "destination": "src/downloader/process/tests.rs",
       "callers": [
         "Current direct source caller."
       ],
       "inputs": [
         "Current signature inputs."
       ],
-      "output": "Current signature output.",
       "sideEffects": [
         "Only effects in this source span."
       ],
@@ -14011,22 +13819,30 @@
       "locks": [
         "No direct lock unless stated."
       ],
-      "cancellation": "No independent cancellation unless stated.",
       "invariants": [
         "Variant is Failed with expected prefix, never Cancelled."
       ],
       "tests": [
         "missing_executable_is_a_spawn_failure_even_when_cancellation_is_not_requested; passed in focused 80-test run."
       ],
-      "purpose": "Verify missing executable remains a true spawn failure.",
-      "notes": "Frozen-source spawn-cancellation review.",
       "evidence": [
         "Frozen span src/downloader/process/tests.rs:458-478; digest 345229a56e5aec73a91826e765408951d3627c90252b3bc0706779209ee83427.",
         "Native RED candidate 34438718733 exposed pre-spawn Cancel All as a false yt-dlp start failure and second-job error; target/release-0.7.1-34438718733/acceptance.",
         "Focused downloader GREEN: 80 passed, 0 failed; target/release-0.7.1-cancellation-downloader-tests-green.log. Named tests are direct evidence; suite count is supporting evidence.",
         "Full Rust library GREEN: 335 passed, 0 failed, 3 ignored; target/release-0.7.1-cancellation-rust-tests.log.",
         "Strict Clippy all targets/features with warnings denied passed; target/release-0.7.1-cancellation-clippy.log."
-      ]
+      ],
+      "purpose": "Verify missing executable remains a true spawn failure.",
+      "output": "Current signature output.",
+      "cancellation": "No independent cancellation unless stated.",
+      "findingStatus": "none",
+      "disposition": "test_only",
+      "destination": "src/downloader/process/tests.rs",
+      "reviewer": "root_ledger",
+      "reviewedAt": "2026-09-10T05:40:50Z",
+      "status": "reviewed",
+      "notes": "Frozen-source spawn-cancellation review.",
+      "ownerCall": null
     },
     {
       "id": "src/downloader/process/tests.rs::downloader::process::tests::spawn_inherited_pipe_fixture::async_block#1@320[cfg=test,windows]",
@@ -14044,14 +13860,12 @@
         "windows"
       ],
       "ownerCall": null,
-      "purpose": "Poll the inherited-pipe parent readiness barrier while detecting early process exit.",
       "callers": [
         "Inline future passed to tokio::time::timeout by spawn_inherited_pipe_fixture."
       ],
       "inputs": [
         "Borrowed readiness marker path and mutable supervised child."
       ],
-      "output": "Result<(), String> before the outer 60-second timeout mapping.",
       "sideEffects": [
         "Checks readiness-path file metadata, polls child exit status, and yields with 25 ms Tokio sleeps."
       ],
@@ -14064,7 +13878,6 @@
       "locks": [
         "No mutex or process-job lock is acquired."
       ],
-      "cancellation": "No independent cancellation select; the outer timeout bounds the poll, and every failure branch in the enclosing helper cancels and reaps the child before fixture cleanup.",
       "invariants": [
         "The helper returns success only after both parent setup and descendant readiness are complete, so behavior deadlines exclude PowerShell/Add-Type startup.",
         "An early exit cannot be mistaken for readiness."
@@ -14072,11 +13885,14 @@
       "tests": [
         "Indirectly exercised by the inherited-pipe process tests; current execution is pending root."
       ],
-      "findingStatus": "none",
       "evidence": [
         "Frozen source span src/downloader/process/tests.rs:320-335, digest f14757be7f8ce7d31d9f869ce2d6eca3522e98bafbc5934fd2fe59c44f0c123f.",
         "Source review confirms this newly inventoried async block is the explicit readiness polling future passed to tokio::time::timeout; it was not present in the 1,251-entry scan."
       ],
+      "purpose": "Poll the inherited-pipe parent readiness barrier while detecting early process exit.",
+      "output": "Result<(), String> before the outer 60-second timeout mapping.",
+      "cancellation": "No independent cancellation select; the outer timeout bounds the poll, and every failure branch in the enclosing helper cancels and reaps the child before fixture cleanup.",
+      "findingStatus": "none",
       "disposition": "test_only",
       "destination": "src/downloader/process/tests.rs",
       "reviewer": "root_ledger",

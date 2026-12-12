@@ -15,6 +15,7 @@ pub(crate) async fn started_backend(label: &str) -> (Backend, PathBuf) {
         Backend {
             download_manager,
             state_store,
+            recent_health: Default::default(),
         },
         root,
     )

@@ -308,6 +308,13 @@ const OWNERSHIP = new Map([
     },
   ],
   [
+    "src/lib/queue-cancellation.ts",
+    {
+      responsibility: "Cancellation attempts and snapshot-driven timeout recovery",
+      workflows: ["queue cancellation", "error history", "state reconciliation"],
+    },
+  ],
+  [
     "src/lib/runtime-workflow.ts",
     {
       responsibility:

@@ -169,9 +169,21 @@ async function captureTabOrder(stateId) {
     const focusableCount = traversalRoots
       .flatMap((root) => [root, ...root.querySelectorAll('*')])
       .filter((element) => {
+        // Chromium can report layout rectangles for closed menu contents.
+        // Only the summary remains in the keyboard navigation order.
+        const closed = element.closest('details:not([open])');
+        if (closed && !closed.querySelector(':scope > summary')?.contains(element)) return false;
         const style = getComputedStyle(element);
+        // The release notes pane gains a native Tab stop when it overflows,
+        // even though its DOM tabIndex remains -1 in the pinned browser.
+        const scrollableNotes =
+          element.matches('.update-body, .update-notes') &&
+          !element.hasAttribute('tabindex') &&
+          ['auto', 'scroll'].includes(style.overflowY) &&
+          element.scrollHeight > element.clientHeight &&
+          !element.querySelector('button:not(:disabled), a[href], [tabindex="0"]');
         return (
-          element.tabIndex >= 0 &&
+          (element.tabIndex >= 0 || scrollableNotes) &&
           !element.disabled &&
           style.display !== 'none' &&
           style.visibility !== 'hidden' &&

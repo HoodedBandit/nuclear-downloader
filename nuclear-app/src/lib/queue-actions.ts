@@ -1,8 +1,13 @@
 import { appErrorDetail, normalizeAppError } from './frontend-errors';
 import type { OutputFormat, QueueItem } from './frontend-types';
 import type { WorkflowCommands } from './frontend-workflow-ports';
-import { resolveAvailableFormat, resolveAvailableQuality } from './queue-logic';
-import { canRetryItem, isActiveStatus, isEditablePendingStatus } from './queue-presentation';
+import type { QueueDefault } from './bindings/QueueDefault';
+import { canRetryItem, isEditablePendingStatus } from './queue-presentation';
+import { canCancelItem, canRemoveItem } from './queue-presentation-helpers';
+import type { UiErrorReporter } from './ui-error-reporter';
+import type { AppSnapshot } from './bindings/AppSnapshot';
+import type { UpdateQueueItemInput } from './bindings/UpdateQueueItemInput';
+import { QueueCancellationController } from './queue-cancellation';
 
 export interface QueueActionState {
   queueActionError: string | null;
@@ -14,6 +19,11 @@ export function createQueueActionState(): QueueActionState {
 }
 
 export interface QueueActionDependencies extends WorkflowCommands {
+  errors: UiErrorReporter;
+  readRetrySettings: () => Pick<
+    UpdateQueueItemInput,
+    'outputDir' | 'cookieConfig' | 'compatConfigPath'
+  >;
   getItems: () => readonly QueueItem[];
   replaceItem: (itemId: string, replace: (item: QueueItem) => QueueItem) => void;
   getCanStartDownloads: () => boolean;
@@ -27,10 +37,17 @@ export interface QueueActionDependencies extends WorkflowCommands {
 }
 
 export class QueueActionsController {
+  private pendingOptions: Promise<boolean> | null = null;
+  private readonly pendingRetries = new Set<string>();
+  private readonly pendingCancellations = new Set<string>();
+  private readonly cancellation: QueueCancellationController;
+
   constructor(
     readonly state: QueueActionState,
     private readonly dependencies: QueueActionDependencies
-  ) {}
+  ) {
+    this.cancellation = new QueueCancellationController(state, dependencies, dependencies.errors);
+  }
 
   async revealDownload(item: QueueItem): Promise<void> {
     try {
@@ -46,6 +63,9 @@ export class QueueActionsController {
     this.state.queueActionError = null;
     try {
       if (!(await this.dependencies.flushFilenameEdits(uniqueIds))) return;
+      while (this.pendingOptions) {
+        if (!(await this.pendingOptions)) return;
+      }
       if (!this.dependencies.isActive() || !this.dependencies.getCanStartDownloads()) return;
       await this.dependencies.invoke('enqueue_queue_items', {
         itemIds: uniqueIds,
@@ -82,10 +102,18 @@ export class QueueActionsController {
   }
 
   async cancelItem(item: QueueItem): Promise<void> {
-    if (!item.downloadId) return;
-
     const current = this.dependencies.getItems().find((candidate) => candidate.id === item.id);
-    if (!current) return;
+    if (
+      !this.dependencies.isActive() ||
+      !current ||
+      !canCancelItem(current) ||
+      !current.downloadId ||
+      current.downloadId !== item.downloadId ||
+      this.pendingCancellations.has(current.downloadId)
+    )
+      return;
+    const operationId = current.downloadId;
+    this.pendingCancellations.add(operationId);
     const previousStatus = current.status;
     this.dependencies.replaceItem(item.id, (candidate) => ({
       ...candidate,
@@ -96,11 +124,11 @@ export class QueueActionsController {
     }));
 
     try {
-      await this.dependencies.invoke('cancel_operation', { operationId: item.downloadId });
+      await this.dependencies.invoke('cancel_operation', { operationId });
     } catch (error) {
       if (!this.dependencies.isActive()) return;
       this.dependencies.replaceItem(item.id, (candidate) =>
-        candidate.status === 'cancelling'
+        candidate.status === 'cancelling' && candidate.downloadId === operationId
           ? {
               ...candidate,
               status: previousStatus,
@@ -110,34 +138,52 @@ export class QueueActionsController {
             }
           : candidate
       );
+    } finally {
+      this.pendingCancellations.delete(operationId);
     }
   }
 
   async cancelAll(): Promise<void> {
-    this.state.cancelAllError = null;
-    try {
-      const result = await this.dependencies.invoke('cancel_all_downloads');
-      if (!this.dependencies.isActive()) return;
-      if (!result.idle) {
-        const count = result.remainingOperationIds.length;
-        this.state.cancelAllError = `Cancellation timed out with ${count} operation${count === 1 ? '' : 's'} still stopping. New work remains paused.`;
-      }
-    } catch (error) {
-      if (!this.dependencies.isActive()) return;
-      this.state.cancelAllError = `Cancel all did not drain cleanly: ${normalizeAppError(error)}`;
-    }
+    await this.cancellation.cancelAll();
+  }
+
+  reconcileSnapshot(snapshot: AppSnapshot): void {
+    this.cancellation.reconcileSnapshot(snapshot);
   }
 
   async retryItem(item: QueueItem): Promise<void> {
-    if (!canRetryItem(item)) return;
-    this.dependencies.clearProgressDisplayState(item.id);
-    await this.enqueueItems([item.id], true);
+    if (
+      !canRetryItem(item) ||
+      this.pendingRetries.has(item.id) ||
+      !this.dependencies.isActive() ||
+      !this.dependencies.getCanStartDownloads()
+    )
+      return;
+    this.pendingRetries.add(item.id);
+    this.state.queueActionError = null;
+    try {
+      while (this.pendingOptions) {
+        if (!(await this.pendingOptions)) return;
+      }
+      if (!this.dependencies.isActive()) return;
+      const input = this.dependencies.readRetrySettings();
+      if (Object.keys(input).length > 0) {
+        await this.dependencies.invoke('update_queue_item', { itemId: item.id, input });
+      }
+      if (!this.dependencies.isActive()) return;
+      this.dependencies.clearProgressDisplayState(item.id);
+      await this.enqueueItems([item.id], true);
+    } catch (error) {
+      if (this.dependencies.isActive()) this.state.queueActionError = normalizeAppError(error);
+    } finally {
+      this.pendingRetries.delete(item.id);
+    }
   }
 
   async removeSelected(): Promise<void> {
     const removableIds = this.dependencies
       .getItems()
-      .filter((item) => item.selected && !isActiveStatus(item.status))
+      .filter((item) => item.selected && canRemoveItem(item))
       .map((item) => item.id);
     if (removableIds.length === 0) return;
     this.state.queueActionError = null;
@@ -157,7 +203,7 @@ export class QueueActionsController {
   async clearCompleted(): Promise<void> {
     const itemIds = this.dependencies
       .getItems()
-      .filter((item) => item.status === 'completed' || item.status === 'cancelled')
+      .filter((item) => item.status === 'completed')
       .map((item) => item.id);
     if (itemIds.length === 0) return;
     try {
@@ -177,46 +223,47 @@ export class QueueActionsController {
       filenameOverride?: string | null;
     }
   ): Promise<void> {
-    this.state.queueActionError = null;
-    try {
-      await this.dependencies.invoke('update_queue_item', { itemId: item.id, input });
-    } catch (error) {
-      if (!this.dependencies.isActive()) return;
-      this.state.queueActionError = normalizeAppError(error);
-      await this.dependencies.reloadAppSnapshot().catch(() => undefined);
-    }
+    await this.saveOptions(() =>
+      this.dependencies.invoke('update_queue_item', { itemId: item.id, input })
+    );
   }
 
   async applyGlobalQuality(): Promise<void> {
-    await Promise.all(
-      this.dependencies
-        .getItems()
-        .filter((item) => isEditablePendingStatus(item.status) && item.infoLoaded)
-        .map((item) =>
-          this.updateQueueItemSettings(item, {
-            quality: resolveAvailableQuality(
-              this.dependencies.getGlobalQuality(),
-              item.availableQualities
-            )
-          })
-        )
-    );
+    await this.applyDefault({ quality: this.dependencies.getGlobalQuality() });
   }
 
   async applyGlobalFormat(): Promise<void> {
-    await Promise.all(
-      this.dependencies
-        .getItems()
-        .filter((item) => isEditablePendingStatus(item.status) && item.infoLoaded)
-        .map((item) =>
-          this.updateQueueItemSettings(item, {
-            format: resolveAvailableFormat(
-              this.dependencies.getGlobalFormat(),
-              item.hasAudio,
-              'mp4'
-            )
-          })
-        )
-    );
+    await this.applyDefault({ format: this.dependencies.getGlobalFormat() });
+  }
+
+  private async applyDefault(setting: QueueDefault): Promise<void> {
+    await this.saveOptions(() => this.dependencies.invoke('apply_queue_default', { setting }));
+  }
+
+  private async saveOptions(save: () => Promise<void>): Promise<void> {
+    this.state.queueActionError = null;
+    const previous = this.pendingOptions;
+    const pending = (async () => {
+      // An unrelated successful save must not authorize a waiting download
+      // after an earlier edit in this group failed.
+      const priorSucceeded = previous ? await previous : true;
+      if (!this.dependencies.isActive()) return false;
+      try {
+        await save();
+        return priorSucceeded;
+      } catch (error) {
+        if (this.dependencies.isActive()) {
+          this.state.queueActionError = normalizeAppError(error);
+          await this.dependencies.reloadAppSnapshot().catch(() => undefined);
+        }
+        return false;
+      }
+    })();
+    this.pendingOptions = pending;
+    try {
+      await pending;
+    } finally {
+      if (this.pendingOptions === pending) this.pendingOptions = null;
+    }
   }
 }

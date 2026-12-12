@@ -98,6 +98,34 @@ fn update_filename_distinguishes_missing_null_and_value() {
 }
 
 #[test]
+fn access_patch_preserves_omitted_cleared_and_replaced_fields_on_roundtrip() {
+    for json in [
+        serde_json::json!({}),
+        serde_json::json!({"cookieConfig": null, "compatConfigPath": null}),
+        serde_json::json!({"cookieConfig": {"enabled": true, "mode": "browser", "browser": "firefox", "cookie_file": null}, "compatConfigPath": "compat.conf"}),
+    ] {
+        let patch: UpdateQueueItemInput = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(
+            patch.cookie_config.is_some(),
+            json.get("cookieConfig").is_some()
+        );
+        assert_eq!(
+            patch.compat_config_path.is_some(),
+            json.get("compatConfigPath").is_some()
+        );
+        let serialized = serde_json::to_value(&patch).unwrap();
+        assert_eq!(serialized.get("cookieConfig"), json.get("cookieConfig"));
+        assert_eq!(
+            serialized.get("compatConfigPath"),
+            json.get("compatConfigPath")
+        );
+        let restored: UpdateQueueItemInput = serde_json::from_value(serialized).unwrap();
+        assert_eq!(restored.cookie_config, patch.cookie_config);
+        assert_eq!(restored.compat_config_path, patch.compat_config_path);
+    }
+}
+
+#[test]
 fn serialized_optional_output_fields_are_present_as_null() {
     let progress = DownloadProgress {
         download_id: "operation".to_string(),
@@ -235,6 +263,7 @@ fn committed_typescript_bindings_match_every_public_contract() {
     check_binding!(PlaylistAdmissionReceipt, "PlaylistAdmissionReceipt");
     check_binding!(QueuePreparation, "QueuePreparation");
     check_binding!(UpdateQueueItemInput, "UpdateQueueItemInput");
+    check_binding!(OutputDirectoryUpdateResult, "OutputDirectoryUpdateResult");
     check_binding!(BeginInspectionInput, "BeginInspectionInput");
     check_binding!(BeginOperationResult, "BeginOperationResult");
     check_binding!(CancelAllResult, "CancelAllResult");

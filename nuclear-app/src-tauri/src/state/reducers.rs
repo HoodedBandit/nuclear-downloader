@@ -59,7 +59,7 @@ pub(super) fn apply_operation_transition(
         if let Some(inspection_result) = inspection_result {
             operation.inspection_result = Some(inspection_result);
         }
-        if let Some(published_output) = published_output {
+        if let Some(published_output) = published_output.clone() {
             operation.published_output = Some(published_output);
         }
         if operation_state.is_terminal() {
@@ -80,6 +80,12 @@ pub(super) fn apply_operation_transition(
     let mut deltas = vec![next_operation_delta(state, operation)];
     if let Some(queue_item_id) = queue_item_id {
         if let Some(item) = state.queue.get_mut(&queue_item_id) {
+            if item.latest_operation_id.as_deref() != Some(id) {
+                return Ok(deltas);
+            }
+            if let Some(output) = published_output {
+                item.published_output = Some(output);
+            }
             if let Some(video) = preparation_video {
                 apply_prepared_video(item, video);
             } else {
@@ -277,14 +283,15 @@ fn compact_vec<T>(value: &mut Vec<T>) {
     *value = std::mem::take(value).into_boxed_slice().into_vec();
 }
 
-pub(super) fn pending_download_available(state: &StateData) -> bool {
-    state.pending_downloads.iter().any(|operation_id| {
+pub(super) fn pending_download_index(state: &StateData, allow_webm: bool) -> Option<usize> {
+    state.pending_downloads.iter().position(|operation_id| {
         state.operations.get(operation_id).is_some_and(|operation| {
             operation.state == OperationState::Queued
                 && operation
                     .queue_item_id
                     .as_ref()
-                    .is_some_and(|queue_item_id| state.queue.contains_key(queue_item_id))
+                    .and_then(|id| state.queue.get(id))
+                    .is_some_and(|item| allow_webm || item.format != "webm")
         })
     })
 }

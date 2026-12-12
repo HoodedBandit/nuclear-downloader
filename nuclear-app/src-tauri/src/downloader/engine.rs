@@ -10,14 +10,14 @@ use super::process::{
     MAX_PROCESS_LINE_BYTES, MAX_STDERR_BYTES,
 };
 use super::progress::{
-    parse_ffmpeg_progress_percent, DOWNLOAD_ETA_RE, DOWNLOAD_MERGE_RE, DOWNLOAD_PROGRESS_RE,
-    DOWNLOAD_SPEED_RE,
+    DOWNLOAD_ETA_RE, DOWNLOAD_MERGE_RE, DOWNLOAD_PROGRESS_RE, DOWNLOAD_SPEED_RE,
 };
 use super::publication::{
     build_staging_dir, cleanup_staging_with_warning, publish_staged_output, reset_staging_dir,
     resolve_request_staged_output,
 };
 use super::validation::{validate_download_request, validate_output_directory};
+use super::webm::{self, Plan};
 use crate::lifecycle::DownloadManager;
 use crate::models::{DownloadProgress, DownloadRequest};
 use crate::notifications::DownloadNotifications;
@@ -40,6 +40,7 @@ struct ProgressFields {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum DownloadOutcome {
+    WebmReady(Box<WebmWork>),
     Completed {
         filename: Option<String>,
     },
@@ -85,7 +86,7 @@ async fn emit_progress(
     (notifications.progress)(event).await;
 }
 
-async fn probe_media_duration_seconds(path: &Path, job: &DownloadJob) -> Result<f64, String> {
+async fn probe_webm(path: &Path, job: &DownloadJob) -> Result<(Plan, f64), String> {
     if job.is_cancelled() {
         return Err("Conversion was cancelled.".into());
     }
@@ -97,9 +98,9 @@ async fn probe_media_duration_seconds(path: &Path, job: &DownloadJob) -> Result<
         "-v",
         "error",
         "-show_entries",
-        "format=duration",
+        "format=duration,format_name:stream=codec_type,codec_name",
         "-of",
-        "default=noprint_wrappers=1:nokey=1",
+        "json",
     ]);
     cmd.arg(path);
 
@@ -124,17 +125,7 @@ async fn probe_media_duration_seconds(path: &Path, job: &DownloadJob) -> Result<
         return Err(format!("ffprobe failed: {}", stderr.trim()));
     }
 
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let duration = stdout
-        .trim()
-        .parse::<f64>()
-        .map_err(|_| "ffprobe did not return a valid duration.".to_string())?;
-
-    if duration.is_finite() && duration > 0.0 {
-        Ok(duration)
-    } else {
-        Err("ffprobe could not determine media duration.".into())
-    }
+    webm::plan(webm::has_webm_header(path), &output.stdout)
 }
 
 async fn publish_converted_output(
@@ -288,14 +279,20 @@ async fn run_webm_conversion(
     final_path: &Path,
     job: &DownloadJob,
 ) -> DownloadAttemptResult {
-    let duration_seconds = match probe_media_duration_seconds(input_path, job).await {
-        Ok(duration) => duration,
+    let (plan, duration_seconds) = match probe_webm(input_path, job).await {
+        Ok(probe) => probe,
         Err(_) if job.is_cancelled() => return DownloadAttemptResult::Cancelled,
         Err(error) => {
             return DownloadAttemptResult::Error(simple_error("postprocess_failed", error))
         }
     };
-
+    if plan == Plan::Publish {
+        return match publish_converted_output(input_path, final_path, job).await {
+            Ok(path) => DownloadAttemptResult::Completed(Some(path_to_string(&path))),
+            Err(_) if job.is_cancelled() => DownloadAttemptResult::Cancelled,
+            Err(error) => DownloadAttemptResult::Error(simple_error("postprocess_failed", error)),
+        };
+    }
     emit_progress(
         notifications,
         download_id,
@@ -317,220 +314,192 @@ async fn run_webm_conversion(
             return DownloadAttemptResult::Error(simple_error("runtime_missing", error));
         }
     };
-    let mut cmd = Command::new(ffmpeg);
-    cmd.kill_on_drop(true);
-    cmd.args([
-        "-y",
-        "-hide_banner",
-        "-nostats",
-        "-stats_period",
-        "0.5",
-        "-i",
-    ]);
-    cmd.arg(input_path);
-    cmd.args([
-        "-map",
-        "0:v:0",
-        "-map",
-        "0:a?",
-        "-c:v",
-        "libvpx-vp9",
-        "-row-mt",
-        "1",
-        "-cpu-used",
-        "4",
-        "-crf",
-        "32",
-        "-b:v",
-        "0",
-        "-c:a",
-        "libopus",
-        "-b:a",
-        "128k",
-        "-f",
-        "webm",
-        "-progress",
-        "pipe:1",
-    ]);
-    cmd.arg(staged_output);
-    cmd.stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
+    let mut plan = plan;
+    loop {
+        let mut cmd = Command::new(&ffmpeg);
+        cmd.kill_on_drop(true);
+        cmd.args([
+            "-y",
+            "-hide_banner",
+            "-nostats",
+            "-stats_period",
+            "0.5",
+            "-i",
+        ]);
+        cmd.arg(input_path);
+        cmd.args(plan.arguments());
+        cmd.arg(staged_output);
+        cmd.stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
 
-    let child = match job.spawn(&mut cmd, "ffmpeg", true).await {
-        Ok(child) => child,
-        Err(error) => return spawn_error_result("ffmpeg", error),
-    };
-
-    let mut last_progress: f64 = 0.0;
-    let output = match wait_with_streamed_stdout(child, job, "FFmpeg", |line| {
-        let progress = if line.trim() == "progress=end" {
-            Some(100.0)
-        } else {
-            parse_ffmpeg_progress_percent(&line, duration_seconds)
+        let child = match job.spawn(&mut cmd, "ffmpeg", true).await {
+            Ok(child) => child,
+            Err(error) => return spawn_error_result("ffmpeg", error),
         };
-        let update = progress.map(|progress| {
-            last_progress = last_progress.max(progress);
-            last_progress
-        });
 
-        async move {
-            if let Some(progress) = update {
-                emit_progress(
-                    notifications,
-                    download_id,
-                    "postprocessing",
-                    progress,
-                    ProgressFields {
-                        filename: None,
-                        phase: Some("conversion"),
-                        download_progress: Some(100.0),
-                        conversion_progress: Some(progress),
-                        ..Default::default()
-                    },
-                )
-                .await;
-            }
-            Ok(())
-        }
-    })
-    .await
-    {
-        Ok(output) => output,
-        Err(error) => {
-            return DownloadAttemptResult::Error(simple_error("process_output_failed", error));
-        }
-    };
-
-    if output.cancelled || job.is_cancelled() {
-        return DownloadAttemptResult::Cancelled;
-    }
-
-    match output.status {
-        status if status.success() => {
-            match publish_converted_output(staged_output, final_path, job).await {
-                Ok(published_path) => {
-                    DownloadAttemptResult::Completed(Some(path_to_string(&published_path)))
+        let mut progress = super::progress::ConversionProgress::default();
+        let output = match wait_with_streamed_stdout(child, job, "FFmpeg", |line| {
+            let update = progress.push(&line, duration_seconds);
+            async move {
+                if let Some(progress) = update {
+                    emit_progress(
+                        notifications,
+                        download_id,
+                        "postprocessing",
+                        progress,
+                        ProgressFields {
+                            filename: None,
+                            phase: Some("conversion"),
+                            download_progress: Some(100.0),
+                            conversion_progress: Some(progress),
+                            ..Default::default()
+                        },
+                    )
+                    .await;
                 }
-                Err(_) if job.is_cancelled() => DownloadAttemptResult::Cancelled,
-                Err(error) => {
-                    DownloadAttemptResult::Error(simple_error("postprocess_failed", error))
+                Ok(())
+            }
+        })
+        .await
+        {
+            Ok(output) => output,
+            Err(error) => {
+                return DownloadAttemptResult::Error(simple_error("process_output_failed", error));
+            }
+        };
+
+        if output.cancelled || job.is_cancelled() {
+            return DownloadAttemptResult::Cancelled;
+        }
+
+        // Some sources advertise supported codecs but carry incompatible
+        // bitstreams. Retry only the FFmpeg step, never a failed publication.
+        if !output.status.success() && plan != Plan::Encode {
+            plan = Plan::Encode;
+            continue;
+        }
+        return match output.status {
+            status if status.success() => {
+                match publish_converted_output(staged_output, final_path, job).await {
+                    Ok(published_path) => {
+                        DownloadAttemptResult::Completed(Some(path_to_string(&published_path)))
+                    }
+                    Err(_) if job.is_cancelled() => DownloadAttemptResult::Cancelled,
+                    Err(error) => {
+                        DownloadAttemptResult::Error(simple_error("postprocess_failed", error))
+                    }
                 }
             }
-        }
-        status => DownloadAttemptResult::Error(classify_process_error(
-            &output.stderr,
-            status.code(),
-            Some("webm"),
-        )),
+            status => DownloadAttemptResult::Error(classify_process_error(
+                &output.stderr,
+                status.code(),
+                Some("webm"),
+            )),
+        };
     }
 }
 
-async fn run_webm_download(
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct WebmWork {
+    input: PathBuf,
+    staging_dir: PathBuf,
+    final_path: PathBuf,
+    output_dir: PathBuf,
+}
+
+impl WebmWork {
+    pub(crate) async fn convert(
+        &self,
+        notifications: &DownloadNotifications,
+        id: &str,
+        job: &DownloadJob,
+        manager: &DownloadManager,
+    ) -> DownloadOutcome {
+        let _permit = match manager.acquire_conversion(job).await {
+            Ok(Some(permit)) => permit,
+            Ok(None) => return DownloadOutcome::Cancelled,
+            Err(error) => return simple_error("conversion_scheduler_failed", error).into(),
+        };
+        let staged = build_staged_webm_output_path(&self.staging_dir, &self.final_path);
+        terminal_outcome_from_attempt(
+            run_webm_conversion(
+                notifications,
+                id,
+                &self.input,
+                &staged,
+                &self.final_path,
+                job,
+            )
+            .await,
+        )
+    }
+
+    pub(crate) fn cleanup(&self, notifications: &DownloadNotifications, id: &str) {
+        cleanup_staging_with_warning(notifications, &self.staging_dir, &self.output_dir, id);
+    }
+}
+
+async fn finish_transfer(
     notifications: &DownloadNotifications,
     download_id: &str,
     request: &DownloadRequest,
-    manager: &DownloadManager,
+    staging_dir: &Path,
     job: &DownloadJob,
-) -> DownloadAttemptResult {
-    let output_dir = Path::new(&request.output_dir);
-    let staging_dir = build_staging_dir(output_dir, download_id);
-    let mut use_twitter_syndication = false;
-
-    loop {
-        if let Err(error) = reset_staging_dir(&staging_dir, output_dir, download_id) {
-            return DownloadAttemptResult::Error(simple_error("staging_failed", error));
+) -> DownloadOutcome {
+    let staged_path = match resolve_request_staged_output(staging_dir, request) {
+        Ok(path) => path,
+        Err(error) => {
+            return simple_error(error.code, error.message).into();
         }
+    };
 
-        let mut staged_request = request.clone();
-        staged_request.output_dir = path_to_string(&staging_dir);
-
-        match run_download_attempt(
+    if request.format == "webm" {
+        emit_progress(
             notifications,
             download_id,
-            &staged_request,
-            job,
-            use_twitter_syndication,
+            "postprocessing",
+            0.0,
+            ProgressFields {
+                phase: Some("waiting_conversion"),
+                download_progress: Some(100.0),
+                ..Default::default()
+            },
         )
-        .await
-        {
-            DownloadAttemptResult::Completed(_) => {
-                let intermediate_path = match resolve_request_staged_output(&staging_dir, request) {
-                    Ok(path) => path,
-                    Err(error) => {
-                        cleanup_staging_with_warning(
-                            notifications,
-                            &staging_dir,
-                            output_dir,
-                            download_id,
-                        );
-                        return DownloadAttemptResult::Error(simple_error(
-                            error.code,
-                            error.message,
-                        ));
-                    }
-                };
-
-                let final_path = build_webm_final_path(request, &intermediate_path);
-                let staged_output = build_staged_webm_output_path(&staging_dir, &final_path);
-                emit_progress(
-                    notifications,
-                    download_id,
-                    "postprocessing",
-                    0.0,
-                    ProgressFields {
-                        filename: None,
-                        phase: Some("waiting_conversion"),
-                        download_progress: Some(100.0),
-                        conversion_progress: Some(0.0),
-                        ..Default::default()
-                    },
-                )
-                .await;
-                let _conversion_permit = match manager.acquire_conversion(job).await {
-                    Ok(Some(permit)) => permit,
-                    Ok(None) => {
-                        cleanup_staging_with_warning(
-                            notifications,
-                            &staging_dir,
-                            output_dir,
-                            download_id,
-                        );
-                        return DownloadAttemptResult::Cancelled;
-                    }
-                    Err(error) => {
-                        cleanup_staging_with_warning(
-                            notifications,
-                            &staging_dir,
-                            output_dir,
-                            download_id,
-                        );
-                        return DownloadAttemptResult::Error(simple_error(
-                            "conversion_scheduler_failed",
-                            error,
-                        ));
-                    }
-                };
-                let result = run_webm_conversion(
-                    notifications,
-                    download_id,
-                    &intermediate_path,
-                    &staged_output,
-                    &final_path,
-                    job,
-                )
-                .await;
-
-                cleanup_staging_with_warning(notifications, &staging_dir, output_dir, download_id);
-                return result;
-            }
-            DownloadAttemptResult::RetryWithTwitterSyndication => {
-                use_twitter_syndication = true;
-            }
-            other => {
-                cleanup_staging_with_warning(notifications, &staging_dir, output_dir, download_id);
-                return other;
-            }
+        .await;
+        return DownloadOutcome::WebmReady(Box::new(WebmWork {
+            final_path: build_webm_final_path(request, &staged_path),
+            input: staged_path,
+            staging_dir: staging_dir.to_path_buf(),
+            output_dir: PathBuf::from(&request.output_dir),
+        }));
+    }
+    let desired_path = match build_final_output_path(request, &staged_path) {
+        Ok(path) => path,
+        Err(error) => {
+            return simple_error("invalid_filename", error).into();
         }
+    };
+
+    emit_progress(
+        notifications,
+        download_id,
+        "postprocessing",
+        100.0,
+        ProgressFields {
+            filename: None,
+            phase: Some("postprocess"),
+            download_progress: Some(100.0),
+            ..Default::default()
+        },
+    )
+    .await;
+
+    match publish_staged_output(&staged_path, &desired_path, Some(job)).await {
+        Ok(published_path) => DownloadOutcome::Completed {
+            filename: Some(path_to_string(&published_path)),
+        },
+        Err(_) if job.is_cancelled() => DownloadOutcome::Cancelled,
+        Err(error) => simple_error("publish_failed", error).into(),
     }
 }
 
@@ -538,7 +507,6 @@ pub async fn start_download(
     notifications: DownloadNotifications,
     download_id: String,
     mut request: DownloadRequest,
-    manager: DownloadManager,
     job: DownloadJob,
 ) -> DownloadOutcome {
     if job.is_cancelled() {
@@ -573,12 +541,6 @@ pub async fn start_download(
     )
     .await;
 
-    if request.format == "webm" {
-        return terminal_outcome_from_attempt(
-            run_webm_download(&notifications, &download_id, &request, &manager, &job).await,
-        );
-    }
-
     let output_dir = Path::new(&request.output_dir);
     let staging_dir = build_staging_dir(output_dir, &download_id);
     let mut use_twitter_syndication = false;
@@ -601,60 +563,17 @@ pub async fn start_download(
         .await
         {
             DownloadAttemptResult::Completed(_) => {
-                let staged_path = match resolve_request_staged_output(&staging_dir, &request) {
-                    Ok(path) => path,
-                    Err(error) => {
-                        cleanup_staging_with_warning(
-                            &notifications,
-                            &staging_dir,
-                            output_dir,
-                            &download_id,
-                        );
-                        return simple_error(error.code, error.message).into();
-                    }
-                };
-
-                let desired_path = match build_final_output_path(&request, &staged_path) {
-                    Ok(path) => path,
-                    Err(error) => {
-                        cleanup_staging_with_warning(
-                            &notifications,
-                            &staging_dir,
-                            output_dir,
-                            &download_id,
-                        );
-                        return simple_error("invalid_filename", error).into();
-                    }
-                };
-
-                emit_progress(
-                    &notifications,
-                    &download_id,
-                    "postprocessing",
-                    100.0,
-                    ProgressFields {
-                        filename: None,
-                        phase: Some("postprocess"),
-                        download_progress: Some(100.0),
-                        ..Default::default()
-                    },
-                )
-                .await;
-
                 let outcome =
-                    match publish_staged_output(&staged_path, &desired_path, Some(&job)).await {
-                        Ok(published_path) => DownloadOutcome::Completed {
-                            filename: Some(path_to_string(&published_path)),
-                        },
-                        Err(_) if job.is_cancelled() => DownloadOutcome::Cancelled,
-                        Err(error) => simple_error("publish_failed", error).into(),
-                    };
-                cleanup_staging_with_warning(
-                    &notifications,
-                    &staging_dir,
-                    output_dir,
-                    &download_id,
-                );
+                    finish_transfer(&notifications, &download_id, &request, &staging_dir, &job)
+                        .await;
+                if !matches!(outcome, DownloadOutcome::WebmReady(_)) {
+                    cleanup_staging_with_warning(
+                        &notifications,
+                        &staging_dir,
+                        output_dir,
+                        &download_id,
+                    );
+                }
                 return outcome;
             }
             DownloadAttemptResult::Cancelled => {

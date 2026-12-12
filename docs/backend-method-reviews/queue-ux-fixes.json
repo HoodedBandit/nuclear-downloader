@@ -1,0 +1,497 @@
+{
+  "schemaVersion": 1,
+  "scope": [
+    "src/lib.rs",
+    "src/services/queue.rs",
+    "src/services/queue/tests.rs",
+    "src/state/queue_destination.rs",
+    "src/state/tests/playlist_tests.rs"
+  ],
+  "reviewer": "Codex",
+  "entries": [
+    {
+      "id": "src/lib.rs::apply_queue_default[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/lib.rs",
+      "line": 118,
+      "endLine": 123,
+      "symbol": "apply_queue_default",
+      "qualifiedName": "apply_queue_default",
+      "signature": "async fn apply_queue_default( state: State<'_, AppState>, setting: models::QueueDefault, ) -> Result<(), AppError>",
+      "sourceDigest": "8345514dbf2ac7388aa9ab0a8d206be2b3c332b1a7e3920b1b3a38ab7d0e8aab",
+      "cfg": [],
+      "ownerCall": null,
+      "reviewer": "Codex",
+      "reviewedAt": "2026-11-19T03:20:55Z",
+      "status": "reviewed",
+      "evidence": [
+        "Reviewed src/lib.rs lines 118 through 123 and its queue callers.",
+        "Verified with the locked all-features Rust suite."
+      ],
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/lib.rs",
+      "notes": "Queue settings and playlist recovery regression review.",
+      "purpose": "Forward the typed bulk settings command to the queue service.",
+      "callers": [
+        "Renderer apply_queue_default IPC."
+      ],
+      "inputs": [
+        "Managed backend and one format or quality selection."
+      ],
+      "output": "Unit on success or a typed application error.",
+      "sideEffects": [
+        "Delegates to the durable queue settings transaction."
+      ],
+      "errors": [
+        "Forwards selection, lifecycle or persistence errors."
+      ],
+      "ownership": [
+        "The service moves an owned backend and setting into tracked work."
+      ],
+      "locks": [
+        "StateStore serializes the eventual candidate commit."
+      ],
+      "cancellation": "The admission runner coordinates with shutdown.",
+      "invariants": [
+        "One service invocation applies one selected field across eligible queue records."
+      ],
+      "tests": [
+        "public_command_registry_is_exact_and_ordered",
+        "default_changes_commit_once_skip_active_rows_and_preserve_the_quality_cap"
+      ]
+    },
+    {
+      "id": "src/services/queue.rs::services::queue::apply_queue_default[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/services/queue.rs",
+      "line": 14,
+      "endLine": 23,
+      "symbol": "apply_queue_default",
+      "qualifiedName": "services::queue::apply_queue_default",
+      "signature": "pub(crate) async fn apply_queue_default( backend: Backend, setting: crate::models::QueueDefault, ) -> Result<(), AppError>",
+      "sourceDigest": "5b2faddf0037d7523d58ec30cc5b43f4c0b0124f7a64316ebfe3967598f5dc9e",
+      "cfg": [],
+      "ownerCall": null,
+      "reviewer": "Codex",
+      "reviewedAt": "2026-11-19T03:20:55Z",
+      "status": "reviewed",
+      "evidence": [
+        "Reviewed src/services/queue.rs lines 14 through 23 and its queue callers.",
+        "Verified with the locked all-features Rust suite."
+      ],
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/services/queue.rs",
+      "notes": "Queue settings and playlist recovery regression review.",
+      "purpose": "Apply the selected default as a tracked admission command.",
+      "callers": [
+        "Tauri queue-default command and tracked admission runner."
+      ],
+      "inputs": [
+        "Managed backend and one format or quality selection."
+      ],
+      "output": "Unit on success or a typed application error.",
+      "sideEffects": [
+        "Delegates to the durable queue settings transaction."
+      ],
+      "errors": [
+        "Forwards selection, lifecycle or persistence errors."
+      ],
+      "ownership": [
+        "The service moves an owned backend and setting into tracked work."
+      ],
+      "locks": [
+        "StateStore serializes the eventual candidate commit."
+      ],
+      "cancellation": "The admission runner coordinates with shutdown.",
+      "invariants": [
+        "One service invocation applies one selected field across eligible queue records."
+      ],
+      "tests": [
+        "public_command_registry_is_exact_and_ordered",
+        "default_changes_commit_once_skip_active_rows_and_preserve_the_quality_cap"
+      ]
+    },
+    {
+      "id": "src/services/queue.rs::services::queue::apply_queue_default::async_block#1@19[cfg=all]",
+      "kind": "async_block",
+      "classification": "production",
+      "file": "src/services/queue.rs",
+      "line": 19,
+      "endLine": 21,
+      "symbol": "async_block#1",
+      "qualifiedName": "services::queue::apply_queue_default::async_block#1",
+      "signature": "async move",
+      "sourceDigest": "30a697b683adb3a1050abf6626c797d7e506b6ed04044b3e97891d37f3e953e7",
+      "cfg": [],
+      "ownerCall": null,
+      "reviewer": "Codex",
+      "reviewedAt": "2026-11-19T03:20:55Z",
+      "status": "reviewed",
+      "evidence": [
+        "Reviewed src/services/queue.rs lines 19 through 21 and its queue callers.",
+        "Verified with the locked all-features Rust suite."
+      ],
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/services/queue.rs",
+      "notes": "Queue settings and playlist recovery regression review.",
+      "purpose": "Apply the selected default as a tracked admission command.",
+      "callers": [
+        "Tauri queue-default command and tracked admission runner."
+      ],
+      "inputs": [
+        "Managed backend and one format or quality selection."
+      ],
+      "output": "Unit on success or a typed application error.",
+      "sideEffects": [
+        "Delegates to the durable queue settings transaction."
+      ],
+      "errors": [
+        "Forwards selection, lifecycle or persistence errors."
+      ],
+      "ownership": [
+        "The service moves an owned backend and setting into tracked work."
+      ],
+      "locks": [
+        "StateStore serializes the eventual candidate commit."
+      ],
+      "cancellation": "The admission runner coordinates with shutdown.",
+      "invariants": [
+        "One service invocation applies one selected field across eligible queue records."
+      ],
+      "tests": [
+        "public_command_registry_is_exact_and_ordered",
+        "default_changes_commit_once_skip_active_rows_and_preserve_the_quality_cap"
+      ]
+    },
+    {
+      "id": "src/services/queue/tests.rs::services::queue::tests::cancelled_audio_preparation_can_update_access_and_retry_inspection[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/services/queue/tests.rs",
+      "line": 80,
+      "endLine": 130,
+      "symbol": "cancelled_audio_preparation_can_update_access_and_retry_inspection",
+      "qualifiedName": "services::queue::tests::cancelled_audio_preparation_can_update_access_and_retry_inspection",
+      "signature": "async fn cancelled_audio_preparation_can_update_access_and_retry_inspection()",
+      "sourceDigest": "9f9cc49ebe5c7eb49ae375b8f86c452530d75998d7dac24c1a3f319ce3c7f9b8",
+      "cfg": [
+        "test"
+      ],
+      "ownerCall": null,
+      "reviewer": "Codex",
+      "reviewedAt": "2026-11-19T03:20:55Z",
+      "status": "reviewed",
+      "evidence": [
+        "Reviewed src/services/queue/tests.rs lines 80 through 130 and its queue callers.",
+        "Verified with the locked all-features Rust suite."
+      ],
+      "findingStatus": "none",
+      "disposition": "test_only",
+      "destination": "src/services/queue/tests.rs",
+      "notes": "Queue settings and playlist recovery regression review.",
+      "purpose": "Exercise an MP3 preparation retry with an explicit cookie clear.",
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "Isolated playlist fixtures."
+      ],
+      "output": "Unit after all assertions pass.",
+      "sideEffects": [
+        "Cancel metadata preparation, clear the cookie configuration, enqueue, and claim inspection again."
+      ],
+      "errors": [
+        "Assertions fail on unexpected queue state or claim behavior."
+      ],
+      "ownership": [
+        "The test owns its isolated queue fixture."
+      ],
+      "locks": [
+        "Uses the existing queue mutation and claim paths."
+      ],
+      "cancellation": "Finalizes the first inspection as cancelled before retry.",
+      "invariants": [
+        "The new claim retains the item ID and MP3 format and has no cookies."
+      ],
+      "tests": [
+        "cancelled_audio_preparation_can_update_access_and_retry_inspection"
+      ]
+    },
+    {
+      "id": "src/state/queue_destination.rs::state::queue_destination::impl StateStore::apply_queue_default[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/state/queue_destination.rs",
+      "line": 30,
+      "endLine": 65,
+      "symbol": "apply_queue_default",
+      "qualifiedName": "state::queue_destination::impl StateStore::apply_queue_default",
+      "signature": "pub async fn apply_queue_default(&self, setting: QueueDefault) -> Result<(), AppError>",
+      "sourceDigest": "ce05b72f072e71118a5b9214870d08776d7660836e4a9453b80824fb0f6c2f9b",
+      "cfg": [],
+      "ownerCall": null,
+      "reviewer": "Codex",
+      "reviewedAt": "2026-11-19T03:20:55Z",
+      "status": "reviewed",
+      "evidence": [
+        "Reviewed src/state/queue_destination.rs lines 30 through 65 and its queue callers.",
+        "Verified with the locked all-features Rust suite."
+      ],
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/state/queue_destination.rs",
+      "notes": "Queue settings and playlist recovery regression review.",
+      "purpose": "Apply one validated format or quality selection to prepared, ready rows.",
+      "callers": [
+        "services::queue::apply_queue_default."
+      ],
+      "inputs": [
+        "A QueueDefault carrying one format or quality value."
+      ],
+      "output": "Unit after the queue transaction succeeds.",
+      "sideEffects": [
+        "Edits eligible records through edit_queue_items."
+      ],
+      "errors": [
+        "Rejects an unsupported selection and propagates transaction errors."
+      ],
+      "ownership": [
+        "The selected value is owned for the duration of the edit."
+      ],
+      "locks": [
+        "The shared edit path holds the durable mutation gate."
+      ],
+      "cancellation": "Runs in the tracked command and durable commit path.",
+      "invariants": [
+        "Ready, fully prepared records alone receive defaults; silent rows use MP4 when an audio-only format is selected.",
+        "The exact requested quality cap is stored."
+      ],
+      "tests": [
+        "default_changes_commit_once_skip_active_rows_and_preserve_the_quality_cap"
+      ]
+    },
+    {
+      "id": "src/state/queue_destination.rs::state::queue_destination::impl StateStore::edit_queue_items[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/state/queue_destination.rs",
+      "line": 67,
+      "endLine": 102,
+      "symbol": "edit_queue_items",
+      "qualifiedName": "state::queue_destination::impl StateStore::edit_queue_items",
+      "signature": "async fn edit_queue_items( &self, edit: impl Fn(&mut QueueItemRecord) -> bool, ) -> Result<Vec<String>, AppError>",
+      "sourceDigest": "cb51d7e158a29914e1a7bd9dc6afdf8e265ecbb1875cdc39912df4cd027e2eff",
+      "cfg": [],
+      "ownerCall": null,
+      "reviewer": "Codex",
+      "reviewedAt": "2026-11-19T03:20:55Z",
+      "status": "reviewed",
+      "evidence": [
+        "Reviewed src/state/queue_destination.rs lines 67 through 102 and its queue callers.",
+        "Verified with the locked all-features Rust suite."
+      ],
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/state/queue_destination.rs",
+      "notes": "Queue settings and playlist recovery regression review.",
+      "purpose": "Apply a queue edit predicate in queue order and publish all resulting deltas together.",
+      "callers": [
+        "StateStore::apply_queue_default and StateStore::update_queue_output_directory."
+      ],
+      "inputs": [
+        "A synchronous edit predicate and the durable state candidate."
+      ],
+      "output": "Changed queue IDs in queue order.",
+      "sideEffects": [
+        "Updates timestamps and revisions for changed records and commits accumulated deltas once."
+      ],
+      "errors": [
+        "Durable candidate or journal commit failures propagate."
+      ],
+      "ownership": [
+        "The owned mutation guard passes into commit_candidate along with the candidate state."
+      ],
+      "locks": [
+        "Holds the mutation gate across candidate selection and publication."
+      ],
+      "cancellation": "Uses the durable commit path shared with worker claims.",
+      "invariants": [
+        "Nonterminal download operation owners cannot be edited.",
+        "A candidate with no edit or recovery deltas skips the commit."
+      ],
+      "tests": [
+        "changing_folder_during_playlist_preparation_applies_to_every_later_download",
+        "default_changes_commit_once_skip_active_rows_and_preserve_the_quality_cap"
+      ]
+    },
+    {
+      "id": "src/state/tests/playlist_tests.rs::state::tests::playlist_tests::changing_folder_during_playlist_preparation_applies_to_every_later_download[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/playlist_tests.rs",
+      "line": 107,
+      "endLine": 157,
+      "symbol": "changing_folder_during_playlist_preparation_applies_to_every_later_download",
+      "qualifiedName": "state::tests::playlist_tests::changing_folder_during_playlist_preparation_applies_to_every_later_download",
+      "signature": "async fn changing_folder_during_playlist_preparation_applies_to_every_later_download()",
+      "sourceDigest": "884842a197784b0e4536f3fe79dc25f802efa9ba954bdbf41f32816d14c656ac",
+      "cfg": [
+        "test"
+      ],
+      "ownerCall": null,
+      "reviewer": "Codex",
+      "reviewedAt": "2026-11-19T03:20:55Z",
+      "status": "reviewed",
+      "evidence": [
+        "Reviewed src/state/tests/playlist_tests.rs lines 107 through 157 and its queue callers.",
+        "Verified with the locked all-features Rust suite."
+      ],
+      "findingStatus": "none",
+      "disposition": "test_only",
+      "destination": "src/state/tests/playlist_tests.rs",
+      "notes": "Queue settings and playlist recovery regression review.",
+      "purpose": "Verify every eventual download uses the new playlist destination.",
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "Isolated playlist fixtures."
+      ],
+      "output": "Unit after all assertions pass.",
+      "sideEffects": [
+        "Admit ready and pending entries, claim one metadata read, change folders, complete reads and claim downloads."
+      ],
+      "errors": [
+        "Assertions fail on unexpected queue state or claim behavior."
+      ],
+      "ownership": [
+        "The test owns its isolated queue fixture."
+      ],
+      "locks": [
+        "Uses the existing queue mutation and claim paths."
+      ],
+      "cancellation": "Completes through the test harness.",
+      "invariants": [
+        "Every claim targets the newly selected folder."
+      ],
+      "tests": [
+        "changing_folder_during_playlist_preparation_applies_to_every_later_download"
+      ]
+    },
+    {
+      "id": "src/state/tests/playlist_tests.rs::state::tests::playlist_tests::default_changes_commit_once_skip_active_rows_and_preserve_the_quality_cap[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/playlist_tests.rs",
+      "line": 160,
+      "endLine": 220,
+      "symbol": "default_changes_commit_once_skip_active_rows_and_preserve_the_quality_cap",
+      "qualifiedName": "state::tests::playlist_tests::default_changes_commit_once_skip_active_rows_and_preserve_the_quality_cap",
+      "signature": "async fn default_changes_commit_once_skip_active_rows_and_preserve_the_quality_cap()",
+      "sourceDigest": "5825d3bacd990326e1feaf8399bdbd0bf455e9e7f25be71e60634aab49f66b85",
+      "cfg": [
+        "test"
+      ],
+      "ownerCall": null,
+      "reviewer": "Codex",
+      "reviewedAt": "2026-11-19T03:20:55Z",
+      "status": "reviewed",
+      "evidence": [
+        "Reviewed src/state/tests/playlist_tests.rs lines 160 through 220 and its queue callers.",
+        "Verified with the locked all-features Rust suite."
+      ],
+      "findingStatus": "none",
+      "disposition": "test_only",
+      "destination": "src/state/tests/playlist_tests.rs",
+      "notes": "Queue settings and playlist recovery regression review.",
+      "purpose": "Check durability, exclusions and fallback for a queue-wide defaults change.",
+      "callers": [
+        "Rust test harness."
+      ],
+      "inputs": [
+        "Isolated playlist fixtures."
+      ],
+      "output": "Unit after all assertions pass.",
+      "sideEffects": [
+        "Inject a save failure, count successful journal saves, repeat the same change, and apply an audio format."
+      ],
+      "errors": [
+        "Assertions fail on unexpected queue state or claim behavior."
+      ],
+      "ownership": [
+        "The test owns its isolated queue fixture."
+      ],
+      "locks": [
+        "Uses the existing queue mutation and claim paths."
+      ],
+      "cancellation": "Completes through the test harness.",
+      "invariants": [
+        "A failed change publishes no edits. A changed default saves once, preserves the selected cap, skips queued work, and handles silent media."
+      ],
+      "tests": [
+        "default_changes_commit_once_skip_active_rows_and_preserve_the_quality_cap"
+      ]
+    },
+    {
+      "id": "src/state/tests/playlist_tests.rs::state::tests::playlist_tests::pending_batch_snapshot_remains_preterminal_until_blocked_save_publishes::owned_async_closure#1@445[cfg=test]",
+      "kind": "owned_async_closure",
+      "classification": "test",
+      "file": "src/state/tests/playlist_tests.rs",
+      "line": 445,
+      "endLine": 449,
+      "symbol": "owned_async_closure#1",
+      "qualifiedName": "state::tests::playlist_tests::pending_batch_snapshot_remains_preterminal_until_blocked_save_publishes::owned_async_closure#1",
+      "signature": "async move",
+      "sourceDigest": "e676661ab9357c4f21f91dd142197d203e12500fb45ca9e82df86aea5c2efcb9",
+      "cfg": [
+        "test"
+      ],
+      "ownerCall": "spawn",
+      "callers": [
+        "the enclosing named tokio test via tokio::spawn"
+      ],
+      "inputs": [
+        "test-owned StateStore and fixtures created in the body"
+      ],
+      "sideEffects": [
+        "uses a UUID-isolated temporary StateStore and may create/remove its test journal and diagnostics files"
+      ],
+      "errors": [
+        "panic/JoinError propagates to the enclosing test when awaited unless cancellation is the asserted outcome"
+      ],
+      "ownership": [
+        "moves cloned StateStore and owned IDs/request values into the spawned task; parent retains independent clones"
+      ],
+      "locks": [
+        "production StateStore methods acquire their documented gates; the test closure holds no raw state Mutex guard across await"
+      ],
+      "invariants": [
+        "Runs batch cancellation behind a paused journal save so the parent can assert preterminal visibility before publication.",
+        "fixtures use unique temporary roots or an isolated test_store, preventing cross-test state sharing"
+      ],
+      "tests": [
+        "pending_batch_snapshot_remains_preterminal_until_blocked_save_publishes"
+      ],
+      "evidence": [
+        "immutable final scan digest e676661ab9357c4f21f91dd142197d203e12500fb45ca9e82df86aea5c2efcb9",
+        "source assertions reviewed at src/state/tests/playlist_tests.rs:329-333",
+        "root full Rust run active separately; no execution claimed by this reviewer"
+      ],
+      "purpose": "Runs batch cancellation behind a paused journal save so the parent can assert preterminal visibility before publication.",
+      "output": "Fixture/helper result declared by the source signature.",
+      "cancellation": "Spawned task cancellation/abort behavior is part of the enclosing test claim; owned inputs remain valid independently of the parent future.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/state/tests/playlist_tests.rs",
+      "reviewer": "state_tests_review",
+      "reviewedAt": "2026-09-13T00:00:00Z",
+      "status": "reviewed",
+      "notes": "Reviewed fixture ownership, exact assertions or helper contract, await/cancellation behavior, and failure expectations against the immutable final source. No concrete defect found."
+    }
+  ]
+}

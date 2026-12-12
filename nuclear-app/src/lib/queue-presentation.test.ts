@@ -4,6 +4,11 @@ import type { OperationSnapshot } from './bindings/OperationSnapshot';
 import type { QueueItemRecord } from './bindings/QueueItemRecord';
 import type { DownloadProgressPayload } from './frontend-types';
 import { QueuePresentationController, createQueuePresentationState } from './queue-presentation';
+import { collectInterfaceErrors } from './interface-errors';
+import { createErrorInbox, syncErrors } from './error-inbox';
+import { createInspectionState } from './inspection-workflow';
+import { createQueueActionState } from './queue-actions';
+import { createRuntimeWorkflowState } from './runtime-workflow';
 
 function record(id = 'item-1'): QueueItemRecord {
   return {
@@ -104,6 +109,87 @@ function progress(
 }
 
 describe('QueuePresentationController', () => {
+  it('keeps recorded output after operations are pruned, including a cold renderer', () => {
+    const { controller, state } = setup();
+    const item = {
+      ...record(),
+      state: 'completed' as const,
+      publishedOutput: { path: 'C:\\output\\saved.mp4', recordedAtMs: 2 }
+    };
+    controller.applySnapshot(snapshot([item]));
+    expect(state.items[0].filename).toBe(item.publishedOutput.path);
+    const changed = { ...item, publishedOutput: { path: 'C:\\output\\new.mp4', recordedAtMs: 3 } };
+    controller.applySnapshot(snapshot([changed]), {
+      schemaVersion: 1,
+      sequence: 2,
+      emittedAtMs: 3,
+      kind: 'queue_item_upserted',
+      value: changed
+    });
+    expect(state.items[0].filename).toBe(changed.publishedOutput.path);
+  });
+
+  it('reports one failure across progress, terminal reconciliation and reload, then notifies on a new attempt', () => {
+    const { controller, state } = setup();
+    const inbox = createErrorInbox();
+    const sync = (open = false) =>
+      syncErrors(
+        inbox,
+        collectInterfaceErrors({
+          queueState: {
+            items: state.items,
+            get backendSnapshot(): never {
+              throw new Error(
+                'Error collection must not scan the backend queue on progress updates.'
+              );
+            }
+          },
+          inspectionState: createInspectionState(),
+          queueActionState: createQueueActionState(),
+          runtimeState: createRuntimeWorkflowState(),
+          themeError: null
+        }),
+        open
+      );
+    const queued = { ...record(), state: 'running' as const, latestOperationId: 'operation-1' };
+    const error = {
+      code: 'http_forbidden',
+      summary: 'Media access refused.',
+      detail: 'HTTP 403',
+      retryable: true,
+      correlationId: 'correlation-1'
+    };
+    controller.applySnapshot(snapshot([queued], [operation('running')]));
+    controller.applyProgress(
+      progress(0, {
+        status: 'error',
+        error: error.summary,
+        error_code: error.code,
+        error_detail: error.detail
+      })
+    );
+    sync();
+    expect(inbox.entries).toHaveLength(1);
+    sync(true);
+    const failed = snapshot([{ ...queued, state: 'failed' }], [{ ...operation('failed'), error }]);
+    controller.applySnapshot(failed);
+    sync();
+    controller.applySnapshot(failed);
+    sync();
+    expect(state.items[0].downloadId).toBeNull();
+    expect(inbox.entries).toHaveLength(1);
+    expect(inbox.entries[0].read).toBe(true);
+    expect(inbox.entries[0].detail).toContain('Correlation ID: correlation-1');
+    controller.applySnapshot(
+      snapshot(
+        [{ ...queued, state: 'failed', latestOperationId: 'operation-2' }],
+        [{ ...operation('failed'), id: 'operation-2', error }]
+      )
+    );
+    sync();
+    expect(inbox.entries).toHaveLength(2);
+    expect(inbox.entries[0].read).toBe(false);
+  });
   it('projects pending playlist preparation from inspection operations without download completion', () => {
     const { controller, state } = setup();
     const pending = { ...record(), preparation: 'pending' as const };
@@ -642,4 +728,59 @@ describe('QueuePresentationController', () => {
       errorDetail: 'safe detail\nCorrelation ID: correlation-1'
     });
   });
+});
+
+it('keeps a waiting WebM transfer in postprocessing after a snapshot refresh', () => {
+  const { controller, state } = setup();
+  controller.applySnapshot(
+    snapshot(
+      [{ ...record(), format: 'webm', latestOperationId: 'operation-1', state: 'running' }],
+      [{ ...operation('running'), phase: 'waiting_conversion' }]
+    )
+  );
+  expect(state.items[0]).toMatchObject({
+    status: 'postprocessing',
+    downloadProgress: 100,
+    outputDir: 'C:\\output'
+  });
+});
+it('attaches late playlist rows once and keeps indexes aligned through removal', () => {
+  const { controller, state } = setup();
+  const rows = Array.from({ length: 1000 }, (_, i) => record(String(i)));
+  controller.applySnapshot(snapshot([]));
+  const lease = controller.retainPlaylistMetadata(
+    rows.map((r, i) => ({
+      identity: JSON.stringify([r.sourceUrl]),
+      metadata: { duration: i + 1, channel: null, thumbnail: null }
+    }))
+  );
+  lease.confirm(rows.map((row) => row.id));
+  const queue: QueueItemRecord[] = [];
+  for (const [i, row] of rows.entries()) {
+    queue.push(row);
+    controller.applySnapshot(snapshot([...queue]), {
+      schemaVersion: 1,
+      sequence: i + 2,
+      emittedAtMs: i,
+      kind: 'queue_item_upserted',
+      value: row
+    });
+  }
+  expect(state.items.map((row) => row.duration)).toEqual(rows.map((_, i) => i + 1));
+  controller.applySnapshot(snapshot(rows.slice(1)), {
+    schemaVersion: 1,
+    sequence: 1002,
+    emittedAtMs: 2,
+    kind: 'queue_items_removed',
+    value: ['0']
+  });
+  const changed = { ...rows[1], title: 'Updated' };
+  controller.applySnapshot(snapshot([changed, ...rows.slice(2)]), {
+    schemaVersion: 1,
+    sequence: 1003,
+    emittedAtMs: 3,
+    kind: 'queue_item_upserted',
+    value: changed
+  });
+  expect(state.items[0]).toMatchObject({ id: '1', duration: 2, title: 'Updated' });
 });

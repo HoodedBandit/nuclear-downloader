@@ -1108,6 +1108,12 @@ async fn verified_runtime_cache_waits_for_leases_and_blocks_reacquisition() {
         .unwrap()
         .unwrap();
 
+    let diagnostic = lease.diagnostic_summary("yt-dlp");
+    assert!(diagnostic.contains(PHASE4_FIXTURE_VERSION));
+    assert!(!diagnostic.contains(&root.to_string_lossy().to_string()));
+    let safe = crate::app_error::AppError::new("fixture", "Failure").with_detail(&diagnostic);
+    assert_eq!(safe.detail.as_deref(), Some(diagnostic.as_str()));
+
     let mutation = {
         let mutation = cache.begin_mutation();
         tokio::pin!(mutation);

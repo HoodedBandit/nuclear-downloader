@@ -15,6 +15,7 @@
     pageCount: number;
     visibleEntries: VisiblePlaylistEntry[];
     selectionState: SelectionState;
+    error: string;
     loading: boolean;
     formatDuration: (seconds: number | null | undefined) => string;
     onClose: () => void;
@@ -30,6 +31,7 @@
     pageCount,
     visibleEntries,
     selectionState,
+    error,
     loading,
     formatDuration,
     onClose,
@@ -127,6 +129,7 @@
         >
       </div>
     {/if}
+    {#if error}<p class="error-text" role="alert">{error}</p>{/if}
     <div class="modal-footer">
       <button class="primary" onclick={onAddSelection} disabled={selectedCount === 0 || loading}>
         Add {selectedCount} Videos to Queue

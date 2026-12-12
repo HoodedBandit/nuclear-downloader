@@ -53,6 +53,10 @@ export class RuntimeWorkflowController {
     private readonly dependencies: RuntimeWorkflowDependencies
   ) {}
 
+  async recheck(): Promise<void> {
+    await this.refresh();
+    if (this.dependencies.isActive()) await this.checkForUpdate();
+  }
   async initialize(): Promise<void> {
     await this.refresh();
     if (!this.dependencies.isActive()) return;

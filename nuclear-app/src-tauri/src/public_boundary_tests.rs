@@ -41,6 +41,8 @@ fn public_command_registry_is_exact_and_ordered() {
             "get_app_snapshot",
             "add_inspection_result_to_queue",
             "update_queue_item",
+            "apply_queue_default",
+            "update_queue_output_directory",
             "remove_queue_items",
             "enqueue_queue_items",
             "check_downloader_runtime",

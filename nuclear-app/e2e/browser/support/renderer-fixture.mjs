@@ -136,6 +136,8 @@ export async function registerRenderer(snapshot, oldMocks = [], beforeStartup) {
     'begin_inspection',
     'add_inspection_result_to_queue',
     'update_queue_item',
+    'apply_queue_default',
+    'update_queue_output_directory',
     'remove_queue_items',
     'enqueue_queue_items',
     'cancel_operation',
@@ -196,6 +198,11 @@ export async function registerRenderer(snapshot, oldMocks = [], beforeStartup) {
   await mocks.begin_inspection.mockResolvedValue({ operationId: IDS.videoInspection });
   await mocks.add_inspection_result_to_queue.mockResolvedValue(queueItem(IDS.item, video));
   await mocks.update_queue_item.mockResolvedValue(undefined);
+  await mocks.apply_queue_default.mockResolvedValue(undefined);
+  await mocks.update_queue_output_directory.mockImplementation(({ outputDir }) => ({
+    outputDir,
+    updatedItemIds: []
+  }));
   await mocks.remove_queue_items.mockResolvedValue(undefined);
   await mocks.enqueue_queue_items.mockResolvedValue([{ operationId: IDS.download }]);
   await mocks.cancel_operation.mockResolvedValue(undefined);

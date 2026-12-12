@@ -311,7 +311,7 @@ describe('opt-in mounted page lifecycle soak', () => {
             'startup completion'
           );
           const input = view.getByLabelText('Video or playlist URL');
-          const addButton = view.getByRole('button', { name: 'Add' });
+          const addButton = view.getByRole('button', { name: 'Add link' });
           await until(() => !(addButton as HTMLButtonElement).disabled, 'enabled Add button');
           await fireEvent.input(input, { target: { value: 'https://example.test/soak' } });
           await fireEvent.submit(input.closest('form')!);
@@ -329,7 +329,7 @@ describe('opt-in mounted page lifecycle soak', () => {
             'startup completion'
           );
           const input = view.getByLabelText('Video or playlist URL');
-          const addButton = view.getByRole('button', { name: 'Add' });
+          const addButton = view.getByRole('button', { name: 'Add link' });
           await until(() => !(addButton as HTMLButtonElement).disabled, 'enabled Add button');
           await fireEvent.input(input, { target: { value: 'https://example.test/completed' } });
           await fireEvent.submit(input.closest('form')!);
@@ -380,7 +380,7 @@ describe('opt-in mounted page lifecycle soak', () => {
             'playlist startup completion'
           );
           const input = view.getByLabelText('Video or playlist URL');
-          const addButton = view.getByRole('button', { name: 'Add' });
+          const addButton = view.getByRole('button', { name: 'Add link' });
           await until(
             () => !(addButton as HTMLButtonElement).disabled,
             'enabled playlist Add button'

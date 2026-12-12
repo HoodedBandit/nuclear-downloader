@@ -1,8 +1,8 @@
 # Documentation
 
-Nuclear Downloader 0.7.9 introduces Clarity: the new interface, Light/Dark/System
-appearance, new icon, Settings error history, reliable filename editing, and
-focused frontend/backend ownership. Start with the [project README](../README.md)
+Nuclear Downloader 0.7.10 speeds up large playlists, shows per-item download
+settings, and preserves compatible WebM streams during conversion.
+Start with the [project README](../README.md)
 and [latest official release](https://github.com/HoodedBandit/nuclear-downloader/releases/latest).
 
 ## Current guides
@@ -27,7 +27,7 @@ and [latest official release](https://github.com/HoodedBandit/nuclear-downloader
 ## Validation and qualification
 
 The [Clarity QC record](clarity-0.7.9.md#preview-verification-distinct-from-official-release-acceptance)
-records the tested preview: 236 frontend tests, 396 Rust tests, 31 browser checks,
+records the 0.7.9 preview results, including 236 frontend tests, 396 Rust tests, 31 browser checks,
 and six real local-media downloads with ready/waiting renames and restart
 persistence. Existing skips and native 150% scaling gaps are explicit.
 
@@ -41,7 +41,7 @@ a new executable. Browser fixtures use mocked IPC and are not native results.
 
 These records describe the earlier interface and their original source revisions.
 They explain decisions and retain evidence; they are not current UI instructions
-or qualification for 0.7.9:
+or qualification for 0.7.10:
 
 - [0.7.1 release and correction](release-process-0.7.1.md).
 - [Earlier internal cleanup](internal-cleanup.md), including page, workflow,

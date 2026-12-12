@@ -151,7 +151,7 @@ pub(super) fn extract_runtime_zip(
         if depth == 0 || depth > RUNTIME_DEPTH_LIMIT {
             return Err(format!(
                 "Runtime archive entry {} exceeds depth {RUNTIME_DEPTH_LIMIT}.",
-                entry.name()
+                enclosed_name.display()
             )
             .into());
         }
@@ -177,7 +177,7 @@ pub(super) fn extract_runtime_zip(
         {
             return Err(format!(
                 "Runtime archive contains a duplicate or case-colliding path: {}.",
-                entry.name()
+                enclosed_name.display()
             )
             .into());
         }
@@ -198,7 +198,7 @@ pub(super) fn extract_runtime_zip(
         if entry.size() > RUNTIME_ENTRY_SIZE_LIMIT {
             return Err(format!(
                 "Runtime archive entry {} exceeds the 2 GiB limit.",
-                entry.name()
+                enclosed_name.display()
             )
             .into());
         }
@@ -211,7 +211,7 @@ pub(super) fn extract_runtime_zip(
         {
             return Err(format!(
                 "Runtime archive entry {} exceeds the 200:1 compression-ratio limit.",
-                entry.name()
+                enclosed_name.display()
             )
             .into());
         }

@@ -39,6 +39,12 @@ export class StateReconciler<TState, TDelta> {
     this.buffered.length = 0;
   }
 
+  failReload(): void {
+    this.loading = false;
+    this.gap = true;
+    this.buffered.length = 0;
+  }
+
   load(snapshot: SequencedSnapshot<TState>): void {
     this.state = snapshot.value;
     this.sequence = snapshot.sequence;

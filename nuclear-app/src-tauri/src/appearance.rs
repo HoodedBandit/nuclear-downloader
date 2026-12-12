@@ -1,6 +1,6 @@
 use crate::app_error::AppError;
 use crate::journal::JournalStore;
-use crate::models::{AppSnapshot, OperationState};
+use crate::models::{AppSnapshot, OperationKind, OperationState, QueueItemState};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
@@ -87,26 +87,33 @@ pub fn published_file(snapshot: &AppSnapshot, item_id: &str) -> Result<PathBuf, 
         .iter()
         .find(|item| item.id == item_id)
         .ok_or_else(|| AppError::new("item_missing", "This download is no longer in the queue."))?;
-    let operation = snapshot
-        .operations
-        .iter()
-        .find(|operation| {
-            Some(&operation.id) == item.latest_operation_id.as_ref()
-                && operation.queue_item_id.as_deref() == Some(item_id)
-                && operation.state == OperationState::Completed
+    if item.state != QueueItemState::Completed {
+        return Err(AppError::new(
+            "output_unavailable",
+            "This download has no completed output to show.",
+        ));
+    }
+    let output = item
+        .published_output
+        .as_ref()
+        .or_else(|| {
+            snapshot
+                .operations
+                .iter()
+                .find(|operation| {
+                    Some(&operation.id) == item.latest_operation_id.as_ref()
+                        && operation.queue_item_id.as_deref() == Some(item_id)
+                        && operation.state == OperationState::Completed
+                        && operation.kind == OperationKind::Download
+                })
+                .and_then(|operation| operation.published_output.as_ref())
         })
         .ok_or_else(|| {
             AppError::new(
                 "output_unavailable",
-                "This download has no completed output to show.",
+                "This download has no recorded output file.",
             )
         })?;
-    let output = operation.published_output.as_ref().ok_or_else(|| {
-        AppError::new(
-            "output_unavailable",
-            "This download has no recorded output file.",
-        )
-    })?;
     let path = PathBuf::from(&output.path);
     if !path.is_absolute() || !path.is_file() {
         return Err(AppError::new(

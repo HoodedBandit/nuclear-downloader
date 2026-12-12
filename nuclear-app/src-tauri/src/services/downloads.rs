@@ -64,6 +64,9 @@ pub(crate) async fn finalize_download(
     outcome: downloader::DownloadOutcome,
 ) {
     let outcome = match outcome {
+        downloader::DownloadOutcome::WebmReady(_) => {
+            unreachable!("Staged media must go through the conversion scheduler")
+        }
         downloader::DownloadOutcome::Completed { filename } => {
             state::DownloadTerminalOutcome::Completed { filename }
         }
@@ -104,7 +107,11 @@ pub(crate) fn spawn_download_workers(
     store: &StateStore,
     manager: &DownloadManager,
 ) -> Result<(), AppError> {
+    // Limit staged media (including WebM transfers) independently of FFmpeg.
+    // When all slots are taken, workers can still serve other formats.
+    let stages = Arc::new(tokio::sync::Semaphore::new(DOWNLOAD_CAPACITY));
     for _ in 0..DOWNLOAD_CAPACITY {
+        let stages = stages.clone();
         let publish_progress = publish_progress.clone();
         let notifications = download_notifications(store, publish_progress.clone());
         let store = store.clone();
@@ -116,7 +123,7 @@ pub(crate) fn spawn_download_workers(
                 tokio::select! {
                     biased;
                     _ = shutdown.cancelled() => return,
-                    _ = store.wait_pending_available() => {},
+                    _ = wait_for_transfer(&store,&stages)=>{},
                 }
                 let claim = match manager.wait_worker_claim().await {
                     Ok(Some(claim)) => claim,
@@ -131,9 +138,11 @@ pub(crate) fn spawn_download_workers(
                         return;
                     }
                 };
-                let Some(work) = store.take_next_pending().await else {
+                let slot = stages.clone().try_acquire_owned().ok();
+                let Some(work) = store.take_transfer(slot.is_some()).await else {
                     continue;
                 };
+                let slot = slot.filter(|_| work.queue_item.format == "webm");
                 let registered = claim.registered_job(&work.operation_id).await;
                 drop(claim);
                 let job = match registered {
@@ -154,23 +163,108 @@ pub(crate) fn spawn_download_workers(
                         continue;
                     }
                 };
-                let outcome =
-                    run_registered_download(&store, &manager, &work.operation_id, job, |job| {
+                let outcome = run_registered_download(
+                    &store,
+                    &manager,
+                    &work.operation_id,
+                    job.clone(),
+                    |job| {
                         downloader::start_download(
                             notifications.clone(),
                             work.operation_id.clone(),
                             work.queue_item.to_download_request(),
-                            manager.clone(),
                             job,
                         )
-                    })
-                    .await;
+                    },
+                )
+                .await;
+                let outcome = if let downloader::DownloadOutcome::WebmReady(stage) = outcome {
+                    let conversion = Conversion {
+                        stage: *stage,
+                        job,
+                        id: work.operation_id.clone(),
+                        notifications: notifications.clone(),
+                        publish_progress: publish_progress.clone(),
+                        store: store.clone(),
+                        manager: manager.clone(),
+                    };
+                    if conversion.schedule(slot) {
+                        continue;
+                    }
+                    downloader::DownloadOutcome::Cancelled
+                } else {
+                    outcome
+                };
                 finalize_download(&publish_progress, &store, &work.operation_id, outcome).await;
                 manager.finish(&work.operation_id).await;
             }
         })?;
     }
     Ok(())
+}
+
+async fn wait_for_transfer(store: &StateStore, stages: &tokio::sync::Semaphore) {
+    store.wait_transfer(true).await;
+    if stages.available_permits() == 0 {
+        tokio::select! {
+            _ = stages.acquire()=>{},
+            _ = store.wait_transfer(false)=>{},
+        }
+    }
+}
+
+struct Conversion {
+    stage: downloader::WebmWork,
+    job: downloader::process::DownloadJob,
+    id: String,
+    notifications: DownloadNotifications,
+    publish_progress: DownloadProgressSink,
+    store: StateStore,
+    manager: DownloadManager,
+}
+
+impl Conversion {
+    fn schedule(self, slot: Option<tokio::sync::OwnedSemaphorePermit>) -> bool {
+        if let Some(slot) = slot {
+            let manager = self.manager.clone();
+            let stage = self.stage.clone();
+            let notifications = self.notifications.clone();
+            let id = self.id.clone();
+            if manager
+                .spawn_tracked(TrackedTaskKind::Conversion, async move {
+                    let _slot = slot;
+                    self.run().await;
+                })
+                .is_ok()
+            {
+                return true;
+            }
+            // Shutdown won the race with registration. The worker still owns finalization.
+            stage.cleanup(&notifications, &id);
+        } else {
+            self.stage.cleanup(&self.notifications, &self.id);
+        }
+        false
+    }
+
+    async fn run(self) {
+        let outcome = std::panic::AssertUnwindSafe(self.stage.convert(
+            &self.notifications,
+            &self.id,
+            &self.job,
+            &self.manager,
+        ))
+        .catch_unwind()
+        .await
+        .unwrap_or_else(|_| downloader::DownloadOutcome::Failed {
+            code: "conversion_task_failed".into(),
+            message: "The conversion worker stopped unexpectedly.".into(),
+            detail: String::new(),
+        });
+        self.stage.cleanup(&self.notifications, &self.id);
+        finalize_download(&self.publish_progress, &self.store, &self.id, outcome).await;
+        self.manager.finish(&self.id).await;
+    }
 }
 
 #[cfg(test)]

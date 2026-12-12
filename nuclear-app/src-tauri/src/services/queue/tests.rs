@@ -6,6 +6,130 @@ use crate::services::test_support::started_backend;
 use std::path::{Path, PathBuf};
 
 #[tokio::test]
+async fn access_update_validates_replacement_instead_of_the_obsolete_cookie_file() {
+    let (backend, root) = started_backend("access-refresh").await;
+    let output = root.join("output");
+    std::fs::create_dir_all(&output).unwrap();
+    let input = completed_playlist_input(&backend, &output, "access-refresh").await;
+    let receipt = playlist_receipt(
+        add_inspection_result_to_queue(backend.clone(), input)
+            .await
+            .unwrap(),
+    );
+    let id = &receipt.item_ids[0];
+    let missing_file = UpdateQueueItemInput {
+        cookie_config: Some(Some(crate::models::CookieConfig {
+            enabled: true,
+            mode: "file".into(),
+            browser: "firefox".into(),
+            cookie_file: Some(
+                root.join("deleted-cookies.txt")
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
+        })),
+        ..Default::default()
+    };
+    backend
+        .state_store
+        .update_queue_item(id, missing_file.clone())
+        .await
+        .unwrap();
+    let repaired = root.join("repaired");
+    let result =
+        update_queue_output_directory(backend.clone(), repaired.to_string_lossy().into_owned())
+            .await
+            .unwrap();
+    assert!(result.updated_item_ids.contains(id));
+    assert_eq!(
+        backend.state_store.queue_item(id).unwrap().output_dir,
+        downloader::validate_output_directory(&result.output_dir).unwrap()
+    );
+    update_queue_item(
+        backend.clone(),
+        id.clone(),
+        UpdateQueueItemInput {
+            cookie_config: Some(None),
+            compat_config_path: Some(None),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert!(backend
+        .state_store
+        .queue_item(id)
+        .unwrap()
+        .cookie_config
+        .is_none());
+    assert!(update_queue_item(backend.clone(), id.clone(), missing_file)
+        .await
+        .is_err());
+    assert!(backend
+        .state_store
+        .queue_item(id)
+        .unwrap()
+        .cookie_config
+        .is_none());
+    backend.download_manager.begin_shutdown().await;
+    drop(backend);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn cancelled_audio_preparation_can_update_access_and_retry_inspection() {
+    let (backend, root) = started_backend("audio-preparation-retry").await;
+    let mut input = completed_playlist_input(&backend, &root.join("output"), "audio-retry").await;
+    input.format = "mp3".into();
+    // Changing inspection settings makes this entry require a fresh metadata read.
+    input.cookie_config = Some(crate::models::CookieConfig {
+        enabled: true,
+        mode: "browser".into(),
+        browser: "firefox".into(),
+        cookie_file: None,
+    });
+    let receipt = playlist_receipt(
+        add_inspection_result_to_queue(backend.clone(), input)
+            .await
+            .unwrap(),
+    );
+    let id = &receipt.item_ids[0];
+    let store = &backend.state_store;
+    let work = store.take_next_preparation().await.unwrap();
+    assert!(!work.queue_item.has_audio);
+    store
+        .finalize_operation(
+            &work.operation_id,
+            crate::models::OperationState::Cancelled,
+            None,
+        )
+        .await
+        .unwrap();
+    backend.download_manager.finish(&work.operation_id).await;
+    update_queue_item(
+        backend.clone(),
+        id.clone(),
+        UpdateQueueItemInput {
+            cookie_config: Some(None),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    enqueue_queue_items(backend.clone(), vec![id.clone()], QueuePriority::Front)
+        .await
+        .unwrap();
+    let retry = store.take_next_preparation().await.unwrap();
+    assert_eq!(retry.queue_item.id, *id);
+    assert_eq!(retry.queue_item.format, "mp3");
+    assert!(retry.queue_item.cookie_config.is_none());
+    backend.download_manager.finish(&retry.operation_id).await;
+    backend.download_manager.begin_shutdown().await;
+    drop(backend);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
 async fn filename_only_service_update_preserves_the_waiting_destination() {
     let (backend, root) = started_backend("queued-rename").await;
     let output = root.join("output");

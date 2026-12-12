@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { addUrl, waitForWorkReady, waitForTerminalQueueStatus } from './helpers.mjs';
 
@@ -37,7 +37,8 @@ describe('native preview filename quality check', () => {
       assert.ok(prefix && /^nuclear-qc-[a-z0-9-]+$/.test(prefix));
       assert.ok(outputRoot && path.isAbsolute(outputRoot));
       await waitForWorkReady();
-      const directory = await $('#outdir').getAttribute('title');
+      const directory = path.join(outputRoot, 'downloads');
+      const cancelledName = `${prefix}-cancelled-waiting`;
       const publishedNames = [...names.slice(0, 5), waitingName];
       if (restarting) {
         await expect($('html')).toHaveAttribute('data-theme', 'dark');
@@ -53,6 +54,18 @@ describe('native preview filename quality check', () => {
           const row = await addUrl(`${process.env.NUCLEAR_E2E_SLOW_FIXTURE_URL}?qc=${prefix}-${i}`);
           await rename(row, names[i]);
         }
+        const cancelledRow = await addUrl(
+          `${process.env.NUCLEAR_E2E_SLOW_FIXTURE_URL}?qc=${prefix}-cancelled`
+        );
+        await rename(cancelledRow, cancelledName);
+        const destination = await browser.execute(async (outputDir) => {
+          return window.__TAURI_INTERNALS__.invoke('update_queue_output_directory', { outputDir });
+        }, directory);
+        assert.equal(
+          destination.updatedItemIds.length,
+          7,
+          'The native folder transaction must update every ready item.'
+        );
         await $('button=Download queued').click();
         const rows = await $$('tr.queue-item');
         await browser.waitUntil(
@@ -62,12 +75,26 @@ describe('native preview filename quality check', () => {
         );
         await expect(rows[5].$('.col-status')).toHaveText(expect.stringContaining('Queued'));
         await rename(rows[5], waitingName);
+        await rows[6].$('button[title="Cancel download"]').click();
+        await waitForTerminalQueueStatus(rows[6], 'cancelled');
         await $('.settings-nav').click();
         await $('button=Dark').click();
         await expect($('html')).toHaveAttribute('data-theme', 'dark');
         await browser.keys('Escape');
         await browser.saveScreenshot(path.join(outputRoot, 'native-waiting-rename-dark.png'));
-        for (const row of rows) await waitForTerminalQueueStatus(row, 'completed', 5 * 60_000);
+        for (const row of rows.slice(0, 6))
+          await waitForTerminalQueueStatus(row, 'completed', 5 * 60_000);
+      }
+      assert.equal(existsSync(path.join(directory, `${cancelledName}.mp4`)), false);
+      const saved = await browser.execute(async () =>
+        window.__TAURI_INTERNALS__.invoke('get_app_snapshot')
+      );
+      for (const name of publishedNames) {
+        const record = saved.queue.find((item) => item.filenameOverride === name);
+        assert.ok(
+          record?.publishedOutput?.path.endsWith(`${name}.mp4`),
+          'Completed output must be stored on the queue record.'
+        );
       }
       const fixtureHash = hash(process.env.NUCLEAR_E2E_FIXTURE_FILE);
       const files = publishedNames.map((name) => {

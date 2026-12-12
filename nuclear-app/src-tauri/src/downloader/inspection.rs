@@ -4,6 +4,7 @@ use super::command_args::{
 use super::errors::{error_for_fetch, should_retry_with_twitter_syndication};
 use super::process::{wait_with_bounded_output, DownloadJob, ProcessSpawnError, MAX_STDERR_BYTES};
 use super::validation::validate_fetch_request;
+use crate::app_error::AppError;
 use crate::models::{CookieConfig, MediaSelection, UrlInspection};
 use std::future::Future;
 use std::time::Duration;
@@ -78,15 +79,18 @@ async fn with_inspection_timeout<T, F>(
     job: &DownloadJob,
     timeout: Duration,
     operation: F,
-) -> Result<T, String>
+) -> Result<T, AppError>
 where
-    F: Future<Output = Result<T, String>>,
+    F: Future<Output = Result<T, AppError>>,
 {
     match tokio::time::timeout(timeout, operation).await {
         Ok(result) => result,
         Err(_) => {
             job.terminate_processes();
-            Err("process_timeout: inspection timed out".to_string())
+            Err(
+                AppError::new("inspection_timeout", "The link inspection timed out.")
+                    .retryable(true),
+            )
         }
     }
 }
@@ -97,10 +101,10 @@ pub(crate) async fn inspect_url(
     compat_config_path: Option<&str>,
     selection: Option<&MediaSelection>,
     job: &DownloadJob,
-) -> Result<UrlInspection, String> {
-    validate_fetch_request(url, cookie_config, compat_config_path)?;
+) -> Result<UrlInspection, AppError> {
+    validate_fetch_request(url, cookie_config, compat_config_path).map_err(AppError::invalid)?;
     if let Some(selection) = selection {
-        selection.validate()?;
+        selection.validate().map_err(AppError::invalid)?;
     }
     with_inspection_timeout(
         job,
@@ -116,7 +120,7 @@ async fn inspect_url_inner(
     compat_config_path: Option<&str>,
     selection: Option<&MediaSelection>,
     job: &DownloadJob,
-) -> Result<UrlInspection, String> {
+) -> Result<UrlInspection, AppError> {
     let mut output = run_fetch_info_command(
         url,
         cookie_config,
@@ -125,7 +129,8 @@ async fn inspect_url_inner(
         false,
         job,
     )
-    .await?;
+    .await
+    .map_err(inspection_failure)?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         if should_retry_with_twitter_syndication(url, &stderr) {
@@ -137,14 +142,19 @@ async fn inspect_url_inner(
                 true,
                 job,
             )
-            .await?;
+            .await
+            .map_err(inspection_failure)?;
         }
     }
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(error_for_fetch(&stderr, output.status.code()));
     }
-    metadata::parse_inspection(url, &output.stdout, selection)
+    metadata::parse_inspection(url, &output.stdout, selection).map_err(inspection_failure)
+}
+
+fn inspection_failure(summary: String) -> AppError {
+    AppError::new("inspection_failed", summary).retryable(true)
 }
 
 #[cfg(test)]

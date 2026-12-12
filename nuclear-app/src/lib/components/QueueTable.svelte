@@ -26,6 +26,7 @@
 
 <section
   class="queue"
+  tabindex="-1"
   bind:this={viewport}
   onscroll={onScroll}
   data-queue-count={visibleItems.length}

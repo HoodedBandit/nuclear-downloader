@@ -115,6 +115,22 @@ async fn update_queue_item(
 }
 
 #[tauri::command]
+async fn apply_queue_default(
+    state: State<'_, AppState>,
+    setting: models::QueueDefault,
+) -> Result<(), AppError> {
+    services::queue::apply_queue_default(state.inner().clone(), setting).await
+}
+
+#[tauri::command]
+async fn update_queue_output_directory(
+    state: State<'_, AppState>,
+    output_dir: String,
+) -> Result<models::OutputDirectoryUpdateResult, AppError> {
+    services::queue::update_queue_output_directory(state.inner().clone(), output_dir).await
+}
+
+#[tauri::command]
 async fn remove_queue_items(
     _app: tauri::AppHandle,
     state: State<'_, AppState>,
@@ -277,6 +293,7 @@ pub fn run() {
             let backend = AppState {
                 download_manager: download_manager.clone(),
                 state_store,
+                recent_health: Default::default(),
             };
             app.manage(backend.clone());
             desktop::spawn_state_events(app.handle(), &store, &download_manager)
@@ -301,6 +318,8 @@ pub fn run() {
             get_app_snapshot,
             add_inspection_result_to_queue,
             update_queue_item,
+            apply_queue_default,
+            update_queue_output_directory,
             remove_queue_items,
             enqueue_queue_items,
             check_downloader_runtime,

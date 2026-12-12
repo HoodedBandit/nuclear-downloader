@@ -1,0 +1,2540 @@
+{
+  "schemaVersion": 1,
+  "reviewer": "Codex",
+  "scope": [
+    "src/downloader/engine.rs",
+    "src/downloader/inspection/metadata.rs",
+    "src/downloader/progress.rs",
+    "src/downloader/webm.rs",
+    "src/journal/validation.rs",
+    "src/runtime/release.rs",
+    "src/services/downloads.rs",
+    "src/services/updates.rs",
+    "src/services/updates/tests.rs",
+    "src/state/operation.rs",
+    "src/state/pending.rs",
+    "src/state/playlist.rs",
+    "src/state/reducers.rs",
+    "src/state/tests/playlist_tests.rs",
+    "src/state/tests/queue_access_tests.rs"
+  ],
+  "entries": [
+    {
+      "id": "src/downloader/engine.rs::downloader::engine::probe_webm[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/downloader/engine.rs",
+      "line": 89,
+      "endLine": 129,
+      "symbol": "probe_webm",
+      "qualifiedName": "downloader::engine::probe_webm",
+      "signature": "async fn probe_webm(path: &Path, job: &DownloadJob) -> Result<(Plan, f64), String>",
+      "sourceDigest": "efc417cadba97553263da749b4364f2edb58880107084c4168165b0a12951fcb",
+      "cfg": [],
+      "callers": [
+        "run_webm_conversion"
+      ],
+      "inputs": [
+        "async fn probe_webm(path: &Path, job: &DownloadJob) -> Result<(Plan, f64), String>"
+      ],
+      "sideEffects": [
+        "Return a processing plan or reject unusable probe output."
+      ],
+      "errors": [
+        "Report failed publication or processing through the worker result. Staging cleanup errors are diagnostic."
+      ],
+      "ownership": [
+        "Staging responsibility passes from the transfer worker to the tracked conversion only on successful registration."
+      ],
+      "locks": [
+        "WebM staging capacity and the converter semaphore have separate owners."
+      ],
+      "invariants": [
+        "The supervised probe has bounded output and honors job cancellation."
+      ],
+      "tests": [
+        "WebM plan and process output tests"
+      ],
+      "evidence": [
+        "src/downloader/engine.rs lines 89-129 at efc417cadba97553263da749b4364f2edb58880107084c4168165b0a12951fcb"
+      ],
+      "purpose": "Probe container duration and elementary stream codecs.",
+      "output": "Result<(Plan, f64), String>",
+      "cancellation": "The conversion job observes cancellation and the tracked owner completes cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/engine.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "The supervised probe has bounded output and honors job cancellation.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/engine.rs::downloader::engine::run_webm_conversion::async_block#1@343[cfg=all]",
+      "kind": "async_block",
+      "classification": "production",
+      "file": "src/downloader/engine.rs",
+      "line": 343,
+      "endLine": 361,
+      "symbol": "async_block#1",
+      "qualifiedName": "downloader::engine::run_webm_conversion::async_block#1",
+      "signature": "async move",
+      "sourceDigest": "386515a147fc6176f4ceec998fbddbc4ce7bd2645a8ac6ffdf2d718322dc5715",
+      "cfg": [],
+      "ownerCall": null,
+      "callers": [
+        "downloader::engine::run_webm_conversion"
+      ],
+      "inputs": [
+        "Captured state of run_webm_conversion"
+      ],
+      "sideEffects": [
+        "Publish through the existing staged output path and return an attempt outcome."
+      ],
+      "errors": [
+        "Report failed publication or processing through the worker result. Staging cleanup errors are diagnostic."
+      ],
+      "ownership": [
+        "Staging responsibility passes from the transfer worker to the tracked conversion only on successful registration."
+      ],
+      "locks": [
+        "WebM staging capacity and the converter semaphore have separate owners."
+      ],
+      "invariants": [
+        "Retry an unsuccessful stream copy once with encoding and never retry publication."
+      ],
+      "tests": [
+        "WebM plan, progress and staged publication tests"
+      ],
+      "evidence": [
+        "src/downloader/engine.rs lines 343-361 at 386515a147fc6176f4ceec998fbddbc4ce7bd2645a8ac6ffdf2d718322dc5715"
+      ],
+      "purpose": "Apply the least destructive compatible WebM plan.",
+      "output": "Publish through the existing staged output path and return an attempt outcome.",
+      "cancellation": "The conversion job observes cancellation and the tracked owner completes cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/engine.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Retry an unsuccessful stream copy once with encoding and never retry publication."
+    },
+    {
+      "id": "src/downloader/engine.rs::downloader::engine::impl WebmWork::convert[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/downloader/engine.rs",
+      "line": 411,
+      "endLine": 435,
+      "symbol": "convert",
+      "qualifiedName": "downloader::engine::impl WebmWork::convert",
+      "signature": "pub(crate) async fn convert( &self, notifications: &DownloadNotifications, id: &str, job: &DownloadJob, manager: &DownloadManager, ) -> DownloadOutcome",
+      "sourceDigest": "0810ea09c793032bd86e556bd9a3e0d6e9341628f87461376573963d12eaba3b",
+      "cfg": [],
+      "callers": [
+        "Conversion::run"
+      ],
+      "inputs": [
+        "pub(crate) async fn convert( &self, notifications: &DownloadNotifications, id: &str, job: &DownloadJob, manager: &DownloadManager, ) -> DownloadOutcome"
+      ],
+      "sideEffects": [
+        "Return a terminal download result or cancellation while waiting."
+      ],
+      "errors": [
+        "Report failed publication or processing through the worker result. Staging cleanup errors are diagnostic."
+      ],
+      "ownership": [
+        "Staging responsibility passes from the transfer worker to the tracked conversion only on successful registration."
+      ],
+      "locks": [
+        "WebM staging capacity and the converter semaphore have separate owners."
+      ],
+      "invariants": [
+        "The permit is released when the conversion future exits."
+      ],
+      "tests": [
+        "Lifecycle capacity and cancellation tests"
+      ],
+      "evidence": [
+        "src/downloader/engine.rs lines 411-435 at 0810ea09c793032bd86e556bd9a3e0d6e9341628f87461376573963d12eaba3b"
+      ],
+      "purpose": "Acquire the single conversion permit and run the staged job.",
+      "output": "DownloadOutcome",
+      "cancellation": "The conversion job observes cancellation and the tracked owner completes cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/engine.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "The permit is released when the conversion future exits.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/engine.rs::downloader::engine::impl WebmWork::cleanup[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/downloader/engine.rs",
+      "line": 437,
+      "endLine": 439,
+      "symbol": "cleanup",
+      "qualifiedName": "downloader::engine::impl WebmWork::cleanup",
+      "signature": "pub(crate) fn cleanup(&self, notifications: &DownloadNotifications, id: &str)",
+      "sourceDigest": "628271c7fb2c6373facec8a5659356c840b50078b08dbc478b895065eee29853",
+      "cfg": [],
+      "callers": [
+        "Conversion::run and Conversion::schedule"
+      ],
+      "inputs": [
+        "pub(crate) fn cleanup(&self, notifications: &DownloadNotifications, id: &str)"
+      ],
+      "sideEffects": [
+        "Remove only the operation-owned staging directory and report cleanup warnings."
+      ],
+      "errors": [
+        "Report failed publication or processing through the worker result. Staging cleanup errors are diagnostic."
+      ],
+      "ownership": [
+        "Staging responsibility passes from the transfer worker to the tracked conversion only on successful registration."
+      ],
+      "locks": [
+        "WebM staging capacity and the converter semaphore have separate owners."
+      ],
+      "invariants": [
+        "Ownership markers and parent checks still apply."
+      ],
+      "tests": [
+        "Staging cleanup tests"
+      ],
+      "evidence": [
+        "src/downloader/engine.rs lines 437-439 at 628271c7fb2c6373facec8a5659356c840b50078b08dbc478b895065eee29853"
+      ],
+      "purpose": "Retire the owned WebM stage after completion or rejected scheduling.",
+      "output": "Remove only the operation-owned staging directory and report cleanup warnings.",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/engine.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Ownership markers and parent checks still apply.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/engine.rs::downloader::engine::finish_transfer[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/downloader/engine.rs",
+      "line": 442,
+      "endLine": 504,
+      "symbol": "finish_transfer",
+      "qualifiedName": "downloader::engine::finish_transfer",
+      "signature": "async fn finish_transfer( notifications: &DownloadNotifications, download_id: &str, request: &DownloadRequest, staging_dir: &Path, job: &DownloadJob, ) -> DownloadOutcome",
+      "sourceDigest": "a34ccd79a21cd80f12226bc9fdb3e834bfd8eb8008484e5f52055b39a7d5dd55",
+      "cfg": [],
+      "callers": [
+        "start_download"
+      ],
+      "inputs": [
+        "async fn finish_transfer( notifications: &DownloadNotifications, download_id: &str, request: &DownloadRequest, staging_dir: &Path, job: &DownloadJob, ) -> DownloadOutcome"
+      ],
+      "sideEffects": [
+        "Publish a regular download or transfer its paths to the WebM scheduler."
+      ],
+      "errors": [
+        "Report failed publication or processing through the worker result. Staging cleanup errors are diagnostic."
+      ],
+      "ownership": [
+        "Staging responsibility passes from the transfer worker to the tracked conversion only on successful registration."
+      ],
+      "locks": [
+        "WebM staging capacity and the converter semaphore have separate owners."
+      ],
+      "invariants": [
+        "Only WebmReady retains the staging directory after this step."
+      ],
+      "tests": [
+        "Staged output resolution and publication tests"
+      ],
+      "evidence": [
+        "src/downloader/engine.rs lines 442-504 at a34ccd79a21cd80f12226bc9fdb3e834bfd8eb8008484e5f52055b39a7d5dd55"
+      ],
+      "purpose": "Resolve the downloaded file against the requested media identity.",
+      "output": "DownloadOutcome",
+      "cancellation": "The conversion job observes cancellation and the tracked owner completes cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/engine.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Only WebmReady retains the staging directory after this step.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/inspection/metadata.rs::downloader::inspection::metadata::quality_tests::excludes_storyboards_audio_and_unselectable_heights[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/downloader/inspection/metadata.rs",
+      "line": 277,
+      "endLine": 283,
+      "symbol": "excludes_storyboards_audio_and_unselectable_heights",
+      "qualifiedName": "downloader::inspection::metadata::quality_tests::excludes_storyboards_audio_and_unselectable_heights",
+      "signature": "fn excludes_storyboards_audio_and_unselectable_heights()",
+      "sourceDigest": "822649cac60bfae480f038b1d739e4dc2c48b92cd93e5ed61c93f003d1e8c312",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "fn excludes_storyboards_audio_and_unselectable_heights()"
+      ],
+      "sideEffects": [
+        "Run the regression assertions on isolated fixture state."
+      ],
+      "errors": [
+        "A violated assertion fails this test."
+      ],
+      "ownership": [
+        "The test owns its fixtures."
+      ],
+      "locks": [
+        "No additional lock in this pure helper."
+      ],
+      "invariants": [
+        "Excludes storyboards audio and unselectable heights."
+      ],
+      "tests": [
+        "downloader::inspection::metadata::quality_tests::excludes_storyboards_audio_and_unselectable_heights"
+      ],
+      "evidence": [
+        "src/downloader/inspection/metadata.rs lines 277-283 at 822649cac60bfae480f038b1d739e4dc2c48b92cd93e5ed61c93f003d1e8c312"
+      ],
+      "purpose": "Exercise excludes storyboards audio and unselectable heights.",
+      "output": "Run the regression assertions on isolated fixture state.",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/downloader/inspection/metadata.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Excludes storyboards audio and unselectable heights.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/progress.rs::downloader::progress::impl ConversionProgress::push[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/downloader/progress.rs",
+      "line": 88,
+      "endLine": 105,
+      "symbol": "push",
+      "qualifiedName": "downloader::progress::impl ConversionProgress::push",
+      "signature": "pub(super) fn push(&mut self, line: &str, duration: f64) -> Option<f64>",
+      "sourceDigest": "c515a9bf29cb262e44e9998f90281acc48006d536dc0ce034ac4dc167a3256ba",
+      "cfg": [],
+      "callers": [
+        "run_webm_conversion stdout handler"
+      ],
+      "inputs": [
+        "pub(super) fn push(&mut self, line: &str, duration: f64) -> Option<f64>"
+      ],
+      "sideEffects": [
+        "Return only increasing conversion percentages at report boundaries."
+      ],
+      "errors": [
+        "The caller handles an absent or invalid value."
+      ],
+      "ownership": [
+        "The enclosing workflow owns the input and result."
+      ],
+      "locks": [
+        "No additional lock in this pure helper."
+      ],
+      "invariants": [
+        "The final report reaches 100 even without a duration estimate."
+      ],
+      "tests": [
+        "one_update_per_ffmpeg_report"
+      ],
+      "evidence": [
+        "src/downloader/progress.rs lines 88-105 at c515a9bf29cb262e44e9998f90281acc48006d536dc0ce034ac4dc167a3256ba"
+      ],
+      "purpose": "Combine duplicate FFmpeg time formats into one progress report.",
+      "output": "Option<f64>",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/progress.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "The final report reaches 100 even without a duration estimate.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/progress.rs::downloader::progress::one_update_per_ffmpeg_report[cfg=all]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/downloader/progress.rs",
+      "line": 109,
+      "endLine": 124,
+      "symbol": "one_update_per_ffmpeg_report",
+      "qualifiedName": "downloader::progress::one_update_per_ffmpeg_report",
+      "signature": "fn one_update_per_ffmpeg_report()",
+      "sourceDigest": "2b89dfbe19f1e019b1bef563d62676f607850f5fbd631f39ac0676b814c7918b",
+      "cfg": [],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "fn one_update_per_ffmpeg_report()"
+      ],
+      "sideEffects": [
+        "Run the regression assertions on isolated fixture state."
+      ],
+      "errors": [
+        "A violated assertion fails this test."
+      ],
+      "ownership": [
+        "The test owns its fixtures."
+      ],
+      "locks": [
+        "No additional lock in this pure helper."
+      ],
+      "invariants": [
+        "One update per ffmpeg report."
+      ],
+      "tests": [
+        "downloader::progress::one_update_per_ffmpeg_report"
+      ],
+      "evidence": [
+        "src/downloader/progress.rs lines 109-124 at 2b89dfbe19f1e019b1bef563d62676f607850f5fbd631f39ac0676b814c7918b"
+      ],
+      "purpose": "Exercise one update per ffmpeg report.",
+      "output": "Run the regression assertions on isolated fixture state.",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/downloader/progress.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "One update per ffmpeg report.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/webm.rs::downloader::webm::has_webm_header[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/downloader/webm.rs",
+      "line": 30,
+      "endLine": 47,
+      "symbol": "has_webm_header",
+      "qualifiedName": "downloader::webm::has_webm_header",
+      "signature": "pub(super) fn has_webm_header(path: &Path) -> bool",
+      "sourceDigest": "83708eb322feb5f12652c9b417ef62627eeeb06c3fe85ce611278adc76b81c7c",
+      "cfg": [],
+      "callers": [
+        "probe_webm"
+      ],
+      "inputs": [
+        "pub(super) fn has_webm_header(path: &Path) -> bool"
+      ],
+      "sideEffects": [
+        "Return whether extension and header agree with WebM."
+      ],
+      "errors": [
+        "No new recoverable error channel."
+      ],
+      "ownership": [
+        "The enclosing workflow owns the input and result."
+      ],
+      "locks": [
+        "No additional lock in this pure helper."
+      ],
+      "invariants": [
+        "Unknown headers fall back to a muxing step."
+      ],
+      "tests": [
+        "selects_minimum_compatible_processing"
+      ],
+      "evidence": [
+        "src/downloader/webm.rs lines 30-47 at 83708eb322feb5f12652c9b417ef62627eeeb06c3fe85ce611278adc76b81c7c"
+      ],
+      "purpose": "Read at most 64 bytes of a candidate WebM header.",
+      "output": "bool",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/webm.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Unknown headers fall back to a muxing step.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/webm.rs::downloader::webm::webm_doctype[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/downloader/webm.rs",
+      "line": 49,
+      "endLine": 51,
+      "symbol": "webm_doctype",
+      "qualifiedName": "downloader::webm::webm_doctype",
+      "signature": "fn webm_doctype(header: &[u8]) -> bool",
+      "sourceDigest": "721c18982086de5d3db588905c58fe802149dd9ffbffff98d553ccc11391984b",
+      "cfg": [],
+      "callers": [
+        "has_webm_header"
+      ],
+      "inputs": [
+        "fn webm_doctype(header: &[u8]) -> bool"
+      ],
+      "sideEffects": [
+        "Return whether the bounded header contains the expected identifiers."
+      ],
+      "errors": [
+        "No new recoverable error channel."
+      ],
+      "ownership": [
+        "The enclosing workflow owns the input and result."
+      ],
+      "locks": [
+        "No additional lock in this pure helper."
+      ],
+      "invariants": [
+        "A Matroska document type alone is insufficient for direct publication."
+      ],
+      "tests": [
+        "selects_minimum_compatible_processing"
+      ],
+      "evidence": [
+        "src/downloader/webm.rs lines 49-51 at 721c18982086de5d3db588905c58fe802149dd9ffbffff98d553ccc11391984b"
+      ],
+      "purpose": "Check the EBML signature and WebM document type marker.",
+      "output": "bool",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/webm.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "A Matroska document type alone is insufficient for direct publication.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/webm.rs::downloader::webm::plan[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/downloader/webm.rs",
+      "line": 53,
+      "endLine": 87,
+      "symbol": "plan",
+      "qualifiedName": "downloader::webm::plan",
+      "signature": "pub(super) fn plan(webm_header: bool, data: &[u8]) -> Result<(Plan, f64), String>",
+      "sourceDigest": "fc956f620f1ee47f760a171e55f20efbacb4b05666afc3ad1bae25f5eabaed2f",
+      "cfg": [],
+      "callers": [
+        "probe_webm"
+      ],
+      "inputs": [
+        "pub(super) fn plan(webm_header: bool, data: &[u8]) -> Result<(Plan, f64), String>"
+      ],
+      "sideEffects": [
+        "Decode probe JSON into a plan and duration or a descriptive failure."
+      ],
+      "errors": [
+        "Propagate the validation or processing error to the caller."
+      ],
+      "ownership": [
+        "The enclosing workflow owns the input and result."
+      ],
+      "locks": [
+        "No additional lock in this pure helper."
+      ],
+      "invariants": [
+        "Only compatible audio and video streams permit direct publication."
+      ],
+      "tests": [
+        "selects_minimum_compatible_processing"
+      ],
+      "evidence": [
+        "src/downloader/webm.rs lines 53-87 at fc956f620f1ee47f760a171e55f20efbacb4b05666afc3ad1bae25f5eabaed2f"
+      ],
+      "purpose": "Choose direct publication, remux, audio-only encoding or full encoding.",
+      "output": "Result<(Plan, f64), String>",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/webm.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Only compatible audio and video streams permit direct publication.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/webm.rs::downloader::webm::impl Plan::arguments[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/downloader/webm.rs",
+      "line": 90,
+      "endLine": 115,
+      "symbol": "arguments",
+      "qualifiedName": "downloader::webm::impl Plan::arguments",
+      "signature": "pub(super) fn arguments(self) -> Vec<&'static str>",
+      "sourceDigest": "7d2c8063d2f5d63d9b055ef98a16d28a732926fbf46e36599a2af903f12866e4",
+      "cfg": [],
+      "callers": [
+        "run_webm_conversion"
+      ],
+      "inputs": [
+        "pub(super) fn arguments(self) -> Vec<&'static str>"
+      ],
+      "sideEffects": [
+        "Provide FFmpeg arguments without file paths."
+      ],
+      "errors": [
+        "No new recoverable error channel."
+      ],
+      "ownership": [
+        "The enclosing workflow owns the input and result."
+      ],
+      "locks": [
+        "No additional lock in this pure helper."
+      ],
+      "invariants": [
+        "Preserve compatible video and copy both streams on a remux."
+      ],
+      "tests": [
+        "selects_minimum_compatible_processing"
+      ],
+      "evidence": [
+        "src/downloader/webm.rs lines 90-115 at 7d2c8063d2f5d63d9b055ef98a16d28a732926fbf46e36599a2af903f12866e4"
+      ],
+      "purpose": "Build stream mapping and codec options for the selected plan.",
+      "output": "Vec<&'static str>",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/downloader/webm.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Preserve compatible video and copy both streams on a remux.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/downloader/webm.rs::downloader::webm::tests::selects_minimum_compatible_processing[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/downloader/webm.rs",
+      "line": 122,
+      "endLine": 147,
+      "symbol": "selects_minimum_compatible_processing",
+      "qualifiedName": "downloader::webm::tests::selects_minimum_compatible_processing",
+      "signature": "fn selects_minimum_compatible_processing()",
+      "sourceDigest": "513c9d13cd3568ab10fd896f1e1b943b318e7dc2fd37bc07f66f12ee2ce3bae2",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "fn selects_minimum_compatible_processing()"
+      ],
+      "sideEffects": [
+        "Run the regression assertions on isolated fixture state."
+      ],
+      "errors": [
+        "A violated assertion fails this test."
+      ],
+      "ownership": [
+        "The test owns its fixtures."
+      ],
+      "locks": [
+        "No additional lock in this pure helper."
+      ],
+      "invariants": [
+        "Selects minimum compatible processing."
+      ],
+      "tests": [
+        "downloader::webm::tests::selects_minimum_compatible_processing"
+      ],
+      "evidence": [
+        "src/downloader/webm.rs lines 122-147 at 513c9d13cd3568ab10fd896f1e1b943b318e7dc2fd37bc07f66f12ee2ce3bae2"
+      ],
+      "purpose": "Exercise selects minimum compatible processing.",
+      "output": "Run the regression assertions on isolated fixture state.",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/downloader/webm.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Selects minimum compatible processing.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/journal/validation.rs::journal::validation::validate_journal_structure[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/journal/validation.rs",
+      "line": 60,
+      "endLine": 69,
+      "symbol": "validate_journal_structure",
+      "qualifiedName": "journal::validation::validate_journal_structure",
+      "signature": "pub(super) fn validate_journal_structure( journal: &PersistentJournal, latest_reference_policy: LatestReferencePolicy, ) -> Result<(), AppError>",
+      "sourceDigest": "48c08ac0a1e39d1c23913a02cb4b4ef2af504d86ea86d6d8adf9ef2582c00f02",
+      "cfg": [],
+      "callers": [
+        "Journal load and save"
+      ],
+      "inputs": [
+        "pub(super) fn validate_journal_structure( journal: &PersistentJournal, latest_reference_policy: LatestReferencePolicy, ) -> Result<(), AppError>"
+      ],
+      "sideEffects": [
+        "Return the first structural or referential error."
+      ],
+      "errors": [
+        "Reject malformed journal data before accepting references."
+      ],
+      "ownership": [
+        "Borrowed records remain local to validation."
+      ],
+      "locks": [
+        "No additional lock in this pure helper."
+      ],
+      "invariants": [
+        "Both load and persistence retain independent validation."
+      ],
+      "tests": [
+        "Journal structure and restart tests"
+      ],
+      "evidence": [
+        "src/journal/validation.rs lines 60-69 at 48c08ac0a1e39d1c23913a02cb4b4ef2af504d86ea86d6d8adf9ef2582c00f02"
+      ],
+      "purpose": "Validate the durable queue and build its operation lookup once.",
+      "output": "Result<(), AppError>",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/journal/validation.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Both load and persistence retain independent validation.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/journal/validation.rs::journal::validation::validate_schema_and_limits[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/journal/validation.rs",
+      "line": 71,
+      "endLine": 129,
+      "symbol": "validate_schema_and_limits",
+      "qualifiedName": "journal::validation::validate_schema_and_limits",
+      "signature": "fn validate_schema_and_limits(journal: &PersistentJournal) -> Result<(), AppError>",
+      "sourceDigest": "8ab85308ae2968da37a4957538870e58113035ea4ab2ea8d36d2bd80b1edae21",
+      "cfg": [],
+      "callers": [
+        "validate_journal_structure"
+      ],
+      "inputs": [
+        "fn validate_schema_and_limits(journal: &PersistentJournal) -> Result<(), AppError>"
+      ],
+      "sideEffects": [
+        "Reject oversized journals outside the protected reference allowance."
+      ],
+      "errors": [
+        "Reject malformed journal data before accepting references."
+      ],
+      "ownership": [
+        "Borrowed records remain local to validation."
+      ],
+      "locks": [
+        "No additional lock in this pure helper."
+      ],
+      "invariants": [
+        "A full queue with retained history and a pinned playlist receipt must reopen."
+      ],
+      "tests": [
+        "full_playlist_receipt_and_history_survive_download_all_and_restart"
+      ],
+      "evidence": [
+        "src/journal/validation.rs lines 71-129 at 8ab85308ae2968da37a4957538870e58113035ea4ab2ea8d36d2bd80b1edae21"
+      ],
+      "purpose": "Bound history while accounting for protected queue records.",
+      "output": "Result<(), AppError>",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/journal/validation.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "A full queue with retained history and a pinned playlist receipt must reopen.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/journal/validation.rs::journal::validation::validate_operation_records[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/journal/validation.rs",
+      "line": 157,
+      "endLine": 181,
+      "symbol": "validate_operation_records",
+      "qualifiedName": "journal::validation::validate_operation_records",
+      "signature": "fn validate_operation_records<'a>( journal: &'a PersistentJournal, queue_ids: &HashSet<&str>, ) -> Result<HashMap<&'a str, &'a OperationSnapshot>, AppError>",
+      "sourceDigest": "f173c09dde2e5c82a3d174f066548c7504b926ad945fd7c6cb1a03a5a7517690",
+      "cfg": [],
+      "callers": [
+        "validate_journal_structure"
+      ],
+      "inputs": [
+        "fn validate_operation_records<'a>( journal: &'a PersistentJournal, queue_ids: &HashSet<&str>, ) -> Result<HashMap<&'a str, &'a OperationSnapshot>, AppError>"
+      ],
+      "sideEffects": [
+        "Return a borrowed identifier map or a validation error."
+      ],
+      "errors": [
+        "Reject malformed journal data before accepting references."
+      ],
+      "ownership": [
+        "Borrowed records remain local to validation."
+      ],
+      "locks": [
+        "No additional lock in this pure helper."
+      ],
+      "invariants": [
+        "Duplicate identifiers and invalid ownership remain errors."
+      ],
+      "tests": [
+        "Journal duplicate-operation tests"
+      ],
+      "evidence": [
+        "src/journal/validation.rs lines 157-181 at f173c09dde2e5c82a3d174f066548c7504b926ad945fd7c6cb1a03a5a7517690"
+      ],
+      "purpose": "Index operation records while checking their structure.",
+      "output": "Result<HashMap<&'a str, &'a OperationSnapshot>, AppError>",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/journal/validation.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Duplicate identifiers and invalid ownership remain errors.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/journal/validation.rs::journal::validation::validate_queue_operation_references[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/journal/validation.rs",
+      "line": 253,
+      "endLine": 263,
+      "symbol": "validate_queue_operation_references",
+      "qualifiedName": "journal::validation::validate_queue_operation_references",
+      "signature": "fn validate_queue_operation_references( journal: &PersistentJournal, operations: &HashMap<&str, &OperationSnapshot>, latest_reference_policy: LatestReferencePolicy, ) -> Result<(), AppError>",
+      "sourceDigest": "0fbfa635b55249b983bbf5848d9da0e24b79b11dcdb04aeef4c0b8718053e88c",
+      "cfg": [],
+      "callers": [
+        "validate_journal_structure"
+      ],
+      "inputs": [
+        "fn validate_queue_operation_references( journal: &PersistentJournal, operations: &HashMap<&str, &OperationSnapshot>, latest_reference_policy: LatestReferencePolicy, ) -> Result<(), AppError>"
+      ],
+      "sideEffects": [
+        "Propagate missing or mismatched reference failures."
+      ],
+      "errors": [
+        "Reject malformed journal data before accepting references."
+      ],
+      "ownership": [
+        "Borrowed records remain local to validation."
+      ],
+      "locks": [
+        "No additional lock in this pure helper."
+      ],
+      "invariants": [
+        "The configured dangling-reference policy is applied only to latest attempts."
+      ],
+      "tests": [
+        "Queue restart and preparation tests"
+      ],
+      "evidence": [
+        "src/journal/validation.rs lines 253-263 at 0fbfa635b55249b983bbf5848d9da0e24b79b11dcdb04aeef4c0b8718053e88c"
+      ],
+      "purpose": "Check row references through the operation index.",
+      "output": "Result<(), AppError>",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/journal/validation.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "The configured dangling-reference policy is applied only to latest attempts.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/journal/validation.rs::journal::validation::validate_preparation_reference[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/journal/validation.rs",
+      "line": 265,
+      "endLine": 289,
+      "symbol": "validate_preparation_reference",
+      "qualifiedName": "journal::validation::validate_preparation_reference",
+      "signature": "fn validate_preparation_reference( operations: &HashMap<&str, &OperationSnapshot>, item: &crate::models::QueueItemRecord, ) -> Result<(), AppError>",
+      "sourceDigest": "3e29e899c4d7cfe1c6c8933f1f7422f6c0ef9c13ceb2864742896b230d4931de",
+      "cfg": [],
+      "callers": [
+        "validate_queue_operation_references"
+      ],
+      "inputs": [
+        "fn validate_preparation_reference( operations: &HashMap<&str, &OperationSnapshot>, item: &crate::models::QueueItemRecord, ) -> Result<(), AppError>"
+      ],
+      "sideEffects": [
+        "Check the referenced inspection against the owning row."
+      ],
+      "errors": [
+        "Reject malformed journal data before accepting references."
+      ],
+      "ownership": [
+        "Borrowed records remain local to validation."
+      ],
+      "locks": [
+        "No additional lock in this pure helper."
+      ],
+      "invariants": [
+        "No linear operation scan is needed for each row."
+      ],
+      "tests": [
+        "Playlist and journal validation tests"
+      ],
+      "evidence": [
+        "src/journal/validation.rs lines 265-289 at 3e29e899c4d7cfe1c6c8933f1f7422f6c0ef9c13ceb2864742896b230d4931de"
+      ],
+      "purpose": "Validate a row's preparation owner by identifier.",
+      "output": "Result<(), AppError>",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/journal/validation.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "No linear operation scan is needed for each row.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/journal/validation.rs::journal::validation::validate_latest_reference[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/journal/validation.rs",
+      "line": 291,
+      "endLine": 320,
+      "symbol": "validate_latest_reference",
+      "qualifiedName": "journal::validation::validate_latest_reference",
+      "signature": "fn validate_latest_reference( operations: &HashMap<&str, &OperationSnapshot>, item: &crate::models::QueueItemRecord, latest_reference_policy: LatestReferencePolicy, ) -> Result<(), AppError>",
+      "sourceDigest": "4b3be7db8eb35d785453e26f9961b591098f6fd4f8078dc68954bb9d22ee87fe",
+      "cfg": [],
+      "callers": [
+        "validate_queue_operation_references"
+      ],
+      "inputs": [
+        "fn validate_latest_reference( operations: &HashMap<&str, &OperationSnapshot>, item: &crate::models::QueueItemRecord, latest_reference_policy: LatestReferencePolicy, ) -> Result<(), AppError>"
+      ],
+      "sideEffects": [
+        "Reject cross-row references and missing required attempts."
+      ],
+      "errors": [
+        "Reject malformed journal data before accepting references."
+      ],
+      "ownership": [
+        "Borrowed records remain local to validation."
+      ],
+      "locks": [
+        "No additional lock in this pure helper."
+      ],
+      "invariants": [
+        "An allowed dangling reference never authorizes a mismatched owner."
+      ],
+      "tests": [
+        "Journal validation and restart tests"
+      ],
+      "evidence": [
+        "src/journal/validation.rs lines 291-320 at 4b3be7db8eb35d785453e26f9961b591098f6fd4f8078dc68954bb9d22ee87fe"
+      ],
+      "purpose": "Resolve the latest attempt under the supplied reference policy.",
+      "output": "Result<(), AppError>",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/journal/validation.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "An allowed dangling reference never authorizes a mismatched owner.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/runtime/release.rs::runtime::release::compare_local_runtime[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/runtime/release.rs",
+      "line": 273,
+      "endLine": 300,
+      "symbol": "compare_local_runtime",
+      "qualifiedName": "runtime::release::compare_local_runtime",
+      "signature": "pub(super) fn compare_local_runtime( local_status: &super::DownloaderRuntimeStatus, latest: &str, ) -> super::DownloaderRuntimeUpdateCheck",
+      "sourceDigest": "e6e53631f89e0599b6d45001fa8b10681319a8d473ea4bb393cb9a8b71086b85",
+      "cfg": [],
+      "callers": [
+        "check_downloader_runtime_update_with_status_cancellable"
+      ],
+      "inputs": [
+        "pub(super) fn compare_local_runtime( local_status: &super::DownloaderRuntimeStatus, latest: &str, ) -> super::DownloaderRuntimeUpdateCheck"
+      ],
+      "sideEffects": [
+        "Return availability and the latest runtime version."
+      ],
+      "errors": [
+        "No new recoverable error channel."
+      ],
+      "ownership": [
+        "The enclosing workflow owns the input and result."
+      ],
+      "locks": [
+        "No additional lock in this pure helper."
+      ],
+      "invariants": [
+        "Repair-required local status takes precedence over version ordering."
+      ],
+      "tests": [
+        "Runtime version and repair tests"
+      ],
+      "evidence": [
+        "src/runtime/release.rs lines 273-300 at e6e53631f89e0599b6d45001fa8b10681319a8d473ea4bb393cb9a8b71086b85"
+      ],
+      "purpose": "Compare the installed or fallback tool version with the release.",
+      "output": "super::DownloaderRuntimeUpdateCheck",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/runtime/release.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Repair-required local status takes precedence over version ordering.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/services/downloads.rs::services::downloads::spawn_download_workers::owned_async_closure#1@119[cfg=all]",
+      "kind": "owned_async_closure",
+      "classification": "production",
+      "file": "src/services/downloads.rs",
+      "line": 119,
+      "endLine": 201,
+      "symbol": "owned_async_closure#1",
+      "qualifiedName": "services::downloads::spawn_download_workers::owned_async_closure#1",
+      "signature": "async move",
+      "sourceDigest": "dd8cb42a0d4506e524d7a8d553b89a0ba3087cbcda9636366e8210b075586e7c",
+      "cfg": [],
+      "ownerCall": "spawn_tracked",
+      "callers": [
+        "services::downloads::spawn_download_workers"
+      ],
+      "inputs": [
+        "Captured state of spawn_download_workers"
+      ],
+      "sideEffects": [
+        "Spawn the fixed worker pool and hand staged work to tracked conversion tasks."
+      ],
+      "errors": [
+        "Report failed publication or processing through the worker result. Staging cleanup errors are diagnostic."
+      ],
+      "ownership": [
+        "Staging responsibility passes from the transfer worker to the tracked conversion only on successful registration."
+      ],
+      "locks": [
+        "WebM staging capacity and the converter semaphore have separate owners."
+      ],
+      "invariants": [
+        "Non-WebM transfers may proceed past saturated WebM slots."
+      ],
+      "tests": [
+        "saturated_webm_staging_preserves_webm_order_without_blocking_other_formats"
+      ],
+      "evidence": [
+        "src/services/downloads.rs lines 119-201 at dd8cb42a0d4506e524d7a8d553b89a0ba3087cbcda9636366e8210b075586e7c"
+      ],
+      "purpose": "Claim transfers while limiting outstanding WebM stages.",
+      "output": "Spawn the fixed worker pool and hand staged work to tracked conversion tasks.",
+      "cancellation": "The conversion job observes cancellation and the tracked owner completes cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/services/downloads.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Non-WebM transfers may proceed past saturated WebM slots."
+    },
+    {
+      "id": "src/services/downloads.rs::services::downloads::wait_for_transfer[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/services/downloads.rs",
+      "line": 206,
+      "endLine": 214,
+      "symbol": "wait_for_transfer",
+      "qualifiedName": "services::downloads::wait_for_transfer",
+      "signature": "async fn wait_for_transfer(store: &StateStore, stages: &tokio::sync::Semaphore)",
+      "sourceDigest": "1557d9c62ae9ff05d75d034844ea96ae7af80c7973c5533f5ad358f5a48805b5",
+      "cfg": [],
+      "callers": [
+        "spawn_download_workers"
+      ],
+      "inputs": [
+        "async fn wait_for_transfer(store: &StateStore, stages: &tokio::sync::Semaphore)"
+      ],
+      "sideEffects": [
+        "Wake workers when a claim may succeed."
+      ],
+      "errors": [
+        "Report failed publication or processing through the worker result. Staging cleanup errors are diagnostic."
+      ],
+      "ownership": [
+        "Staging responsibility passes from the transfer worker to the tracked conversion only on successful registration."
+      ],
+      "locks": [
+        "WebM staging capacity and the converter semaphore have separate owners."
+      ],
+      "invariants": [
+        "A backlog of WebM alone must not cause repeated claims when all slots are taken."
+      ],
+      "tests": [
+        "Pending notification and WebM saturation tests"
+      ],
+      "evidence": [
+        "src/services/downloads.rs lines 206-214 at 1557d9c62ae9ff05d75d034844ea96ae7af80c7973c5533f5ad358f5a48805b5"
+      ],
+      "purpose": "Wait for a transferable row or newly available staging capacity.",
+      "output": "Wake workers when a claim may succeed.",
+      "cancellation": "The conversion job observes cancellation and the tracked owner completes cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/services/downloads.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "A backlog of WebM alone must not cause repeated claims when all slots are taken.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/services/downloads.rs::services::downloads::impl Conversion::schedule[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/services/downloads.rs",
+      "line": 227,
+      "endLine": 248,
+      "symbol": "schedule",
+      "qualifiedName": "services::downloads::impl Conversion::schedule",
+      "signature": "fn schedule(self, slot: Option<tokio::sync::OwnedSemaphorePermit>) -> bool",
+      "sourceDigest": "e13b21b5da11517ca79f7c977529c3a5c6f9d0bf100674e2cf5bc1e89605e7f9",
+      "cfg": [],
+      "callers": [
+        "spawn_download_workers"
+      ],
+      "inputs": [
+        "fn schedule(self, slot: Option<tokio::sync::OwnedSemaphorePermit>) -> bool"
+      ],
+      "sideEffects": [
+        "Return whether a task accepted responsibility for finalization."
+      ],
+      "errors": [
+        "Report failed publication or processing through the worker result. Staging cleanup errors are diagnostic."
+      ],
+      "ownership": [
+        "Staging responsibility passes from the transfer worker to the tracked conversion only on successful registration."
+      ],
+      "locks": [
+        "WebM staging capacity and the converter semaphore have separate owners."
+      ],
+      "invariants": [
+        "If shutdown rejects registration, clean the stage and leave finalization to the caller."
+      ],
+      "tests": [
+        "Lifecycle shutdown and staging cleanup tests"
+      ],
+      "evidence": [
+        "src/services/downloads.rs lines 227-248 at e13b21b5da11517ca79f7c977529c3a5c6f9d0bf100674e2cf5bc1e89605e7f9"
+      ],
+      "purpose": "Transfer ownership of a staged download to a tracked conversion task.",
+      "output": "bool",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/services/downloads.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "If shutdown rejects registration, clean the stage and leave finalization to the caller.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/services/downloads.rs::services::downloads::impl Conversion::schedule::owned_async_closure#1@234[cfg=all]",
+      "kind": "owned_async_closure",
+      "classification": "production",
+      "file": "src/services/downloads.rs",
+      "line": 234,
+      "endLine": 237,
+      "symbol": "owned_async_closure#1",
+      "qualifiedName": "services::downloads::impl Conversion::schedule::owned_async_closure#1",
+      "signature": "async move",
+      "sourceDigest": "8956f36b5abf4158dad06f8160eaf2423a493a582fffb61795ce0e382422e6c7",
+      "cfg": [],
+      "ownerCall": "spawn_tracked",
+      "callers": [
+        "services::downloads::impl Conversion::schedule"
+      ],
+      "inputs": [
+        "Captured state of schedule"
+      ],
+      "sideEffects": [
+        "Return whether a task accepted responsibility for finalization."
+      ],
+      "errors": [
+        "Report failed publication or processing through the worker result. Staging cleanup errors are diagnostic."
+      ],
+      "ownership": [
+        "Staging responsibility passes from the transfer worker to the tracked conversion only on successful registration."
+      ],
+      "locks": [
+        "WebM staging capacity and the converter semaphore have separate owners."
+      ],
+      "invariants": [
+        "If shutdown rejects registration, clean the stage and leave finalization to the caller."
+      ],
+      "tests": [
+        "Lifecycle shutdown and staging cleanup tests"
+      ],
+      "evidence": [
+        "src/services/downloads.rs lines 234-237 at 8956f36b5abf4158dad06f8160eaf2423a493a582fffb61795ce0e382422e6c7"
+      ],
+      "purpose": "Transfer ownership of a staged download to a tracked conversion task.",
+      "output": "Return whether a task accepted responsibility for finalization.",
+      "cancellation": "The conversion job observes cancellation and the tracked owner completes cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/services/downloads.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "If shutdown rejects registration, clean the stage and leave finalization to the caller."
+    },
+    {
+      "id": "src/services/downloads.rs::services::downloads::impl Conversion::run[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/services/downloads.rs",
+      "line": 250,
+      "endLine": 267,
+      "symbol": "run",
+      "qualifiedName": "services::downloads::impl Conversion::run",
+      "signature": "async fn run(self)",
+      "sourceDigest": "861508b7447d2fa7ccf98ab0ed3de12f84979fa77eb24dae49fee28e84444583",
+      "cfg": [],
+      "callers": [
+        "Conversion::schedule"
+      ],
+      "inputs": [
+        "async fn run(self)"
+      ],
+      "sideEffects": [
+        "Clean staging and send one terminal result before unregistering."
+      ],
+      "errors": [
+        "Report failed publication or processing through the worker result. Staging cleanup errors are diagnostic."
+      ],
+      "ownership": [
+        "Staging responsibility passes from the transfer worker to the tracked conversion only on successful registration."
+      ],
+      "locks": [
+        "WebM staging capacity and the converter semaphore have separate owners."
+      ],
+      "invariants": [
+        "A conversion panic is converted to a failed result."
+      ],
+      "tests": [
+        "Lifecycle capacity and finalization tests"
+      ],
+      "evidence": [
+        "src/services/downloads.rs lines 250-267 at 861508b7447d2fa7ccf98ab0ed3de12f84979fa77eb24dae49fee28e84444583"
+      ],
+      "purpose": "Complete or cancel the staged conversion and retire the registered job.",
+      "output": "Clean staging and send one terminal result before unregistering.",
+      "cancellation": "The conversion job observes cancellation and the tracked owner completes cleanup.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/services/downloads.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "A conversion panic is converted to a failed result.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/services/updates.rs::services::updates::impl RecentHealth::reset[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/services/updates.rs",
+      "line": 35,
+      "endLine": 40,
+      "symbol": "reset",
+      "qualifiedName": "services::updates::impl RecentHealth::reset",
+      "signature": "fn reset(&self) -> u64",
+      "sourceDigest": "ad733ba9bf7c0976031087d394d378e1d54a1023f3cf7b45f6cc065266305e9d",
+      "cfg": [],
+      "callers": [
+        "Explicit health checks and runtime maintenance"
+      ],
+      "inputs": [
+        "fn reset(&self) -> u64"
+      ],
+      "sideEffects": [
+        "Advance the health generation and clear the cached value."
+      ],
+      "errors": [
+        "A missing or expired result requires a new probe."
+      ],
+      "ownership": [
+        "The backend holds a status copy. No runtime read lease is cached."
+      ],
+      "locks": [
+        "Short health mutex only during local status access."
+      ],
+      "invariants": [
+        "Generation changes prevent late writes from restoring stale health."
+      ],
+      "tests": [
+        "release_lookup_can_reuse_health_once_until_expiry_or_update"
+      ],
+      "evidence": [
+        "src/services/updates.rs lines 35-40 at ad733ba9bf7c0976031087d394d378e1d54a1023f3cf7b45f6cc065266305e9d"
+      ],
+      "purpose": "Invalidate previous runtime health and in-flight results.",
+      "output": "u64",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/services/updates.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Generation changes prevent late writes from restoring stale health.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/services/updates.rs::services::updates::impl RecentHealth::remember[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/services/updates.rs",
+      "line": 42,
+      "endLine": 47,
+      "symbol": "remember",
+      "qualifiedName": "services::updates::impl RecentHealth::remember",
+      "signature": "fn remember(&self, generation: u64, status: &DownloaderRuntimeStatus)",
+      "sourceDigest": "8564957d3f74563d3031553c4b44f4444fad42fe78ad15515d111ef7822d6b51",
+      "cfg": [],
+      "callers": [
+        "check_downloader_runtime"
+      ],
+      "inputs": [
+        "fn remember(&self, generation: u64, status: &DownloaderRuntimeStatus)"
+      ],
+      "sideEffects": [
+        "Store a cloned status only for the current generation."
+      ],
+      "errors": [
+        "A missing or expired result requires a new probe."
+      ],
+      "ownership": [
+        "The backend holds a status copy. No runtime read lease is cached."
+      ],
+      "locks": [
+        "Short health mutex only during local status access."
+      ],
+      "invariants": [
+        "No tool handle or runtime read lease is retained."
+      ],
+      "tests": [
+        "release_lookup_can_reuse_health_once_until_expiry_or_update"
+      ],
+      "evidence": [
+        "src/services/updates.rs lines 42-47 at 8564957d3f74563d3031553c4b44f4444fad42fe78ad15515d111ef7822d6b51"
+      ],
+      "purpose": "Retain a fresh health result for the paired version lookup.",
+      "output": "Store a cloned status only for the current generation.",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/services/updates.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "No tool handle or runtime read lease is retained.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/services/updates.rs::services::updates::impl RecentHealth::take[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/services/updates.rs",
+      "line": 49,
+      "endLine": 52,
+      "symbol": "take",
+      "qualifiedName": "services::updates::impl RecentHealth::take",
+      "signature": "fn take(&self) -> Option<DownloaderRuntimeStatus>",
+      "sourceDigest": "c13db26b88989364a0d0f7e7cfec2fdf49b3d1454f49d5b7020b9713bd097675",
+      "cfg": [],
+      "callers": [
+        "check_runtime_update"
+      ],
+      "inputs": [
+        "fn take(&self) -> Option<DownloaderRuntimeStatus>"
+      ],
+      "sideEffects": [
+        "Return a recent status or request a new probe."
+      ],
+      "errors": [
+        "A missing or expired result requires a new probe."
+      ],
+      "ownership": [
+        "The backend holds a status copy. No runtime read lease is cached."
+      ],
+      "locks": [
+        "Short health mutex only during local status access."
+      ],
+      "invariants": [
+        "A result older than 30 seconds cannot satisfy another lookup."
+      ],
+      "tests": [
+        "release_lookup_can_reuse_health_once_until_expiry_or_update"
+      ],
+      "evidence": [
+        "src/services/updates.rs lines 49-52 at c13db26b88989364a0d0f7e7cfec2fdf49b3d1454f49d5b7020b9713bd097675"
+      ],
+      "purpose": "Consume the one-use health result while it is fresh.",
+      "output": "Option<DownloaderRuntimeStatus>",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/services/updates.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "A result older than 30 seconds cannot satisfy another lookup.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/services/updates.rs::services::updates::check_downloader_runtime::async_block#1@90[cfg=all]",
+      "kind": "async_block",
+      "classification": "production",
+      "file": "src/services/updates.rs",
+      "line": 90,
+      "endLine": 98,
+      "symbol": "async_block#1",
+      "qualifiedName": "services::updates::check_downloader_runtime::async_block#1",
+      "signature": "async move",
+      "sourceDigest": "218ecc31577b0e33ded7ad9e60f21a45dfb33e7a7af7580d1fb9a35099ef89aa",
+      "cfg": [],
+      "ownerCall": null,
+      "callers": [
+        "services::updates::check_downloader_runtime"
+      ],
+      "inputs": [
+        "Captured state of check_downloader_runtime"
+      ],
+      "sideEffects": [
+        "Publish readiness and remember the completed probe once."
+      ],
+      "errors": [
+        "The owning command handles errors before reporting completion."
+      ],
+      "ownership": [
+        "The backend holds a status copy. No runtime read lease is cached."
+      ],
+      "locks": [
+        "Short health mutex only during local status access."
+      ],
+      "invariants": [
+        "A newer probe or installation invalidates the older result."
+      ],
+      "tests": [
+        "Runtime health and refresh tests"
+      ],
+      "evidence": [
+        "src/services/updates.rs lines 90-98 at 218ecc31577b0e33ded7ad9e60f21a45dfb33e7a7af7580d1fb9a35099ef89aa"
+      ],
+      "purpose": "Probe the tools on every explicit health check.",
+      "output": "Publish readiness and remember the completed probe once.",
+      "cancellation": "The enclosing command or test owns the future and observes shutdown at its existing boundaries.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/services/updates.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "A newer probe or installation invalidates the older result."
+    },
+    {
+      "id": "src/services/updates.rs::services::updates::check_runtime_update::async_block#1@107[cfg=all]",
+      "kind": "async_block",
+      "classification": "production",
+      "file": "src/services/updates.rs",
+      "line": 107,
+      "endLine": 123,
+      "symbol": "async_block#1",
+      "qualifiedName": "services::updates::check_runtime_update::async_block#1",
+      "signature": "async move",
+      "sourceDigest": "cf6e880c79970a5930871daf2be958e7ace1a135fb173d72186c70ed2d061a05",
+      "cfg": [],
+      "ownerCall": null,
+      "callers": [
+        "services::updates::check_runtime_update"
+      ],
+      "inputs": [
+        "Captured state of check_runtime_update"
+      ],
+      "sideEffects": [
+        "Report release availability and update application readiness."
+      ],
+      "errors": [
+        "The owning command handles errors before reporting completion."
+      ],
+      "ownership": [
+        "The backend holds a status copy. No runtime read lease is cached."
+      ],
+      "locks": [
+        "Short health mutex only during local status access."
+      ],
+      "invariants": [
+        "The result is consumed only after release lookup succeeds."
+      ],
+      "tests": [
+        "Runtime refresh and one-use health tests"
+      ],
+      "evidence": [
+        "src/services/updates.rs lines 107-123 at cf6e880c79970a5930871daf2be958e7ace1a135fb173d72186c70ed2d061a05"
+      ],
+      "purpose": "Look up runtime releases using the paired local status when available.",
+      "output": "Report release availability and update application readiness.",
+      "cancellation": "The enclosing command or test owns the future and observes shutdown at its existing boundaries.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/services/updates.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "The result is consumed only after release lookup succeeds."
+    },
+    {
+      "id": "src/services/updates.rs::services::updates::begin_runtime_update::async_block#1@144[cfg=all]",
+      "kind": "async_block",
+      "classification": "production",
+      "file": "src/services/updates.rs",
+      "line": 144,
+      "endLine": 207,
+      "symbol": "async_block#1",
+      "qualifiedName": "services::updates::begin_runtime_update::async_block#1",
+      "signature": "async move",
+      "sourceDigest": "0ae88f4b500e6b296ea68ac9dce46a022d3adcadabb0f1652a5ab4e50b3b09b4",
+      "cfg": [],
+      "ownerCall": null,
+      "callers": [
+        "services::updates::begin_runtime_update"
+      ],
+      "inputs": [
+        "Captured state of begin_runtime_update"
+      ],
+      "sideEffects": [
+        "Run tracked maintenance and finalize the update operation."
+      ],
+      "errors": [
+        "The owning command handles errors before reporting completion."
+      ],
+      "ownership": [
+        "The backend holds a status copy. No runtime read lease is cached."
+      ],
+      "locks": [
+        "Short health mutex only during local status access."
+      ],
+      "invariants": [
+        "A failed or cancelled installation also invalidates prior health."
+      ],
+      "tests": [
+        "Runtime update and maintenance lifecycle tests"
+      ],
+      "evidence": [
+        "src/services/updates.rs lines 144-207 at 0ae88f4b500e6b296ea68ac9dce46a022d3adcadabb0f1652a5ab4e50b3b09b4"
+      ],
+      "purpose": "Invalidate health before and after an admitted installation.",
+      "output": "Run tracked maintenance and finalize the update operation.",
+      "cancellation": "The enclosing command or test owns the future and observes shutdown at its existing boundaries.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/services/updates.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "A failed or cancelled installation also invalidates prior health."
+    },
+    {
+      "id": "src/services/updates.rs::services::updates::begin_runtime_update::owned_async_closure#1@157[cfg=all]",
+      "kind": "owned_async_closure",
+      "classification": "production",
+      "file": "src/services/updates.rs",
+      "line": 157,
+      "endLine": 205,
+      "symbol": "owned_async_closure#1",
+      "qualifiedName": "services::updates::begin_runtime_update::owned_async_closure#1",
+      "signature": "async move",
+      "sourceDigest": "2e4d7a712dd38511fcb5825f8be2b9226b7262a49255143ce14f50ed062f3e1a",
+      "cfg": [],
+      "ownerCall": "spawn",
+      "callers": [
+        "services::updates::begin_runtime_update"
+      ],
+      "inputs": [
+        "Captured state of begin_runtime_update"
+      ],
+      "sideEffects": [
+        "Run tracked maintenance and finalize the update operation."
+      ],
+      "errors": [
+        "The owning command handles errors before reporting completion."
+      ],
+      "ownership": [
+        "The backend holds a status copy. No runtime read lease is cached."
+      ],
+      "locks": [
+        "Short health mutex only during local status access."
+      ],
+      "invariants": [
+        "A failed or cancelled installation also invalidates prior health."
+      ],
+      "tests": [
+        "Runtime update and maintenance lifecycle tests"
+      ],
+      "evidence": [
+        "src/services/updates.rs lines 157-205 at 2e4d7a712dd38511fcb5825f8be2b9226b7262a49255143ce14f50ed062f3e1a"
+      ],
+      "purpose": "Invalidate health before and after an admitted installation.",
+      "output": "Run tracked maintenance and finalize the update operation.",
+      "cancellation": "The enclosing command or test owns the future and observes shutdown at its existing boundaries.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/services/updates.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "A failed or cancelled installation also invalidates prior health."
+    },
+    {
+      "id": "src/services/updates/tests.rs::services::updates::tests::release_lookup_can_reuse_health_once_until_expiry_or_update[cfg=all(test, windows)]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/services/updates/tests.rs",
+      "line": 207,
+      "endLine": 230,
+      "symbol": "release_lookup_can_reuse_health_once_until_expiry_or_update",
+      "qualifiedName": "services::updates::tests::release_lookup_can_reuse_health_once_until_expiry_or_update",
+      "signature": "fn release_lookup_can_reuse_health_once_until_expiry_or_update()",
+      "sourceDigest": "5eb90b727eaacc73f7ab0a3e6f5855177a7c435d83cb9c2b4291efaf3c247723",
+      "cfg": [
+        "all(test, windows)"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "fn release_lookup_can_reuse_health_once_until_expiry_or_update()"
+      ],
+      "sideEffects": [
+        "Run the regression assertions on isolated fixture state."
+      ],
+      "errors": [
+        "A violated assertion fails this test."
+      ],
+      "ownership": [
+        "The test owns its fixtures."
+      ],
+      "locks": [
+        "No new shared lock is held across external work."
+      ],
+      "invariants": [
+        "Release lookup can reuse health once until expiry or update."
+      ],
+      "tests": [
+        "services::updates::tests::release_lookup_can_reuse_health_once_until_expiry_or_update"
+      ],
+      "evidence": [
+        "src/services/updates/tests.rs lines 207-230 at 5eb90b727eaacc73f7ab0a3e6f5855177a7c435d83cb9c2b4291efaf3c247723"
+      ],
+      "purpose": "Exercise release lookup can reuse health once until expiry or update.",
+      "output": "Run the regression assertions on isolated fixture state.",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/services/updates/tests.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Release lookup can reuse health once until expiry or update.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/operation.rs::state::operation::impl StateStore::mark_cancelling[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/state/operation.rs",
+      "line": 101,
+      "endLine": 130,
+      "symbol": "mark_cancelling",
+      "qualifiedName": "state::operation::impl StateStore::mark_cancelling",
+      "signature": "pub(crate) async fn mark_cancelling( &self, id: &str, take_pending: bool, ) -> Result<(StateDelta, bool), AppError>",
+      "sourceDigest": "c8f7f7f6dcf9c6fd9af2cb63e4cc7b8bdc970e37a858c94b6a0ceaff100e3ad5",
+      "cfg": [],
+      "callers": [
+        "Single-operation cancellation and request_cancellation"
+      ],
+      "inputs": [
+        "pub(crate) async fn mark_cancelling( &self, id: &str, take_pending: bool, ) -> Result<(StateDelta, bool), AppError>"
+      ],
+      "sideEffects": [
+        "Return the delta and whether this caller owns pending finalization."
+      ],
+      "errors": [
+        "Return a state error before publishing an invalid mutation."
+      ],
+      "ownership": [
+        "Pending entries have one finalization owner."
+      ],
+      "locks": [
+        "No new shared lock is held across external work."
+      ],
+      "invariants": [
+        "Workers cannot claim the same pending operation after cancellation."
+      ],
+      "tests": [
+        "pending_cancellation_assigns_one_finalizer_before_next_claim"
+      ],
+      "evidence": [
+        "src/state/operation.rs lines 101-130 at c8f7f7f6dcf9c6fd9af2cb63e4cc7b8bdc970e37a858c94b6a0ceaff100e3ad5"
+      ],
+      "purpose": "Mark an operation and optionally remove it from the pending queues under one gate.",
+      "output": "Result<(StateDelta, bool), AppError>",
+      "cancellation": "Cancellation before the ownership handoff leaves finalization with the current owner.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/state/operation.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Workers cannot claim the same pending operation after cancellation.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/pending.rs::state::pending::impl StateStore::wait_pending_available[cfg=test]",
+      "kind": "method",
+      "classification": "test_support",
+      "file": "src/state/pending.rs",
+      "line": 47,
+      "endLine": 49,
+      "symbol": "wait_pending_available",
+      "qualifiedName": "state::pending::impl StateStore::wait_pending_available",
+      "signature": "pub async fn wait_pending_available(&self)",
+      "sourceDigest": "57b79808379fc2c25f14915769237a24a058c59ed95139cc5b25bc5360768169",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Scheduler test fixtures"
+      ],
+      "inputs": [
+        "pub async fn wait_pending_available(&self)"
+      ],
+      "sideEffects": [
+        "Wait for any queued transfer."
+      ],
+      "errors": [
+        "Absent or ineligible records do not yield work."
+      ],
+      "ownership": [
+        "Pending entries have one finalization owner."
+      ],
+      "locks": [
+        "Mutating claims run inside the state mutation gate. Readiness checks hold no guard across waits."
+      ],
+      "invariants": [
+        "The production filter remains in wait_transfer."
+      ],
+      "tests": [
+        "Pending notification tests"
+      ],
+      "evidence": [
+        "src/state/pending.rs lines 47-49 at 57b79808379fc2c25f14915769237a24a058c59ed95139cc5b25bc5360768169"
+      ],
+      "purpose": "Expose unrestricted pending notifications to tests.",
+      "output": "Wait for any queued transfer.",
+      "cancellation": "Cancellation before the ownership handoff leaves finalization with the current owner.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/pending.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "The production filter remains in wait_transfer.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/pending.rs::state::pending::impl StateStore::wait_transfer[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/state/pending.rs",
+      "line": 51,
+      "endLine": 64,
+      "symbol": "wait_transfer",
+      "qualifiedName": "state::pending::impl StateStore::wait_transfer",
+      "signature": "pub(crate) async fn wait_transfer(&self, allow_webm: bool)",
+      "sourceDigest": "02b763f6fc1b7f23082ece049fda67f3b96ee140a52e6965c397dae672c4d725",
+      "cfg": [],
+      "callers": [
+        "wait_for_transfer"
+      ],
+      "inputs": [
+        "pub(crate) async fn wait_transfer(&self, allow_webm: bool)"
+      ],
+      "sideEffects": [
+        "Return when a matching row exists or continue waiting for notification."
+      ],
+      "errors": [
+        "Absent or ineligible records do not yield work."
+      ],
+      "ownership": [
+        "Pending entries have one finalization owner."
+      ],
+      "locks": [
+        "Mutating claims run inside the state mutation gate. Readiness checks hold no guard across waits."
+      ],
+      "invariants": [
+        "Subscribe before testing readiness to avoid missed notifications."
+      ],
+      "tests": [
+        "Pending notification and WebM saturation tests"
+      ],
+      "evidence": [
+        "src/state/pending.rs lines 51-64 at 02b763f6fc1b7f23082ece049fda67f3b96ee140a52e6965c397dae672c4d725"
+      ],
+      "purpose": "Wait for pending work that fits available staging capacity.",
+      "output": "Return when a matching row exists or continue waiting for notification.",
+      "cancellation": "Cancellation before the ownership handoff leaves finalization with the current owner.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/state/pending.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Subscribe before testing readiness to avoid missed notifications.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/pending.rs::state::pending::impl StateStore::take_next_pending[cfg=test]",
+      "kind": "method",
+      "classification": "test_support",
+      "file": "src/state/pending.rs",
+      "line": 67,
+      "endLine": 69,
+      "symbol": "take_next_pending",
+      "qualifiedName": "state::pending::impl StateStore::take_next_pending",
+      "signature": "pub async fn take_next_pending(&self) -> Option<QueuedDownload>",
+      "sourceDigest": "2ee2d5bb7cb2df2056beece419ee9c92b2b8a2a2525b98f8c2ef7ed6f6479d0b",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "State and lifecycle test fixtures"
+      ],
+      "inputs": [
+        "pub async fn take_next_pending(&self) -> Option<QueuedDownload>"
+      ],
+      "sideEffects": [
+        "Return a pending row if available."
+      ],
+      "errors": [
+        "Absent or ineligible records do not yield work."
+      ],
+      "ownership": [
+        "Pending entries have one finalization owner."
+      ],
+      "locks": [
+        "Mutating claims run inside the state mutation gate. Readiness checks hold no guard across waits."
+      ],
+      "invariants": [
+        "Production filtering stays in take_transfer."
+      ],
+      "tests": [
+        "Queue access and cancellation tests"
+      ],
+      "evidence": [
+        "src/state/pending.rs lines 67-69 at 2ee2d5bb7cb2df2056beece419ee9c92b2b8a2a2525b98f8c2ef7ed6f6479d0b"
+      ],
+      "purpose": "Expose unrestricted claims to tests and the soak harness.",
+      "output": "Option<QueuedDownload>",
+      "cancellation": "Cancellation before the ownership handoff leaves finalization with the current owner.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/pending.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Production filtering stays in take_transfer.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/pending.rs::state::pending::impl StateStore::take_transfer[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/state/pending.rs",
+      "line": 71,
+      "endLine": 85,
+      "symbol": "take_transfer",
+      "qualifiedName": "state::pending::impl StateStore::take_transfer",
+      "signature": "pub(crate) async fn take_transfer(&self, allow_webm: bool) -> Option<QueuedDownload>",
+      "sourceDigest": "1fcd2e7a65a160e0b28cc52e0f53518392f6597ea9059bdc1fc7978f766752ff",
+      "cfg": [],
+      "callers": [
+        "Transfer workers"
+      ],
+      "inputs": [
+        "pub(crate) async fn take_transfer(&self, allow_webm: bool) -> Option<QueuedDownload>"
+      ],
+      "sideEffects": [
+        "Remove exactly one eligible pending identifier and snapshot its row."
+      ],
+      "errors": [
+        "Absent or ineligible records do not yield work."
+      ],
+      "ownership": [
+        "Pending entries have one finalization owner."
+      ],
+      "locks": [
+        "Mutating claims run inside the state mutation gate. Readiness checks hold no guard across waits."
+      ],
+      "invariants": [
+        "Skipped WebM rows retain their relative order."
+      ],
+      "tests": [
+        "saturated_webm_staging_preserves_webm_order_without_blocking_other_formats"
+      ],
+      "evidence": [
+        "src/state/pending.rs lines 71-85 at 1fcd2e7a65a160e0b28cc52e0f53518392f6597ea9059bdc1fc7978f766752ff"
+      ],
+      "purpose": "Claim the first queued transfer eligible for current capacity.",
+      "output": "Option<QueuedDownload>",
+      "cancellation": "Cancellation before the ownership handoff leaves finalization with the current owner.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/state/pending.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Skipped WebM rows retain their relative order.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/pending.rs::state::pending::impl StateStore::take_next_preparation[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/state/pending.rs",
+      "line": 99,
+      "endLine": 103,
+      "symbol": "take_next_preparation",
+      "qualifiedName": "state::pending::impl StateStore::take_next_preparation",
+      "signature": "pub async fn take_next_preparation(&self) -> Option<QueuedDownload>",
+      "sourceDigest": "9de5456a05db4e7dc603641e1d323523e23603262e6e17855a0dbed16b1bd0a3",
+      "cfg": [],
+      "callers": [
+        "Preparation workers"
+      ],
+      "inputs": [
+        "pub async fn take_next_preparation(&self) -> Option<QueuedDownload>"
+      ],
+      "sideEffects": [
+        "Return a preparation row or no work."
+      ],
+      "errors": [
+        "Absent or ineligible records do not yield work."
+      ],
+      "ownership": [
+        "Pending entries have one finalization owner."
+      ],
+      "locks": [
+        "Mutating claims run inside the state mutation gate. Readiness checks hold no guard across waits."
+      ],
+      "invariants": [
+        "Transfer capacity does not restrict inspection claims."
+      ],
+      "tests": [
+        "Preparation and removal tests"
+      ],
+      "evidence": [
+        "src/state/pending.rs lines 99-103 at 9de5456a05db4e7dc603641e1d323523e23603262e6e17855a0dbed16b1bd0a3"
+      ],
+      "purpose": "Take the next queued inspection under the mutation gate.",
+      "output": "Option<QueuedDownload>",
+      "cancellation": "Cancellation before the ownership handoff leaves finalization with the current owner.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/state/pending.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Transfer capacity does not restrict inspection claims.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/pending.rs::state::pending::impl StateStore::cancel_pending[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/state/pending.rs",
+      "line": 105,
+      "endLine": 111,
+      "symbol": "cancel_pending",
+      "qualifiedName": "state::pending::impl StateStore::cancel_pending",
+      "signature": "pub async fn cancel_pending(&self, operation_id: &str) -> bool",
+      "sourceDigest": "e6d176848df8240b49baf411e0b1e30a5514de55d4941d36517fa4c6968c75fc",
+      "cfg": [],
+      "callers": [
+        "Pending work cancellation"
+      ],
+      "inputs": [
+        "pub async fn cancel_pending(&self, operation_id: &str) -> bool"
+      ],
+      "sideEffects": [
+        "Return whether pending ownership was obtained."
+      ],
+      "errors": [
+        "Absent or ineligible records do not yield work."
+      ],
+      "ownership": [
+        "Pending entries have one finalization owner."
+      ],
+      "locks": [
+        "Mutating claims run inside the state mutation gate. Readiness checks hold no guard across waits."
+      ],
+      "invariants": [
+        "Both queues are checked during the same mutation."
+      ],
+      "tests": [
+        "Cancellation and pending queue tests"
+      ],
+      "evidence": [
+        "src/state/pending.rs lines 105-111 at e6d176848df8240b49baf411e0b1e30a5514de55d4941d36517fa4c6968c75fc"
+      ],
+      "purpose": "Remove an operation identifier from either pending queue.",
+      "output": "bool",
+      "cancellation": "Cancellation before the ownership handoff leaves finalization with the current owner.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/state/pending.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Both queues are checked during the same mutation.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/pending.rs::state::pending::impl StateStore::take_pending_preparations[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/state/pending.rs",
+      "line": 113,
+      "endLine": 130,
+      "symbol": "take_pending_preparations",
+      "qualifiedName": "state::pending::impl StateStore::take_pending_preparations",
+      "signature": "pub(crate) async fn take_pending_preparations( &self, ids: &[String], ) -> Result<Vec<String>, AppError>",
+      "sourceDigest": "43f64ae4268fa01cfdb04fd265daca00ef228278624b873c3eb6f5f75ef53208",
+      "cfg": [],
+      "callers": [
+        "Queue removal service"
+      ],
+      "inputs": [
+        "pub(crate) async fn take_pending_preparations( &self, ids: &[String], ) -> Result<Vec<String>, AppError>"
+      ],
+      "sideEffects": [
+        "Return the claimed subset in pending order."
+      ],
+      "errors": [
+        "Return a state error before publishing an invalid mutation."
+      ],
+      "ownership": [
+        "Pending entries have one finalization owner."
+      ],
+      "locks": [
+        "Mutating claims run inside the state mutation gate. Readiness checks hold no guard across waits."
+      ],
+      "invariants": [
+        "Already claimed inspections must not be finalized by this batch."
+      ],
+      "tests": [
+        "bulk_removal_reserves_only_pending_preparations"
+      ],
+      "evidence": [
+        "src/state/pending.rs lines 113-130 at 43f64ae4268fa01cfdb04fd265daca00ef228278624b873c3eb6f5f75ef53208"
+      ],
+      "purpose": "Reserve the requested pending inspections in one traversal.",
+      "output": "Result<Vec<String>, AppError>",
+      "cancellation": "Cancellation before the ownership handoff leaves finalization with the current owner.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/state/pending.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Already claimed inspections must not be finalized by this batch.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/pending.rs::state::pending::take_preparation[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/state/pending.rs",
+      "line": 277,
+      "endLine": 298,
+      "symbol": "take_preparation",
+      "qualifiedName": "state::pending::take_preparation",
+      "signature": "fn take_preparation(state: &mut StateData) -> Option<QueuedDownload>",
+      "sourceDigest": "c8dd71b732c58ebb3790a8441a74a665e9dcbe7bc7920bfcc27deb3cb91ab6c7",
+      "cfg": [],
+      "callers": [
+        "take_next_preparation"
+      ],
+      "inputs": [
+        "fn take_preparation(state: &mut StateData) -> Option<QueuedDownload>"
+      ],
+      "sideEffects": [
+        "Return a snapshot of the row and its operation identifier."
+      ],
+      "errors": [
+        "Absent or ineligible records do not yield work."
+      ],
+      "ownership": [
+        "Pending entries have one finalization owner."
+      ],
+      "locks": [
+        "Mutating claims run inside the state mutation gate. Readiness checks hold no guard across waits."
+      ],
+      "invariants": [
+        "Only queued inspection work enters the preparation pool."
+      ],
+      "tests": [
+        "Preparation worker tests"
+      ],
+      "evidence": [
+        "src/state/pending.rs lines 277-298 at c8dd71b732c58ebb3790a8441a74a665e9dcbe7bc7920bfcc27deb3cb91ab6c7"
+      ],
+      "purpose": "Select the next valid queued inspection.",
+      "output": "Option<QueuedDownload>",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/state/pending.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Only queued inspection work enters the preparation pool.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/pending.rs::state::pending::remove_operation[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/state/pending.rs",
+      "line": 306,
+      "endLine": 309,
+      "symbol": "remove_operation",
+      "qualifiedName": "state::pending::remove_operation",
+      "signature": "pub(super) fn remove_operation(state: &mut StateData, id: &str) -> bool",
+      "sourceDigest": "1069bbc79a5f5b0d7a0e951c6a83b1690011f3058d3a5180dc575380b7eb9624",
+      "cfg": [],
+      "callers": [
+        "mark_cancelling and cancel_pending"
+      ],
+      "inputs": [
+        "pub(super) fn remove_operation(state: &mut StateData, id: &str) -> bool"
+      ],
+      "sideEffects": [
+        "Report whether any pending identifier was removed."
+      ],
+      "errors": [
+        "Absent or ineligible records do not yield work."
+      ],
+      "ownership": [
+        "Pending entries have one finalization owner."
+      ],
+      "locks": [
+        "Mutating claims run inside the state mutation gate. Readiness checks hold no guard across waits."
+      ],
+      "invariants": [
+        "Both queues are checked even if the first contains the identifier."
+      ],
+      "tests": [
+        "Cancellation ownership tests"
+      ],
+      "evidence": [
+        "src/state/pending.rs lines 306-309 at 1069bbc79a5f5b0d7a0e951c6a83b1690011f3058d3a5180dc575380b7eb9624"
+      ],
+      "purpose": "Remove matching identifiers from both pending queues.",
+      "output": "bool",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/state/pending.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Both queues are checked even if the first contains the identifier.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/playlist.rs::state::playlist::plan_rows[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/state/playlist.rs",
+      "line": 141,
+      "endLine": 189,
+      "symbol": "plan_rows",
+      "qualifiedName": "state::playlist::plan_rows",
+      "signature": "fn plan_rows( state: &StateData, input: &AddQueueItemInput, playlist: PlaylistInfo, ) -> Result<AdmissionPlan, AppError>",
+      "sourceDigest": "b42d258d35c67de660225cf10edc3d2325398445740fbf2ae00e0c39b9d23a95",
+      "cfg": [],
+      "callers": [
+        "Playlist admission"
+      ],
+      "inputs": [
+        "fn plan_rows( state: &StateData, input: &AddQueueItemInput, playlist: PlaylistInfo, ) -> Result<AdmissionPlan, AppError>"
+      ],
+      "sideEffects": [
+        "Return new unique rows and the skipped count."
+      ],
+      "errors": [
+        "Return a state error before publishing an invalid mutation."
+      ],
+      "ownership": [
+        "The enclosing workflow owns the input and result."
+      ],
+      "locks": [
+        "No new shared lock is held across external work."
+      ],
+      "invariants": [
+        "URL, entry ID and extractor distinguish playlist entries."
+      ],
+      "tests": [
+        "Playlist duplicate detection tests"
+      ],
+      "evidence": [
+        "src/state/playlist.rs lines 141-189 at b42d258d35c67de660225cf10edc3d2325398445740fbf2ae00e0c39b9d23a95"
+      ],
+      "purpose": "Index existing media identities before planning playlist admission.",
+      "output": "Result<AdmissionPlan, AppError>",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/state/playlist.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "URL, entry ID and extractor distinguish playlist entries.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/reducers.rs::state::reducers::pending_download_index[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/state/reducers.rs",
+      "line": 286,
+      "endLine": 297,
+      "symbol": "pending_download_index",
+      "qualifiedName": "state::reducers::pending_download_index",
+      "signature": "pub(super) fn pending_download_index(state: &StateData, allow_webm: bool) -> Option<usize>",
+      "sourceDigest": "10671b355e7aafa0a488b196151d9aba479291c68e83d62f0cf905d41cef659d",
+      "cfg": [],
+      "callers": [
+        "wait_transfer and take_transfer"
+      ],
+      "inputs": [
+        "pub(super) fn pending_download_index(state: &StateData, allow_webm: bool) -> Option<usize>"
+      ],
+      "sideEffects": [
+        "Return a pending position or no eligible transfer."
+      ],
+      "errors": [
+        "The caller handles an absent or invalid value."
+      ],
+      "ownership": [
+        "The enclosing workflow owns the input and result."
+      ],
+      "locks": [
+        "No new shared lock is held across external work."
+      ],
+      "invariants": [
+        "Queued state and an existing row are required."
+      ],
+      "tests": [
+        "WebM order and pending notification tests"
+      ],
+      "evidence": [
+        "src/state/reducers.rs lines 286-297 at 10671b355e7aafa0a488b196151d9aba479291c68e83d62f0cf905d41cef659d"
+      ],
+      "purpose": "Locate the first transfer allowed by staging capacity.",
+      "output": "Option<usize>",
+      "cancellation": "No suspension point.",
+      "findingStatus": "resolved",
+      "disposition": "fix",
+      "destination": "src/state/reducers.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Queued state and an existing row are required.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/playlist_tests.rs::state::tests::playlist_tests::full_playlist_receipt_and_history_survive_download_all_and_restart[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/playlist_tests.rs",
+      "line": 973,
+      "endLine": 1012,
+      "symbol": "full_playlist_receipt_and_history_survive_download_all_and_restart",
+      "qualifiedName": "state::tests::playlist_tests::full_playlist_receipt_and_history_survive_download_all_and_restart",
+      "signature": "async fn full_playlist_receipt_and_history_survive_download_all_and_restart()",
+      "sourceDigest": "5e52b0b8dd924e4e6ff6e1bf2ebe42bee64d47a0ec60d1ba3fad9445fc8e2ddf",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "async fn full_playlist_receipt_and_history_survive_download_all_and_restart()"
+      ],
+      "sideEffects": [
+        "Run the regression assertions on isolated fixture state."
+      ],
+      "errors": [
+        "A violated assertion fails this test."
+      ],
+      "ownership": [
+        "The test owns its fixtures."
+      ],
+      "locks": [
+        "No new shared lock is held across external work."
+      ],
+      "invariants": [
+        "Full playlist receipt and history survive download all and restart."
+      ],
+      "tests": [
+        "state::tests::playlist_tests::full_playlist_receipt_and_history_survive_download_all_and_restart"
+      ],
+      "evidence": [
+        "src/state/tests/playlist_tests.rs lines 973-1012 at 5e52b0b8dd924e4e6ff6e1bf2ebe42bee64d47a0ec60d1ba3fad9445fc8e2ddf"
+      ],
+      "purpose": "Exercise full playlist receipt and history survive download all and restart.",
+      "output": "Run the regression assertions on isolated fixture state.",
+      "cancellation": "The enclosing command or test owns the future and observes shutdown at its existing boundaries.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/playlist_tests.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Full playlist receipt and history survive download all and restart.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/playlist_tests.rs::state::tests::playlist_tests::bulk_removal_reserves_only_pending_preparations[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/playlist_tests.rs",
+      "line": 1015,
+      "endLine": 1029,
+      "symbol": "bulk_removal_reserves_only_pending_preparations",
+      "qualifiedName": "state::tests::playlist_tests::bulk_removal_reserves_only_pending_preparations",
+      "signature": "async fn bulk_removal_reserves_only_pending_preparations()",
+      "sourceDigest": "3205071484e0c8d53a63c61eee41cd044b07013e408b42421e6cfa940a7be554",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "async fn bulk_removal_reserves_only_pending_preparations()"
+      ],
+      "sideEffects": [
+        "Run the regression assertions on isolated fixture state."
+      ],
+      "errors": [
+        "A violated assertion fails this test."
+      ],
+      "ownership": [
+        "The test owns its fixtures."
+      ],
+      "locks": [
+        "No new shared lock is held across external work."
+      ],
+      "invariants": [
+        "Bulk removal reserves only pending preparations."
+      ],
+      "tests": [
+        "state::tests::playlist_tests::bulk_removal_reserves_only_pending_preparations"
+      ],
+      "evidence": [
+        "src/state/tests/playlist_tests.rs lines 1015-1029 at 3205071484e0c8d53a63c61eee41cd044b07013e408b42421e6cfa940a7be554"
+      ],
+      "purpose": "Exercise bulk removal reserves only pending preparations.",
+      "output": "Run the regression assertions on isolated fixture state.",
+      "cancellation": "The enclosing command or test owns the future and observes shutdown at its existing boundaries.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/playlist_tests.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Bulk removal reserves only pending preparations.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/queue_access_tests.rs::state::tests::queue_access_tests::pending_cancellation_assigns_one_finalizer_before_next_claim[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/queue_access_tests.rs",
+      "line": 133,
+      "endLine": 158,
+      "symbol": "pending_cancellation_assigns_one_finalizer_before_next_claim",
+      "qualifiedName": "state::tests::queue_access_tests::pending_cancellation_assigns_one_finalizer_before_next_claim",
+      "signature": "async fn pending_cancellation_assigns_one_finalizer_before_next_claim()",
+      "sourceDigest": "f57977653be7c4a5bba99b70d3d9f647f44a36656d1535e02f0dfaaec0d59bc2",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "async fn pending_cancellation_assigns_one_finalizer_before_next_claim()"
+      ],
+      "sideEffects": [
+        "Run the regression assertions on isolated fixture state."
+      ],
+      "errors": [
+        "A violated assertion fails this test."
+      ],
+      "ownership": [
+        "The test owns its fixtures."
+      ],
+      "locks": [
+        "No new shared lock is held across external work."
+      ],
+      "invariants": [
+        "Pending cancellation assigns one finalizer before next claim."
+      ],
+      "tests": [
+        "state::tests::queue_access_tests::pending_cancellation_assigns_one_finalizer_before_next_claim"
+      ],
+      "evidence": [
+        "src/state/tests/queue_access_tests.rs lines 133-158 at f57977653be7c4a5bba99b70d3d9f647f44a36656d1535e02f0dfaaec0d59bc2"
+      ],
+      "purpose": "Exercise pending cancellation assigns one finalizer before next claim.",
+      "output": "Run the regression assertions on isolated fixture state.",
+      "cancellation": "The enclosing command or test owns the future and observes shutdown at its existing boundaries.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/queue_access_tests.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Pending cancellation assigns one finalizer before next claim.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/queue_access_tests.rs::state::tests::queue_access_tests::saturated_webm_staging_preserves_webm_order_without_blocking_other_formats[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/queue_access_tests.rs",
+      "line": 161,
+      "endLine": 189,
+      "symbol": "saturated_webm_staging_preserves_webm_order_without_blocking_other_formats",
+      "qualifiedName": "state::tests::queue_access_tests::saturated_webm_staging_preserves_webm_order_without_blocking_other_formats",
+      "signature": "async fn saturated_webm_staging_preserves_webm_order_without_blocking_other_formats()",
+      "sourceDigest": "39b5c4c664444c57ddf728c498c7c098adce46a9fb6d3cc2b89c37fe3e3ab938",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "async fn saturated_webm_staging_preserves_webm_order_without_blocking_other_formats()"
+      ],
+      "sideEffects": [
+        "Run the regression assertions on isolated fixture state."
+      ],
+      "errors": [
+        "A violated assertion fails this test."
+      ],
+      "ownership": [
+        "The test owns its fixtures."
+      ],
+      "locks": [
+        "No new shared lock is held across external work."
+      ],
+      "invariants": [
+        "Saturated webm staging preserves webm order without blocking other formats."
+      ],
+      "tests": [
+        "state::tests::queue_access_tests::saturated_webm_staging_preserves_webm_order_without_blocking_other_formats"
+      ],
+      "evidence": [
+        "src/state/tests/queue_access_tests.rs lines 161-189 at 39b5c4c664444c57ddf728c498c7c098adce46a9fb6d3cc2b89c37fe3e3ab938"
+      ],
+      "purpose": "Exercise saturated webm staging preserves webm order without blocking other formats.",
+      "output": "Run the regression assertions on isolated fixture state.",
+      "cancellation": "The enclosing command or test owns the future and observes shutdown at its existing boundaries.",
+      "findingStatus": "resolved",
+      "disposition": "test_only",
+      "destination": "src/state/tests/queue_access_tests.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-12T02:05:58Z",
+      "status": "reviewed",
+      "notes": "Saturated webm staging preserves webm order without blocking other formats.",
+      "ownerCall": null
+    }
+  ]
+}

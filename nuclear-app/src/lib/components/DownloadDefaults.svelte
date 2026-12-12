@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { audioFormats, videoFormats } from '$lib/frontend-types';
+  import { audioFormats, defaultQualities, videoFormats } from '$lib/frontend-types';
   import {
     getPathBasename,
     type SettingsDiagnosticsState
@@ -22,13 +22,11 @@
   <div class="setting">
     <label for="quality">Default quality</label>
     <select id="quality" bind:value={state.globalQuality} onchange={onQuality}>
-      <option value="best">Best</option>
-      <option value="2160p">4K</option>
-      <option value="1440p">1440p</option>
-      <option value="1080p">1080p</option>
-      <option value="720p">720p</option>
-      <option value="480p">480p</option>
-      <option value="360p">360p</option>
+      {#each defaultQualities as quality (quality)}
+        <option value={quality}
+          >{quality === 'best' ? 'Best' : quality === '2160p' ? '4K' : quality}</option
+        >
+      {/each}
     </select>
   </div>
   <div class="setting">
@@ -50,6 +48,7 @@
     <label for="outdir">Save to</label>
     <button
       id="outdir"
+      disabled={state.outputDirChanging}
       class="folder-picker"
       onclick={browseOutputDir}
       title={state.outputDir}

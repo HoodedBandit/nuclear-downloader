@@ -216,14 +216,7 @@ pub fn diagnostic_summary() -> String {
             resolve_tool_lease(tool.name)
                 .ok()
                 .flatten()
-                .map(|resolution| {
-                    format!(
-                        "{}={} ({})",
-                        tool.name,
-                        resolution.path.display(),
-                        resolution.source
-                    )
-                })
+                .map(|resolution| resolution.diagnostic_summary(tool.name))
                 .unwrap_or_else(|| format!("{}=missing", tool.name))
         })
         .collect::<Vec<_>>()
@@ -381,6 +374,7 @@ pub(crate) async fn check_downloader_runtime_cancellable(
 
 pub(crate) async fn check_downloader_runtime_update_with_status_cancellable(
     cancellation: CancellationToken,
+    take_health: impl FnOnce() -> Option<DownloaderRuntimeStatus>,
 ) -> Result<(DownloaderRuntimeUpdateCheck, DownloaderRuntimeStatus), String> {
     let latest = tokio::select! {
         biased;
@@ -393,29 +387,14 @@ pub(crate) async fn check_downloader_runtime_update_with_status_cancellable(
         "No downloader runtime bundle was found on the latest GitHub Release.".to_string()
     })?;
 
-    let local_status = check_downloader_runtime_cancellable(cancellation).await?;
-    let local_version = local_status.runtime_version.clone().or_else(|| {
-        local_status
-            .tools
-            .iter()
-            .find(|tool| tool.name == "yt-dlp" && tool.available)
-            .and_then(|tool| tool.version.clone())
-    });
-    let update_available = local_status.state == DownloaderRuntimeState::RepairRequired
-        || local_version
-            .as_deref()
-            .map(|version| version_sort_key(version) < version_sort_key(&latest.version))
-            .unwrap_or(true);
-
-    let update = DownloaderRuntimeUpdateCheck {
-        update_available,
-        latest_runtime_version: Some(latest.version.clone()),
-        message: Some(if update_available {
-            format!("Downloader runtime {} is available.", latest.version)
-        } else {
-            "Downloader runtime is current.".to_string()
-        }),
+    if cancellation.is_cancelled() {
+        return Err("Runtime update check was cancelled during shutdown.".into());
+    }
+    let local_status = match take_health() {
+        Some(status) => status,
+        None => check_downloader_runtime_cancellable(cancellation).await?,
     };
+    let update = release::compare_local_runtime(&local_status, &latest.version);
     Ok((update, local_status))
 }
 

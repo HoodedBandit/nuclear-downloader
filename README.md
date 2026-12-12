@@ -6,8 +6,9 @@ A Windows desktop app for downloading video and audio from YouTube, X, and other
 sites supported by yt-dlp. Paste a link, choose the items, format, and quality,
 then download to your chosen folder.
 
-**Meet Clarity in 0.7.9:** a completely redesigned interface, carefully matched
-light and dark themes, a new Nuclear icon, and a substantial refactor underneath.
+**Faster playlists in 0.7.10.** Queue updates were about **41.7× faster** in
+our 1,000-item playlist benchmark, with median processing time down from
+3.79 seconds to 91 milliseconds.
 
 [Download the latest release](https://github.com/HoodedBandit/nuclear-downloader/releases/latest) ·
 [Changelog](CHANGELOG.md) · [Documentation](docs/README.md) ·
@@ -73,23 +74,15 @@ Five downloads can run concurrently, with one inspection and one explicit WebM
 conversion at a time. Large queues use virtual rows and playlists use pages to
 keep the interface responsive.
 
-## What changed in 0.7.9
+## What changed in 0.7.10
 
-The Clarity redesign rebuilds the everyday experience: a dedicated sidebar,
-cleaner typography and spacing, focused queue controls, a new icon across the app
-and Windows shell, and a dark theme designed alongside the light theme.
-
-- Session recovery, filename editing, filtering/selection, queue presentation,
-  and error reporting have focused typed owners. Retired UI implementations and
-  obsolete architecture exceptions are removed.
-- Filename editing supports click or keyboard activation, Enter, Escape, and
-  blur. Failed saves retain the draft; downloads wait for the affected edit.
-- Waiting-item renames and worker claims share an atomic backend boundary, so
-  a download cannot silently start with an unintended name.
-- Connection recovery restores controls without losing error history. Tool
-  refreshes preserve update failures, and rejected file dialogs reach Settings.
-- Playlist admission is durable and batched; metadata preparation is bounded.
-  Concurrent downloads can safely initialize their shared staging directory.
+- Large playlists populate faster and recover more reliably after a restart.
+- Check the destination folder and cookie settings for each queued item.
+  Search and filters clear selections that are no longer visible.
+- Other downloads can continue while a WebM conversion finishes. Compatible
+  streams keep their original quality, even when the audio needs converting.
+- Cancel and retry work more reliably, and pending edits are applied before
+  downloads start.
 
 See the [Clarity changes and QC](docs/clarity-0.7.9.md),
 [changelog](CHANGELOG.md), and [frontend ownership map](docs/frontend-ownership.md).

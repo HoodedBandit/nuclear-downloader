@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.7.10 - 2026-12-11
+
+Nuclear Downloader processed queue updates **about 41.7× faster** in our
+1,000-item playlist benchmark. Median processing time fell from 3.79 seconds
+to 91 milliseconds.
+
+- Keep other downloads moving while a WebM conversion finishes.
+- Save compatible WebM streams without re-encoding. Convert audio alone when
+  the original video can be preserved.
+- Review the output folder and cookie settings for each queued item.
+- Keep selection in sync with filters, preserve pending format and folder
+  edits, and restore large playlists more reliably after a restart.
+- Improve cancellation, retries, quality choices, and runtime repair feedback.
+- Update dependencies used for network requests, JSON, and ZIP archives.
+
 ## v0.7.9 - 2026-09-19
 
 **Meet Clarity.** Nuclear Downloader has a completely new interface, a matching

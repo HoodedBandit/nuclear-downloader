@@ -12,8 +12,8 @@
       "kind": "free_function",
       "classification": "test",
       "file": "src/services/queue/tests.rs",
-      "line": 9,
-      "endLine": 48,
+      "line": 133,
+      "endLine": 172,
       "symbol": "filename_only_service_update_preserves_the_waiting_destination",
       "qualifiedName": "services::queue::tests::filename_only_service_update_preserves_the_waiting_destination",
       "signature": "async fn filename_only_service_update_preserves_the_waiting_destination()",
@@ -66,12 +66,12 @@
       "kind": "free_function",
       "classification": "production",
       "file": "src/state/queue.rs",
-      "line": 216,
-      "endLine": 243,
+      "line": 239,
+      "endLine": 268,
       "symbol": "permits_waiting_filename",
       "qualifiedName": "state::queue::permits_waiting_filename",
       "signature": "fn permits_waiting_filename( state: &super::data::StateData, id: &str, input: &UpdateQueueItemInput, ) -> bool",
-      "sourceDigest": "d27b214b61d730c417e72bef7c7f3e76ec817da4a4ed1803e2eb820fd2f1975b",
+      "sourceDigest": "be4450e6ae03833be010df469db6b4d810fc3b4581b154041c68a038c699bc07",
       "cfg": [],
       "callers": [
         "update_queue_item IPC service and queue regression tests."
@@ -99,19 +99,19 @@
         "cargo test --lib: 395 passed, 4 ignored; includes state::tests::queue_rename_tests and services::queue::tests."
       ],
       "evidence": [
-        "Source read: src/state/queue.rs:216-243; SHA-256 d27b214b61d730c417e72bef7c7f3e76ec817da4a4ed1803e2eb820fd2f1975b.",
-        "Executed red/green and full-suite logs: nuclear-app/src-tauri/target/qc-code-audit/rename-before.log, rename-after.log, rust-final.log."
+        "Current source reviewed: src/state/queue.rs:241-270; SHA256 be4450e6ae03833be010df469db6b4d810fc3b4581b154041c68a038c699bc07",
+        "Local Rust regression tests and strict Clippy executed; browser IPC checks are separate from native validation."
       ],
-      "purpose": "Allow only prepared filename-only queued edits whose matching download operation is queued and still present in pending_downloads.",
+      "purpose": "Exclude access changes from the narrow filename-only waiting-item permission.",
       "output": "Committed state deltas or a validation/claim/persistence error; predicate returns eligibility.",
       "cancellation": "No new background work or cancellation boundary; existing tracked admission and durable commit ownership remain in force.",
       "findingStatus": "resolved",
       "disposition": "fix",
       "destination": "src/state/queue.rs",
-      "reviewer": "Codex UI quality source review",
-      "reviewedAt": "2026-09-19T01:47:06.532018Z",
+      "reviewer": "codex-cookie-recovery-review",
+      "reviewedAt": "2026-09-20T06:05:08Z",
       "status": "reviewed",
-      "notes": "Reviewed the eligibility predicate, service field preservation, durable gate ownership and regression assertions. Inventory discovery alone was not treated as review.",
+      "notes": "Reviewed current body and callers for cookie recovery; live YouTube and personal browser-cookie extraction are not claimed as tested.",
       "ownerCall": null
     },
     {

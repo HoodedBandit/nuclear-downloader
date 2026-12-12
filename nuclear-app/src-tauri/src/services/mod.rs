@@ -18,4 +18,5 @@ use crate::state::StateStore;
 pub(crate) struct Backend {
     pub(crate) download_manager: DownloadManager,
     pub(crate) state_store: StateStore,
+    pub(crate) recent_health: std::sync::Arc<updates::RecentHealth>,
 }
