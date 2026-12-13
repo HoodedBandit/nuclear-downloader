@@ -6,8 +6,8 @@ param(
     [Parameter(Mandatory)]
     [string] $ResultsDirectory,
 
-    [ValidatePattern('^0\.8\.0$')]
-    [string] $ExpectedVersion = '0.8.0',
+    [ValidatePattern('^0\.8\.1$')]
+    [string] $ExpectedVersion = '0.8.1',
 
     [ValidatePattern('^[0-9a-f]{40}$')]
     [string] $ExpectedCommitSha,

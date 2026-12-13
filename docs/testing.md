@@ -1,4 +1,4 @@
-# Testing Nuclear Downloader 0.8.0
+# Testing Nuclear Downloader 0.8.1
 
 The test strategy deliberately separates renderer simulation from real Windows desktop acceptance.
 

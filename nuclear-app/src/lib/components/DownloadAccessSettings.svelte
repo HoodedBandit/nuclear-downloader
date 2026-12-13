@@ -26,9 +26,9 @@
       Use cookies for sign-in
     </label>
     {#if state.useCookies}
-      <label class="sr-only" for="cookie-mode">Cookie source</label>
       <select
         id="cookie-mode"
+        aria-label="Cookie source"
         bind:value={state.cookieMode}
         onchange={() => (state.cookiesChosen = true)}
         class="cookie-mode-select"
@@ -61,8 +61,12 @@
           >
         {/if}
       {:else}
-        <button class="cookie-browse" onclick={browseCookies}>
-          {state.cookieFilePath ? state.cookieFilePath.split(/[\\/]/).pop() : 'Select cookies.txt'}
+        <button
+          class="cookie-browse"
+          title={getPathBasename(state.cookieFilePath)}
+          onclick={browseCookies}
+        >
+          {state.cookieFilePath ? getPathBasename(state.cookieFilePath) : 'Select cookies.txt'}
         </button>
         <span class="cookie-hint"
           >Choose a Netscape-format cookies.txt export from your signed-in browser. Keep this file
@@ -81,7 +85,12 @@
   </p>
   <div class="setting advanced-config">
     <label for="compat-config">Compat Config</label>
-    <button id="compat-config" class="cookie-browse" onclick={browseConfig}>
+    <button
+      id="compat-config"
+      class="cookie-browse"
+      title={getPathBasename(state.compatConfigPath)}
+      onclick={browseConfig}
+    >
       {state.compatConfigPath ? getPathBasename(state.compatConfigPath) : 'None'}
     </button>
     {#if state.compatConfigPath}

@@ -845,6 +845,7 @@ h3 {
 }
 .error-text,
 .update-error {
+  overflow-wrap: anywhere;
   color: var(--danger);
   font-size: 12px;
   line-height: 1.5;
@@ -947,6 +948,29 @@ h3 {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+.playlist-info {
+  min-width: 0;
+}
+.playlist-info h2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+}
+.modal-channel {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.playlist-dialog .modal-header button {
+  flex: none;
+}
+.playlist-dialog > .error-text {
+  padding: 0 28px;
+  max-height: 3em;
+  overflow: auto;
 }
 .modal-list {
   overflow: auto;
@@ -1130,6 +1154,7 @@ h3 {
   color: var(--warning);
 }
 .cookie-browse {
+  display: block;
   font-size: 12px;
   max-width: 320px;
   overflow: hidden;
@@ -1520,6 +1545,21 @@ h3 {
   .modal-header {
     padding: 18px 24px;
   }
+  .playlist-info h2 {
+    font-size: 20px;
+    -webkit-line-clamp: 1;
+  }
+  .playlist-dialog .modal-header,
+  .playlist-dialog .modal-footer {
+    padding-block: 12px;
+  }
+  .playlist-dialog .modal-controls,
+  .playlist-dialog .modal-pagination {
+    padding-block: 8px;
+  }
+  .playlist-entry {
+    padding-block: 9px;
+  }
   .settings-section {
     padding: 20px 0;
   }
@@ -1588,6 +1628,9 @@ h3 {
   font-size: 13px;
   list-style: none;
 }
+.error-entry summary:focus-visible {
+  outline-offset: -3px;
+}
 .error-entry summary > span {
   flex: 1;
   min-width: 0;
@@ -1643,6 +1686,7 @@ h3 {
 .modal-list,
 .update-body,
 .error-history {
+  scroll-padding-block: 7px;
   scrollbar-width: thin;
   scrollbar-color: var(--track) transparent;
 }

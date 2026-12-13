@@ -354,8 +354,8 @@ describe('renderer workflows with deterministic Tauri IPC', () => {
         inspectionResult: {
           kind: 'playlist',
           playlist: {
-            title: 'Fixture Playlist',
-            channel: 'Fixture Channel',
+            title: 'UnbrokenPlaylistTitle'.repeat(16),
+            channel: 'UnbrokenChannel'.repeat(16),
             entry_count: 2,
             truncated: false,
             entries: [
@@ -381,10 +381,24 @@ describe('renderer workflows with deterministic Tauri IPC', () => {
     );
     const dialog = await $('[role="dialog"][aria-labelledby="playlist-modal-title"]');
     await dialog.waitForDisplayed();
+    assert.ok(
+      await browser.execute(() => {
+        const modal = document.querySelector('.playlist-dialog');
+        const close = modal.querySelector('.modal-header button').getBoundingClientRect();
+        const list = modal.querySelector('.modal-list');
+        const first = list.querySelector('.playlist-entry').getBoundingClientRect();
+        return (
+          modal.scrollWidth <= modal.clientWidth + 1 &&
+          close.right <= modal.getBoundingClientRect().right &&
+          list.clientHeight >= first.height
+        );
+      }),
+      'Long playlist metadata must leave the close button and entries accessible.'
+    );
     const checkboxes = await dialog.$$('input[type="checkbox"]');
     await checkboxes[0].click();
     await checkboxes[1].click();
-    await dialog.$('button=Add 1 Videos to Queue').click();
+    await dialog.$('button=Add 1 Video to Queue').click();
     await waitForMockCalls(mocks.add_inspection_result_to_queue, 1);
     const input = mocks.add_inspection_result_to_queue.mock.calls[0][0].input;
     assert.equal(input.inspectionOperationId, IDS.playlistInspection);

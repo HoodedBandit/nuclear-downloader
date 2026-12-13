@@ -74,6 +74,7 @@
   --graph: clamp(92px, 13.4vh, 151px);
   --nav: 54px;
   --foot: 65px;
+  --queue-heading-height: 34px;
   --tracks: 28px minmax(0, 1fr) 23% 26% 112px;
   --gap: 12px;
   --bar: rgba(var(--glow), 0.09);
@@ -171,6 +172,25 @@
   min-width: 0;
   padding: 0 13px;
 }
+/* Keep focus within joined controls, tightly spaced rows, and scrolling choices. */
+.direct .url-input-wrap:focus-within,
+.direct .search-bar:has(input:focus),
+.direct .custom-height:focus-within,
+.direct .title-editor:focus-visible,
+.direct .family button:focus-visible,
+.direct .search-bar button:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--pulse));
+  outline-offset: -2px;
+}
+.direct .url-bar .primary:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent-text));
+  outline-offset: -4px;
+}
+@media (forced-colors: active) {
+  .direct {
+    --focus-ring: Highlight;
+  }
+}
 .direct .url-input-wrap svg {
   width: 18px;
 }
@@ -208,7 +228,12 @@
 }
 .pulse-meter {
   display: grid;
-  grid-template-columns: 16% 1fr 20%;
+  /* The SVG's aspect ratio must not force the graph into the filter bar. */
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(max-content, max(16%, 176px)) minmax(0, 1fr) minmax(
+      max-content,
+      20%
+    );
   height: var(--graph);
   align-items: center;
   flex: none;
@@ -216,6 +241,9 @@
   border-bottom: 1px solid var(--line);
   background: linear-gradient(180deg, rgba(var(--glow), 0.08), rgba(var(--glow), 0.02));
   font-variant-numeric: tabular-nums;
+}
+.pulse-meter .speed {
+  padding-right: 16px;
 }
 .pulse-meter .speed span {
   display: flex;
@@ -272,6 +300,7 @@
 }
 .tallies span {
   display: flex;
+  gap: 12px;
   justify-content: space-between;
 }
 .tallies b {
@@ -351,6 +380,7 @@
   min-width: 0;
   min-height: 27px;
   padding: 0;
+  outline: none;
 }
 .direct .inline-alert {
   font-size: 12px;
@@ -366,6 +396,8 @@
   min-height: 0;
   flex: 1;
   overflow: auto;
+  /* Reserve the sticky heading and the outer keyboard focus ring. */
+  scroll-padding-block: calc(var(--queue-heading-height) + 7px) 7px;
   overflow-anchor: none;
   width: 100%;
 }
@@ -392,7 +424,7 @@
 .direct .queue thead tr {
   background: var(--sidebar);
   border-block: 1px solid var(--line);
-  height: 34px;
+  height: var(--queue-heading-height);
 }
 .direct .queue th {
   text-align: left;
@@ -457,6 +489,10 @@
   display: block;
   color: var(--text);
   text-align: left;
+}
+/* A validation message takes the metadata line in a fixed-height row. */
+.direct .filename-error + .media-meta {
+  display: none;
 }
 .direct .media-meta {
   font-size: 11.5px;
@@ -621,6 +657,7 @@
   font-weight: 550;
 }
 .direct .cap-fix {
+  min-height: 20px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -757,6 +794,20 @@
   border: none;
   padding: 0 7px 0 0;
   font-size: 13px;
+  white-space: nowrap;
+}
+.direct .output-dir:has(> .error-text) {
+  flex-flow: column nowrap;
+  align-items: flex-start;
+  gap: 0;
+}
+.direct .output-dir:has(> .error-text) .folder-picker {
+  min-height: 28px;
+  height: 28px;
+}
+.direct .output-dir > .error-text {
+  flex: none;
+  font-size: 11px;
   white-space: nowrap;
 }
 .direct .folder-picker span {
@@ -1046,15 +1097,13 @@
     --graph: 77px;
     --nav: 42px;
     --foot: 54px;
+    --queue-heading-height: 28px;
   }
   .pulse-meter strong {
     font-size: 26px;
   }
   .tallies {
     gap: 4px;
-  }
-  .direct .queue thead tr {
-    height: 28px;
   }
 }
 @media (max-height: 570px) {

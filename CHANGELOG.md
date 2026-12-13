@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.8.1 - 2026-12-12
+
+- Keep **Add link** and search focus outlines inside their controls. Keyboard
+  navigation now keeps the focused queue action below the column headings.
+- Keep playlist entries, output settings and buttons visible when a playlist
+  or channel has a long name.
+- Keep the Settings header and close button visible when sign-in controls
+  are open. Hover over a shortened file name to see the full name.
+- Fit filename errors, video height warnings and folder errors within compact
+  rows and the footer.
+- Keep the transfer graph clear of its speed readout and queue filters in
+  wide or short windows.
+
 ## v0.8.0 - 2026-12-12
 
 **Pulse Direct** brings output controls into the download queue.

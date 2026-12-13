@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { Key } from 'webdriverio';
 import {
   initialSnapshot,
   video,
@@ -76,6 +77,153 @@ async function noOverflow() {
 }
 
 describe('Clarity UI', () => {
+  it('keeps focus on each side of the URL and Add link seam without moving either control', async () => {
+    await start();
+    const input = await $('#video-url');
+    const submit = await $('.url-bar .primary');
+    await submit.waitForEnabled();
+    const bounds = () =>
+      browser.execute(() => {
+        const box = (selector) => {
+          const element = document.querySelector(selector);
+          const { left, top, right, bottom } = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          const width = style.outlineStyle === 'none' ? 0 : parseFloat(style.outlineWidth);
+          return {
+            rect: [left, top, right, bottom],
+            width,
+            reach: width + parseFloat(style.outlineOffset)
+          };
+        };
+        return { field: box('.url-input-wrap'), action: box('.url-bar .primary') };
+      });
+    const before = await bounds();
+    await input.click();
+    await expect(input).toBeFocused();
+    const typing = await bounds();
+    await browser.keys('Tab');
+    await expect(submit).toBeFocused();
+    const tabbed = await bounds();
+    for (const current of [typing, tabbed]) {
+      assert.deepEqual(current.field.rect, before.field.rect);
+      assert.deepEqual(current.action.rect, before.action.rect);
+      assert.equal(current.field.rect[2], current.action.rect[0]);
+    }
+    for (const focused of [typing.field, tabbed.action]) {
+      assert.ok(focused.width >= 2, 'Keyboard focus must remain visible.');
+      assert.ok(focused.reach <= 0, 'The focus ring overlaps the adjacent control.');
+    }
+    assert.equal(typing.action.width, 0);
+    assert.equal(tabbed.field.width, 0);
+  });
+
+  it('keeps search, fast transfers and rename errors inside their controls when resizing', async () => {
+    await browser.setViewport({ width: 800, height: 500, devicePixelRatio: scale });
+    const seed = sampleQueue();
+    seed.queue[2].availableQualities = ['best'];
+    await start(seed, async (mocks) => {
+      await mocks.get_pulse_appearance.mockResolvedValue({
+        compact: true,
+        monitor: true,
+        green: false,
+        thumbs: true
+      });
+    });
+    await $('.cap-fix').waitForDisplayed();
+    await browser.tauri.emitEvent('download-progress', {
+      download_id: opId(0),
+      status: 'downloading',
+      phase: 'download',
+      progress: 72,
+      download_progress: 72,
+      conversion_progress: null,
+      speed: '987.65 MiB/s',
+      eta: '12:45:25',
+      error: null,
+      error_code: null,
+      error_detail: null,
+      filename: null
+    });
+    await expect($('.speed strong')).toHaveText(expect.stringContaining('1035.6'));
+    await $('button[aria-label="Search downloads"]').click();
+    await expect($('.search-bar input')).toBeFocused();
+    const searchFits = await browser.execute(() => {
+      const input = document.querySelector('.search-bar input');
+      const ctx = document.createElement('canvas').getContext('2d');
+      ctx.font = getComputedStyle(input).font;
+      const ring = getComputedStyle(input.parentElement);
+      return (
+        ctx.measureText(input.placeholder).width <= input.clientWidth &&
+        parseFloat(ring.outlineWidth) >= 2 &&
+        parseFloat(ring.outlineWidth) + parseFloat(ring.outlineOffset) <= 0
+      );
+    });
+    assert.ok(searchFits, 'The search hint and focus ring must fit inside the field.');
+    await browser.keys('Escape');
+    await $('.cap-fix').scrollIntoView({ block: 'center' });
+    await $('button.title-button=Piano session No. 4').click();
+    await expect($('.title-editor')).toBeFocused();
+    await browser.keys([Key.Ctrl, 'a']);
+    await browser.keys('   ');
+    await browser.keys('Enter');
+    await $('.filename-error').waitForDisplayed();
+    const clipped = await browser.execute(() =>
+      ['.speed', '.filename-error', '.cap-fix'].filter((selector) => {
+        const el = document.querySelector(selector);
+        const row = (
+          el.closest('.queue-item') || el.closest('.pulse-meter')
+        ).getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        return box.top < row.top || box.bottom > row.bottom || el.scrollWidth > el.clientWidth + 1;
+      })
+    );
+    assert.deepEqual(clipped, []);
+    await browser.setViewport({ width: 1920, height: 600, devicePixelRatio: scale });
+    assert.ok(
+      await browser.execute(() => {
+        const meter = document.querySelector('.pulse-meter');
+        const filters = document.querySelector('.sidebar nav').getBoundingClientRect();
+        return (
+          meter.scrollHeight <= meter.clientHeight + 1 &&
+          meter.querySelector('.scope').getBoundingClientRect().bottom <= filters.top
+        );
+      }),
+      'The graph must stay above the filters in wide, short windows.'
+    );
+  });
+
+  it('keeps reverse keyboard focus below the sticky queue heading', async () => {
+    await browser.setViewport({ width: 800, height: 500, devicePixelRatio: scale });
+    const seed = sampleQueue();
+    for (let i = 5; i < 10; i++) seed.queue.push(queueItem(itemId(i), video));
+    await start(seed);
+    await $('.queue-item:nth-child(3) input').waitForDisplayed();
+    await browser.execute(() => {
+      const queue = document.querySelector('.queue');
+      const row = queue.querySelectorAll('.queue-item')[2];
+      queue.scrollTop +=
+        row.getBoundingClientRect().top -
+        queue.querySelector('thead').getBoundingClientRect().bottom;
+      row.querySelector('.col-check input').focus({ preventScroll: true });
+    });
+    await browser.keys([Key.Shift, Key.Tab]);
+    await expect($('.queue-item:nth-child(2) .col-actions button')).toBeFocused();
+    assert.ok(
+      await browser.execute(() => {
+        const top = document.querySelector('.queue thead').getBoundingClientRect().bottom;
+        const focused = document.activeElement;
+        const css = getComputedStyle(focused);
+        return (
+          focused.getBoundingClientRect().top -
+            parseFloat(css.outlineOffset) -
+            parseFloat(css.outlineWidth) >=
+          top
+        );
+      }),
+      'The sticky heading covered the focused control.'
+    );
+  });
+
   for (const theme of ['light', 'dark']) {
     for (const [width, height] of [
       [1340, 850],
@@ -106,6 +254,16 @@ describe('Clarity UI', () => {
         await $('#outdir').click();
         await waitForMockCalls(mocks.validate_output_directory, validations + 1);
         await expect($('#outdir')).toHaveAttribute('title', 'C:\\fixture-output');
+        await $('.output-dir .error-text').waitForDisplayed();
+        assert.ok(
+          await browser.execute(() => {
+            const footer = document.querySelector('.pulse-footer');
+            return (
+              footer.scrollHeight <= footer.clientHeight && footer.scrollWidth <= footer.clientWidth
+            );
+          }),
+          'A rejected folder must not push controls outside the footer.'
+        );
         await $('.notification-dot').waitForDisplayed();
         await mocks['plugin:dialog|open'].mockResolvedValueOnce('C:\\new-output');
         await $('#outdir').click();
@@ -148,6 +306,21 @@ describe('Clarity UI', () => {
         await expect($('.cookie-warn')).toHaveText(expect.stringContaining('decryption'));
         await $('#cookie-browser').selectByAttribute('value', 'firefox');
         await expect($('.cookie-warn')).not.toBeExisting();
+        await $('#cookie-browser').scrollIntoView();
+        assert.ok(
+          await browser.execute(() => {
+            const dialog = document.querySelector('.settings-dialog');
+            const body = dialog.querySelector('.settings-body');
+            body.scrollTop = body.scrollHeight;
+            const close = dialog.querySelector('.modal-header button').getBoundingClientRect();
+            return (
+              dialog.scrollHeight <= dialog.clientHeight + 1 &&
+              close.top >= dialog.getBoundingClientRect().top &&
+              close.bottom <= body.getBoundingClientRect().top
+            );
+          }),
+          'Only the Settings body should scroll when cookie controls are shown.'
+        );
         await $('#cookie-browser').scrollIntoView();
         await capture(`clarity-access-${theme}-${width}`);
         await browser.keys('Escape');

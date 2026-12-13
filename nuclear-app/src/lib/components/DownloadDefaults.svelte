@@ -60,7 +60,7 @@
       ><Icon name="chevron" size={15} /></button
     >
     {#if state.outputDirError}
-      <span class="error-text" role="alert">Check Settings for folder details.</span>
+      <span class="error-text" role="alert">Check folder in Settings</span>
     {/if}
   </div>
 </section>

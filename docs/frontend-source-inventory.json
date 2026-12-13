@@ -104,7 +104,7 @@
     },
     {
       "path": "src/lib/components/DownloadAccessSettings.svelte",
-      "sourceHash": "f64f0604e0eabe35221d86995b70496bfed18736ad195fa9b97c39c48b4fdc61",
+      "sourceHash": "5ef0645d3698e19f2202e070ca82ad7f728db2a0fb006243b65eeb7bea1cbb95",
       "responsibility": "Render advanced cookie and configuration access settings",
       "workflows": [
         "settings"
@@ -113,7 +113,7 @@
     },
     {
       "path": "src/lib/components/DownloadDefaults.svelte",
-      "sourceHash": "8b2f39e82241d00489e5f69c987cab3dd5e632b493f309ad75c46b53fab216a7",
+      "sourceHash": "8dddf59b51a448778589dfd07dca9290dc52b790f7b34e86f315f77f765ce593",
       "responsibility": "Render download format, quality and destination defaults",
       "workflows": [
         "settings",
@@ -163,7 +163,7 @@
     },
     {
       "path": "src/lib/components/PlaylistDialog.svelte",
-      "sourceHash": "ba68b0e6bca4aaf7bf365bfe126e4717256ffb793298801bc418bc59b3c16327",
+      "sourceHash": "9eef5c4e9e98e39f425e0bf2fa00e948fc0f9a57809af65c9110e858d22e9757",
       "responsibility": "Render the playlist picker and own its local select-all DOM reference.",
       "workflows": [
         "inspection",
@@ -593,7 +593,7 @@
     },
     {
       "path": "src/routes/+page.svelte",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
         "startup",
@@ -2852,7 +2852,7 @@
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "f64f0604e0eabe35221d86995b70496bfed18736ad195fa9b97c39c48b4fdc61",
+      "sourceHash": "5ef0645d3698e19f2202e070ca82ad7f728db2a0fb006243b65eeb7bea1cbb95",
       "spanHash": "3187b39ec24311a59aefd567e424972dfd06ef8f464d34a6a44c95aa0d73a758",
       "responsibility": "Render advanced cookie and configuration access settings",
       "workflows": [
@@ -2860,18 +2860,18 @@
       ]
     },
     {
-      "id": "src/lib/components/DownloadAccessSettings.svelte::template::onchange callback@871-905",
+      "id": "src/lib/components/DownloadAccessSettings.svelte::template::onchange callback@837-871",
       "path": "src/lib/components/DownloadAccessSettings.svelte",
       "symbol": "onchange callback",
       "owner": "template",
       "line": 33,
       "endLine": 33,
-      "startOffset": 871,
-      "endOffset": 905,
+      "startOffset": 837,
+      "endOffset": 871,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "f64f0604e0eabe35221d86995b70496bfed18736ad195fa9b97c39c48b4fdc61",
+      "sourceHash": "5ef0645d3698e19f2202e070ca82ad7f728db2a0fb006243b65eeb7bea1cbb95",
       "spanHash": "3187b39ec24311a59aefd567e424972dfd06ef8f464d34a6a44c95aa0d73a758",
       "responsibility": "Render advanced cookie and configuration access settings",
       "workflows": [
@@ -2879,18 +2879,18 @@
       ]
     },
     {
-      "id": "src/lib/components/DownloadAccessSettings.svelte::template::onchange callback@1282-1316",
+      "id": "src/lib/components/DownloadAccessSettings.svelte::template::onchange callback@1248-1282",
       "path": "src/lib/components/DownloadAccessSettings.svelte",
       "symbol": "onchange callback",
       "owner": "template",
       "line": 44,
       "endLine": 44,
-      "startOffset": 1282,
-      "endOffset": 1316,
+      "startOffset": 1248,
+      "endOffset": 1282,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "f64f0604e0eabe35221d86995b70496bfed18736ad195fa9b97c39c48b4fdc61",
+      "sourceHash": "5ef0645d3698e19f2202e070ca82ad7f728db2a0fb006243b65eeb7bea1cbb95",
       "spanHash": "3187b39ec24311a59aefd567e424972dfd06ef8f464d34a6a44c95aa0d73a758",
       "responsibility": "Render advanced cookie and configuration access settings",
       "workflows": [
@@ -2898,18 +2898,18 @@
       ]
     },
     {
-      "id": "src/lib/components/DownloadAccessSettings.svelte::template::onclick callback@3103-3196",
+      "id": "src/lib/components/DownloadAccessSettings.svelte::template::onclick callback@3227-3320",
       "path": "src/lib/components/DownloadAccessSettings.svelte",
       "symbol": "onclick callback",
       "owner": "template",
-      "line": 90,
-      "endLine": 93,
-      "startOffset": 3103,
-      "endOffset": 3196,
+      "line": 99,
+      "endLine": 102,
+      "startOffset": 3227,
+      "endOffset": 3320,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "f64f0604e0eabe35221d86995b70496bfed18736ad195fa9b97c39c48b4fdc61",
+      "sourceHash": "5ef0645d3698e19f2202e070ca82ad7f728db2a0fb006243b65eeb7bea1cbb95",
       "spanHash": "a74e2ff51eedfff0ffc344e69e2187bd16a8037a377f4e0c85b29df88d9c89f7",
       "responsibility": "Render advanced cookie and configuration access settings",
       "workflows": [
@@ -2928,7 +2928,7 @@
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "8b2f39e82241d00489e5f69c987cab3dd5e632b493f309ad75c46b53fab216a7",
+      "sourceHash": "8dddf59b51a448778589dfd07dca9290dc52b790f7b34e86f315f77f765ce593",
       "spanHash": "382af18c618114bfde845c6edd9aae2285006cdbf7c21ecaebc17192f554c541",
       "responsibility": "Render download format, quality and destination defaults",
       "workflows": [
@@ -3208,7 +3208,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "ba68b0e6bca4aaf7bf365bfe126e4717256ffb793298801bc418bc59b3c16327",
+      "sourceHash": "9eef5c4e9e98e39f425e0bf2fa00e948fc0f9a57809af65c9110e858d22e9757",
       "spanHash": "98219b11f4d8e1df2f62a1807f4cf4a6afacf53ae9bb787a69885fb8e1965e16",
       "responsibility": "Render the playlist picker and own its local select-all DOM reference.",
       "workflows": [
@@ -3230,7 +3230,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "ba68b0e6bca4aaf7bf365bfe126e4717256ffb793298801bc418bc59b3c16327",
+      "sourceHash": "9eef5c4e9e98e39f425e0bf2fa00e948fc0f9a57809af65c9110e858d22e9757",
       "spanHash": "1380b5d4968c273f2bd706dcfee9ec3055b36ec0e53b45ff9d84d1b863609915",
       "responsibility": "Render the playlist picker and own its local select-all DOM reference.",
       "workflows": [
@@ -3241,18 +3241,18 @@
       ]
     },
     {
-      "id": "src/lib/components/PlaylistDialog.svelte::template::onchange callback@2533-2584",
+      "id": "src/lib/components/PlaylistDialog.svelte::template::onchange callback@2621-2672",
       "path": "src/lib/components/PlaylistDialog.svelte",
       "symbol": "onchange callback",
       "owner": "template",
-      "line": 88,
-      "endLine": 88,
-      "startOffset": 2533,
-      "endOffset": 2584,
+      "line": 87,
+      "endLine": 87,
+      "startOffset": 2621,
+      "endOffset": 2672,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "ba68b0e6bca4aaf7bf365bfe126e4717256ffb793298801bc418bc59b3c16327",
+      "sourceHash": "9eef5c4e9e98e39f425e0bf2fa00e948fc0f9a57809af65c9110e858d22e9757",
       "spanHash": "e0da89ec7e744b5b1cd71a50e0b53910660f39ad6257b7488e7b27319398f077",
       "responsibility": "Render the playlist picker and own its local select-all DOM reference.",
       "workflows": [
@@ -3263,18 +3263,18 @@
       ]
     },
     {
-      "id": "src/lib/components/PlaylistDialog.svelte::template::onchange callback@3068-3132",
+      "id": "src/lib/components/PlaylistDialog.svelte::template::onchange callback@3156-3220",
       "path": "src/lib/components/PlaylistDialog.svelte",
       "symbol": "onchange callback",
       "owner": "template",
-      "line": 102,
-      "endLine": 102,
-      "startOffset": 3068,
-      "endOffset": 3132,
+      "line": 101,
+      "endLine": 101,
+      "startOffset": 3156,
+      "endOffset": 3220,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "ba68b0e6bca4aaf7bf365bfe126e4717256ffb793298801bc418bc59b3c16327",
+      "sourceHash": "9eef5c4e9e98e39f425e0bf2fa00e948fc0f9a57809af65c9110e858d22e9757",
       "spanHash": "6f0cfe2fe88d243715cfcde68bdb1ac0e1d71d8a7cb5ae6e49da58d69f948a20",
       "responsibility": "Render the playlist picker and own its local select-all DOM reference.",
       "workflows": [
@@ -3285,18 +3285,18 @@
       ]
     },
     {
-      "id": "src/lib/components/PlaylistDialog.svelte::template::onclick callback@3851-3873",
+      "id": "src/lib/components/PlaylistDialog.svelte::template::onclick callback@3999-4021",
       "path": "src/lib/components/PlaylistDialog.svelte",
       "symbol": "onclick callback",
       "owner": "template",
-      "line": 126,
-      "endLine": 126,
-      "startOffset": 3851,
-      "endOffset": 3873,
+      "line": 127,
+      "endLine": 127,
+      "startOffset": 3999,
+      "endOffset": 4021,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "ba68b0e6bca4aaf7bf365bfe126e4717256ffb793298801bc418bc59b3c16327",
+      "sourceHash": "9eef5c4e9e98e39f425e0bf2fa00e948fc0f9a57809af65c9110e858d22e9757",
       "spanHash": "e7f9feb734415f49aac22ca62503ed71204b9d0f9f4182b9cca45f8a335cb96f",
       "responsibility": "Render the playlist picker and own its local select-all DOM reference.",
       "workflows": [
@@ -3307,18 +3307,18 @@
       ]
     },
     {
-      "id": "src/lib/components/PlaylistDialog.svelte::template::onclick callback@4040-4061",
+      "id": "src/lib/components/PlaylistDialog.svelte::template::onclick callback@4188-4209",
       "path": "src/lib/components/PlaylistDialog.svelte",
       "symbol": "onclick callback",
       "owner": "template",
-      "line": 130,
-      "endLine": 130,
-      "startOffset": 4040,
-      "endOffset": 4061,
+      "line": 131,
+      "endLine": 131,
+      "startOffset": 4188,
+      "endOffset": 4209,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "ba68b0e6bca4aaf7bf365bfe126e4717256ffb793298801bc418bc59b3c16327",
+      "sourceHash": "9eef5c4e9e98e39f425e0bf2fa00e948fc0f9a57809af65c9110e858d22e9757",
       "spanHash": "c740fc1761c1a89044d6737a5cda9475f3121d87c50c83731f46a39f606d341b",
       "responsibility": "Render the playlist picker and own its local select-all DOM reference.",
       "workflows": [
@@ -11312,7 +11312,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "46fd42386b176376ce096ec17fb1c4774752d6c8f2581554a86e7b86fc047628",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11338,7 +11338,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "1a93dc12bd68740b426a99d2960ce5bae5dc374d9fe793a2a4a2769e392e2a2c",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11364,7 +11364,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "5882159330d10a7c70923e8a86aad2b9bbfb65f629c0fef5b09d90d3c48d0223",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11390,7 +11390,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "5882159330d10a7c70923e8a86aad2b9bbfb65f629c0fef5b09d90d3c48d0223",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11416,7 +11416,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "9f50eaa0926b109256fdd7a67dd0faf5db9a8d970fe957a47c172e0e66a256f3",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11442,7 +11442,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "eb4b3c5dce56fd3ffddb8242bfed8fb91858a1b572b4e87f155aafe75546b739",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11468,7 +11468,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "5591f9a22ff393f50b9b5319a54b9a084bb2fac597287e43770434b2d36b4b95",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11494,7 +11494,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "9f50eaa0926b109256fdd7a67dd0faf5db9a8d970fe957a47c172e0e66a256f3",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11520,7 +11520,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "829510a231890d25c991276f9d713b7641c46b7277c414958bb31ed42c71d5ac",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11546,7 +11546,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "d0c5ac36354e6ca584975aea16fdb876dca3cc28ea8a7b389b091b681d27a0cc",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11572,7 +11572,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "94deead3e536ffd0931725cba61e098864db1a52e9a639e395ef9a313660d1f9",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11598,7 +11598,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "277d5f1050ec931c759fcd04d71a49cb631f85b3a610db7787b50bc098b6cefe",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11624,7 +11624,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "fafe96d2108f86ab6ee0f43f61393d7b8bc54ce652b63cf4437237c2805b2072",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11650,7 +11650,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "26651514fe5ed6e7f65042013952b7b882630728da10c7d93877ee386141bf49",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11676,7 +11676,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "3f95b9b40f4495787790837ad85be0648ab1c6b23b185ce7dd302172170b35d0",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11702,7 +11702,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "5d3172a8acb87eb447d46d44b73778bd0ee736dd375c736563084a0dd69ebfb8",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11728,7 +11728,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "5f1b672ff8a1a2e290def3281bd6005c0759188ecf5650e4077c60966e2b493c",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11754,7 +11754,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "b8a3af32eee13a3cc6ad36b8fd17b80be3693c62f50b0f7feba2d09c3d69defb",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11780,7 +11780,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "4fb90b01dd55fc781a089f9791223289f953d7a294f68f657c80421538c7ff64",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11806,7 +11806,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "26d6b81ea0da864bbfc1b695f9abf61cff70ae1fc2a48338144702daed44fd48",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11832,7 +11832,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "541cd2aaf1ad405c6cb4be43611737d031613873bf7a292072e4701a52805926",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11858,7 +11858,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "34d962b0edeb72cfc86109bfdf9e949e1dc5fdd71083f5737ee9f898d67ed8b2",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11884,7 +11884,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "f13bd07ebbb0d6ff99a08bf8f528739d4c0af1180959e56bbfd0f4cf75785d70",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11910,7 +11910,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "a91336ff526ffb3d7c50450c25b56e8a6dad26ddeb1621375ff5dbd0318d040a",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11936,7 +11936,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "253bdb68df38b245633152dc894b0c649fd5c9c110800c2c51207d401a642b07",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11962,7 +11962,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "fcca54c3f722b7c04fd0bd5b9bf070b01321261098cdb7110f577d0e21e7c054",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -11988,7 +11988,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "3276325e8608f326b39cd47cb04828bf231402444222723297fcd7f799a499f6",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12014,7 +12014,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "77306a146b18e92b44679f3c8f13fba3a45a5a8b8c96d9a2864bd5232d0b23f2",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12040,7 +12040,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "f07fa3d1f3a9379420f17af719a804fdaea9744794ad1a3d66f84d9108efeded",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12066,7 +12066,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "053d748abfbfc9e7621065712e998318c5b5b36a5fc23e923dd1fbfb2dc21bd2",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12092,7 +12092,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "e2ae4a9832db7b672ede0ee2340fb30f80f412cc06ae12f07a0cf2b3713dedf6",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12118,7 +12118,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "287d7697b844437fe527575575610cee5d0dc63642f97412458d2ce93d4f9448",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12144,7 +12144,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "94deead3e536ffd0931725cba61e098864db1a52e9a639e395ef9a313660d1f9",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12170,7 +12170,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "7a209fa662363ca36f9f094e348a6a151fcb95e55ec820ccae35148744e40973",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12196,7 +12196,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "db57fba7bd1dafe2fa5549c428683de1539bd122f1fd29448d0aadd2ae833dc9",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12222,7 +12222,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "22e6f69cdd591c4eadc4d5afd49d86dc23e541ba228991910fc8c382c48fbe91",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12248,7 +12248,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "eb4b3c5dce56fd3ffddb8242bfed8fb91858a1b572b4e87f155aafe75546b739",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12274,7 +12274,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "28057bb181dc053f6d1dac4e0f080630a1c0386893eb988f6c775d0914fae160",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12300,7 +12300,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "94aece5434665ce0de6dd5851ad96f588fa89cbfe0a68b5f9bb8736699fc039a",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12326,7 +12326,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "19fe6681403af93f16664d11ace43dbacb54efed0cec012aeb3e477009b85e28",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12352,7 +12352,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "c1eeba8b44b1fa5fee26585fa1cdd27cab7130e5979b285030a24736d028a2d0",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12378,7 +12378,7 @@
       "classification": "function",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "5c64ef9036b205094f3628ee769287d7431514e14b078d1946df169f966c5e1d",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12404,7 +12404,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "07b62366a3687dfa73091da2149945c340784a1e2191ef355ae955cacfb13067",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12430,7 +12430,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "562d4eb742fc68f1081d2febc15c25d77c0bf281c8517cec8afc81ba0818716e",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12456,7 +12456,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "e6fc08a2e516cd8980c2ddaa759673656a97d4b1bba0a0db70870a5233e0de2e",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12482,7 +12482,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "4ad9145db0b6ba95173d1aed15d70a664ddab5647e949ddd82d9980436db00c4",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12508,7 +12508,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "5de6da41e89c910d0f9355ac1102549b14fce001ba9fdd59d47e1bedc43aab6b",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12534,7 +12534,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "6b434618b50a2628fcbac09b3a9449adc05b39aa6ea783b04eeea83086e7e8c5",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12560,7 +12560,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "81eff154d1cb813c218e3e9c352c9b74f197d4b59c4cd42b83bbf1b53a627314",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12586,7 +12586,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "759fceec92ebef8dad821b31c6b4cca6ddc4b29afa303adc8c39ed3be23c7eec",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12612,7 +12612,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "9e534ba99a2db416d0c61fc2180782a6c4d3f56e938940629efccbfc7a18ac00",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12638,7 +12638,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "fd9c23d1c4cc480cf976b8e82925b1551c3b4f533c8fa3cb4f3792687e774d08",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12664,7 +12664,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "df796d1c8eb9a4ffedfc8f3c8b28845c4e4ee512ee0ba718079ac4c562fedcd5",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12690,7 +12690,7 @@
       "classification": "function",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "dc81d0b38669be0c01e75259cefc783605c0fc91a634471bfdec4b8888e0a331",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12716,7 +12716,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "9c064a31781de5f5b55f6ea489aa335d64dd83938213a8b13c1f8701ccaddfb5",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12742,7 +12742,7 @@
       "classification": "function",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "0116ad9c74aabd3220e221dd88330cd86a253f6ae17deef143696f54465371e9",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12768,7 +12768,7 @@
       "classification": "getter",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "ae7249eee5aca503ccf6af0d2632d87b5a8bdbe81aae27332eec60763f009243",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12794,7 +12794,7 @@
       "classification": "getter",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "2cddc132bcd5a4d81816fcdc595721bd64530b1a0e25144e183adf1369f1ec80",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12820,7 +12820,7 @@
       "classification": "getter",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "b8a0594abc7b7506d3ed6fd20e79d89bdae643dccdd59af2d4e32d1647aa394a",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12846,7 +12846,7 @@
       "classification": "getter",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "113fd020337c7aa85dd72443954714000324d6e74c8a3d415b797243dcc01530",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12872,7 +12872,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "d131af5f0aaf88f9c261cf00c4befd962f42740400063f24ac5179253a446aa5",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12898,7 +12898,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "010724caa9201a8206f1dea8f74e74061f21760302da81191718402b6e468302",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12924,7 +12924,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "34c82c21b981ab8e7fa696e0701a0f0dd0ea3864f7b968e13208e5e3ef4fcb0c",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12950,7 +12950,7 @@
       "classification": "callback",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "32d8958bdc8a87a06e6b0f8ba6a6f46dc24007f2902d9ad11cd19253d4544771",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -12976,7 +12976,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "ff954b7deb98c6d9c9b8fb81685d48afcc0d2a04e382cd92e8091f3f4b00b5b0",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13002,7 +13002,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "f3e003a0cdd7bf36a2d1d80ef89dc590c05137f7d77142a7e7622fb45f614462",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13028,7 +13028,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "53ac5ab46d41f985e5babeced7d0aa3023cd1433a1d2bc61106ac4cc64c1c156",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13054,7 +13054,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "da7b4a3aeeab94ff6dec8165c30e2c1efbf70942af9bf84ea64ba5ba72ff4e6d",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13080,7 +13080,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "a5f3a41999d0f403267c300b179dc8debaf54c5fd6104da666e5ce9c789cb7ed",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13106,7 +13106,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "2960ad3800bf7d66d69dfc85ed49eb99122f38ccc3b222ed7eefcfa6ca84fe41",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13132,7 +13132,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "758ba93e1e6caeafac3611e646870fbb0b844ee4c0246c6a5fbd1a51c3fda879",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13158,7 +13158,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "4f51ac4045c014ac1306f23b41c3d0865fe58420fb3a51a50f2e28b9882cd77b",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13184,7 +13184,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "1711e44d8053338bad66b16d6fbd0e34c4ed41a63c9c5b7f70bd8502268b6fb0",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13210,7 +13210,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "8b604b13140559050b4c89bcb7e78c1cf54a56535b208b493f05d71094f55f64",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13236,7 +13236,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "0d236386d425d0600d26eed104a7b5cdebb50312051a76e0d5afd76c29304bb4",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13262,7 +13262,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "1ffe424b731b484cd2c2069725994d5e86dc0cff5be31922db5ff032e189b0f8",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13288,7 +13288,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "d9eb144ebc9a84e94ac08baf756ca88a68565600a8f4166d5dadcb7827e9de5f",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13314,7 +13314,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "085b9df13392d9f9ec26fbea0c476476e0485831d1ed0223bdcb8bc33368c5bb",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13340,7 +13340,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "e97edc82d287179df0216c22efe19b3553f7245f7d26ca763ab2a03ec708b8ce",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13366,7 +13366,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "8b5be6666f29304ac3f6ae87d782e7a2207fb98aaf441770b96c445ea7449d63",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13392,7 +13392,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "ba3130ae321b7f847f5e2cea8df313fbe1255a50a181fb90228dfc0067becc90",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13418,7 +13418,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "99ad5c48271e9bfbb978a806704f111218bdcf033ab36cd304cfdce88b0ed29f",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13444,7 +13444,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "dd8032eab3d702f04810d04bfd347e519889dba9cca81e0123e6e16f498c0d8c",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13470,7 +13470,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "3fd7efc7e6619c2f237f47226ee0fac726c9f2b480c541e9e49a35f897247409",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13496,7 +13496,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "10e8c827c2a253c4c12ea3f8e4d83d71701e70a93eed780e1420155b5368129f",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13522,7 +13522,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "d9153b54e56f82ea46f9a31d679f1f951ea79f846fe8d36788d6fcb5a6ae988d",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13548,7 +13548,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "f3c3d0dc23e1cbcd41b6cfafb9248bf080e6aa9983fc2b0d737cd6330419a664",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13574,7 +13574,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "1036a636ac227d8c508e460cf65de1a96cca191974415f735497f8e141c99d19",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13600,7 +13600,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "a8bc942f478f687454c9a4004c6ffda95bd5fdff7c89c09b3da5665b8db30c9f",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13626,7 +13626,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "4ad1a8375e76d4c3f3e1128009a880bde41cfd2ade18b487eae4d6f9167710fa",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13652,7 +13652,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "c7fffa78aae608b9e5c97cd8c99cc95a9d6fa8d15dfc096ebbc424d500c9d658",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13678,7 +13678,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "4240ad6b27a6b41f0c302235c9e83213db5baff346a1a9729895c4bc7b78e442",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13704,7 +13704,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "b8a3af32eee13a3cc6ad36b8fd17b80be3693c62f50b0f7feba2d09c3d69defb",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13730,7 +13730,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "9acb438c5341ff00343a2c0423194320e041c9961eddfc6a656537d35f3f197b",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13756,7 +13756,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "3a7555ea73abbbfd0f7931d4b4f876a4d4c947b31549d2e5f393e584682a90af",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13782,7 +13782,7 @@
       "classification": "function-value",
       "async": false,
       "scriptContext": "instance",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "dc65ffa24d6613c32c708fc3115d3d7f811fad056644a99c2f509326b6ced1e8",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13808,7 +13808,7 @@
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "e0c79f85898483a386020b416b028e41814fc0b2a7f0678e70ec4274dc478d34",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13834,7 +13834,7 @@
       "classification": "snippet",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "71cdf40fa0f17314a0601c9729c5130cac01cce764a03d317feb1f5d23fd1e00",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13860,7 +13860,7 @@
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "411e167b8fb38ab3c3a20d6990dc57ed3662fce11f90b18ca4b552f244ff7ae2",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13886,7 +13886,7 @@
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "f7582707de31051f82dfcdd995f8489c1095edb53d77e2304c9633eb87cfb82e",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13912,7 +13912,7 @@
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "fbaf2a8bbd01e3bb2429537f615f61bc7008c598a631fd66c0145814da7be4d7",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13938,7 +13938,7 @@
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "fd0aa618716b9a0be727c79843b0c509070fd0c400492d503bb4d0ffd49f4757",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13953,18 +13953,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template::onkeydown callback@17536-17629",
+      "id": "src/routes/+page.svelte::template::onkeydown callback@17575-17668",
       "path": "src/routes/+page.svelte",
       "symbol": "onkeydown callback",
       "owner": "template",
-      "line": 453,
-      "endLine": 455,
-      "startOffset": 17536,
-      "endOffset": 17629,
+      "line": 454,
+      "endLine": 456,
+      "startOffset": 17575,
+      "endOffset": 17668,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "77d94f737eb5430a971bb7247125d842862600688a4ec50d42dde2d1eb13457d",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -13979,18 +13979,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template::onclick callback@17737-17842",
+      "id": "src/routes/+page.svelte::template::onclick callback@17776-17881",
       "path": "src/routes/+page.svelte",
       "symbol": "onclick callback",
       "owner": "template",
-      "line": 458,
-      "endLine": 461,
-      "startOffset": 17737,
-      "endOffset": 17842,
+      "line": 459,
+      "endLine": 462,
+      "startOffset": 17776,
+      "endOffset": 17881,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "9899812c01a4313430077557b8a42107c5b61fc0563204559230394fafdf4645",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14005,18 +14005,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template::onScroll callback@18553-18611",
+      "id": "src/routes/+page.svelte::template::onScroll callback@18592-18650",
       "path": "src/routes/+page.svelte",
       "symbol": "onScroll callback",
       "owner": "template",
-      "line": 479,
-      "endLine": 479,
-      "startOffset": 18553,
-      "endOffset": 18611,
+      "line": 480,
+      "endLine": 480,
+      "startOffset": 18592,
+      "endOffset": 18650,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "98134e81676bb6dd6ba4cdf877ac8b7220ae3df8d5c3b4797642cd37981d7e74",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14031,18 +14031,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template::onClose callback@19478-19506",
+      "id": "src/routes/+page.svelte::template::onClose callback@19517-19545",
       "path": "src/routes/+page.svelte",
       "symbol": "onClose callback",
       "owner": "template",
-      "line": 511,
-      "endLine": 511,
-      "startOffset": 19478,
-      "endOffset": 19506,
+      "line": 512,
+      "endLine": 512,
+      "startOffset": 19517,
+      "endOffset": 19545,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "49213a58cb88d9d3f1d0887801f4a45d078d8d33c2e6fbe24923f105b48fa77d",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14057,18 +14057,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template::pulse@19516-20947",
+      "id": "src/routes/+page.svelte::template::pulse@19555-20986",
       "path": "src/routes/+page.svelte",
       "symbol": "pulse",
       "owner": "template",
-      "line": 513,
-      "endLine": 552,
-      "startOffset": 19516,
-      "endOffset": 20947,
+      "line": 514,
+      "endLine": 553,
+      "startOffset": 19555,
+      "endOffset": 20986,
       "classification": "snippet",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "8954413e55c97f5ec7ca7968bb555be6674bd44d60636d37e6333a76ad49fcf9",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14083,18 +14083,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template.pulse::onclick callback@19750-19804",
+      "id": "src/routes/+page.svelte::template.pulse::onclick callback@19789-19843",
       "path": "src/routes/+page.svelte",
       "symbol": "onclick callback",
       "owner": "template.pulse",
-      "line": 519,
-      "endLine": 519,
-      "startOffset": 19750,
-      "endOffset": 19804,
+      "line": 520,
+      "endLine": 520,
+      "startOffset": 19789,
+      "endOffset": 19843,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "dc76a9d47df929f41838d0fc6d4c3e41407c1a7bd884c1ee9d16a52765532590",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14109,18 +14109,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template.pulse::onclick callback@19967-20020",
+      "id": "src/routes/+page.svelte::template.pulse::onclick callback@20006-20059",
       "path": "src/routes/+page.svelte",
       "symbol": "onclick callback",
       "owner": "template.pulse",
-      "line": 524,
-      "endLine": 524,
-      "startOffset": 19967,
-      "endOffset": 20020,
+      "line": 525,
+      "endLine": 525,
+      "startOffset": 20006,
+      "endOffset": 20059,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "4ee0bb5033759b682cb2e0442b537fd8db9a6a51c140d652883ff1a98095e4ba",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14135,18 +14135,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template.pulse::onchange callback@20235-20310",
+      "id": "src/routes/+page.svelte::template.pulse::onchange callback@20274-20349",
       "path": "src/routes/+page.svelte",
       "symbol": "onchange callback",
       "owner": "template.pulse",
-      "line": 532,
-      "endLine": 532,
-      "startOffset": 20235,
-      "endOffset": 20310,
+      "line": 533,
+      "endLine": 533,
+      "startOffset": 20274,
+      "endOffset": 20349,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "1caf9347d9d72490302d20b0e2ca5d32fdf0ff645ce6ba8fb3746963fede614b",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14161,18 +14161,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template.pulse::onchange callback@20520-20594",
+      "id": "src/routes/+page.svelte::template.pulse::onchange callback@20559-20633",
       "path": "src/routes/+page.svelte",
       "symbol": "onchange callback",
       "owner": "template.pulse",
-      "line": 540,
-      "endLine": 540,
-      "startOffset": 20520,
-      "endOffset": 20594,
+      "line": 541,
+      "endLine": 541,
+      "startOffset": 20559,
+      "endOffset": 20633,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "bdc8d84196350e2936ea1039670f0971456fc6dc0e72d24f96c899adac7d8cfe",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14187,18 +14187,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template.pulse::onchange callback@20801-20876",
+      "id": "src/routes/+page.svelte::template.pulse::onchange callback@20840-20915",
       "path": "src/routes/+page.svelte",
       "symbol": "onchange callback",
       "owner": "template.pulse",
-      "line": 548,
-      "endLine": 548,
-      "startOffset": 20801,
-      "endOffset": 20876,
+      "line": 549,
+      "endLine": 549,
+      "startOffset": 20840,
+      "endOffset": 20915,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "e44eefafd8e4d87975cf2d9514bdcfde3bd7f3d38d2b51590381502737a96845",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14213,18 +14213,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template::advanced@20952-21182",
+      "id": "src/routes/+page.svelte::template::advanced@20991-21221",
       "path": "src/routes/+page.svelte",
       "symbol": "advanced",
       "owner": "template",
-      "line": 553,
-      "endLine": 557,
-      "startOffset": 20952,
-      "endOffset": 21182,
+      "line": 554,
+      "endLine": 558,
+      "startOffset": 20991,
+      "endOffset": 21221,
       "classification": "snippet",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "c8113ab05f3f77a6c5b025e3ded2f59df333a437d81d8aabe7a548be9536012e",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14239,18 +14239,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template.advanced::browseCookies callback@21050-21091",
+      "id": "src/routes/+page.svelte::template.advanced::browseCookies callback@21089-21130",
       "path": "src/routes/+page.svelte",
       "symbol": "browseCookies callback",
       "owner": "template.advanced",
-      "line": 555,
-      "endLine": 555,
-      "startOffset": 21050,
-      "endOffset": 21091,
+      "line": 556,
+      "endLine": 556,
+      "startOffset": 21089,
+      "endOffset": 21130,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "60d750cd214ad07b499af83314502234e564126b1bddf8525ea15a15a66c233d",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14265,18 +14265,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template.advanced::browseConfig callback@21115-21162",
+      "id": "src/routes/+page.svelte::template.advanced::browseConfig callback@21154-21201",
       "path": "src/routes/+page.svelte",
       "symbol": "browseConfig callback",
       "owner": "template.advanced",
-      "line": 556,
-      "endLine": 556,
-      "startOffset": 21115,
-      "endOffset": 21162,
+      "line": 557,
+      "endLine": 557,
+      "startOffset": 21154,
+      "endOffset": 21201,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "d6ed4b30d5dd0224fc94a6988b51f5a1d570286d5780c5b18a69cef0d21bfa46",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14291,18 +14291,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template::runtime@21187-21529",
+      "id": "src/routes/+page.svelte::template::runtime@21226-21568",
       "path": "src/routes/+page.svelte",
       "symbol": "runtime",
       "owner": "template",
-      "line": 558,
-      "endLine": 569,
-      "startOffset": 21187,
-      "endOffset": 21529,
+      "line": 559,
+      "endLine": 570,
+      "startOffset": 21226,
+      "endOffset": 21568,
       "classification": "snippet",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "4b386702c54f7ae1b1f8f59c81c263925d55955802500683e9b9c16e8b1d8778",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14317,18 +14317,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template::diagnostics@21534-21663",
+      "id": "src/routes/+page.svelte::template::diagnostics@21573-21702",
       "path": "src/routes/+page.svelte",
       "symbol": "diagnostics",
       "owner": "template",
-      "line": 570,
-      "endLine": 573,
-      "startOffset": 21534,
-      "endOffset": 21663,
+      "line": 571,
+      "endLine": 574,
+      "startOffset": 21573,
+      "endOffset": 21702,
       "classification": "snippet",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "eb88b31438a253b01ee73ef33f81ae910f3eb5cac49e402a13dcb79e9f52f244",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14343,18 +14343,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template::onClose callback@21725-21749",
+      "id": "src/routes/+page.svelte::template::onClose callback@21764-21788",
       "path": "src/routes/+page.svelte",
       "symbol": "onClose callback",
       "owner": "template",
-      "line": 576,
-      "endLine": 576,
-      "startOffset": 21725,
-      "endOffset": 21749,
+      "line": 577,
+      "endLine": 577,
+      "startOffset": 21764,
+      "endOffset": 21788,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "a95c6e138e950fe8c49fcea576f61537b28e6fe2ca7381fa300d61f3794fdf56",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14369,18 +14369,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template::onToggleAll callback@22213-22263",
+      "id": "src/routes/+page.svelte::template::onToggleAll callback@22252-22302",
       "path": "src/routes/+page.svelte",
       "symbol": "onToggleAll callback",
       "owner": "template",
-      "line": 590,
-      "endLine": 590,
-      "startOffset": 22213,
-      "endOffset": 22263,
+      "line": 591,
+      "endLine": 591,
+      "startOffset": 22252,
+      "endOffset": 22302,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "391af97507e202625b772d614cd2ee0cf8d424d7f67afed182c169a657818264",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14395,18 +14395,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template::onToggleEntry callback@22284-22425",
+      "id": "src/routes/+page.svelte::template::onToggleEntry callback@22323-22464",
       "path": "src/routes/+page.svelte",
       "symbol": "onToggleEntry callback",
       "owner": "template",
-      "line": 591,
-      "endLine": 594,
-      "startOffset": 22284,
-      "endOffset": 22425,
+      "line": 592,
+      "endLine": 595,
+      "startOffset": 22323,
+      "endOffset": 22464,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "0e73583ef87cf9d2057c0732b20b1ec6787dba99d0e66a195f0216a910d95d43",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14421,18 +14421,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template::outputs@22515-23426",
+      "id": "src/routes/+page.svelte::template::outputs@22554-23465",
       "path": "src/routes/+page.svelte",
       "symbol": "outputs",
       "owner": "template",
-      "line": 598,
-      "endLine": 620,
-      "startOffset": 22515,
-      "endOffset": 23426,
+      "line": 599,
+      "endLine": 621,
+      "startOffset": 22554,
+      "endOffset": 23465,
       "classification": "snippet",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "928063d1fdaf09edc7f029442db51317091d9871eadcaf3eca77705eeb6cf24e",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [
@@ -14447,18 +14447,18 @@
       ]
     },
     {
-      "id": "src/routes/+page.svelte::template.outputs::videoFormats.some callback 1@22956-22995",
+      "id": "src/routes/+page.svelte::template.outputs::videoFormats.some callback 1@22995-23034",
       "path": "src/routes/+page.svelte",
       "symbol": "videoFormats.some callback 1",
       "owner": "template.outputs",
-      "line": 609,
-      "endLine": 609,
-      "startOffset": 22956,
-      "endOffset": 22995,
+      "line": 610,
+      "endLine": 610,
+      "startOffset": 22995,
+      "endOffset": 23034,
       "classification": "markup-callback",
       "async": false,
       "scriptContext": "template",
-      "sourceHash": "124097f0c7c562fc8b389eefa037f9fda04a23142af2de77f87832294ac33c7e",
+      "sourceHash": "48e861e411cbb885a6a58005d1e5800d167c7ad9bb3337155b36f6145c845cce",
       "spanHash": "02c742053c4022267494785ab2f2cfcfc94afdb1c502c9924c2d931e90f6142f",
       "responsibility": "Compose the main window, user actions, backend workflows, and visible application state.",
       "workflows": [

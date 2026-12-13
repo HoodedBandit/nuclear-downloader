@@ -6,7 +6,7 @@ A Windows desktop app for downloading video and audio from YouTube, X, and other
 sites supported by yt-dlp. Paste a link, choose the items, format, and quality,
 then download to your chosen folder.
 
-**New in 0.8.0 · Pulse Direct** gives each output its own row. Save a video
+**Pulse Direct** gives each output its own row. Save a video
 and a separate audio file from the same link without adding the link twice.
 
 [Download the latest release](https://github.com/HoodedBandit/nuclear-downloader/releases/latest) ·
@@ -65,17 +65,18 @@ Five downloads can run concurrently, with one inspection and one explicit WebM
 conversion at a time. Large queues use virtual rows and playlists use pages to
 keep the interface responsive.
 
-## What changed in 0.8.0
+## What changed in 0.8.1
 
-- Save video and audio from the same link. Open the sliders on a row and
-  choose **Add output** to make another file with independent settings.
-- Change the format, destination or video height for a single file or a
-  selection. **New links** sets defaults for future additions.
-- Choose a listed resolution or enter a maximum height. If a source omits
-  resolution data, **Use Best** removes an inherited limit.
-- Follow transfer speed over the last minute and filter by download status.
-- Start with blue accents or switch to green in Settings. Choose a light,
-  dark or system theme and adjust row density, thumbnails and the graph.
+- Keep **Add link** and search focus outlines inside their controls. Keyboard
+  navigation now keeps the focused queue action below the column headings.
+- Keep playlist entries, output settings and buttons visible when a playlist
+  or channel has a long name.
+- Keep the Settings header and close button visible when sign-in controls
+  are open. Hover over a shortened file name to see the full name.
+- Fit filename errors, video height warnings and folder errors within compact
+  rows and the footer.
+- Keep the transfer graph clear of its speed readout and queue filters in
+  wide or short windows.
 
 See the [changelog](CHANGELOG.md) and [frontend ownership map](docs/frontend-ownership.md).
 Each release lists its automated checks and remaining manual qualification work.

@@ -55,7 +55,7 @@
   <button type="button" class="modal-backdrop" aria-label="Close playlist picker" onclick={onClose}
   ></button>
   <div
-    class="modal"
+    class="modal playlist-dialog"
     role="dialog"
     aria-modal="true"
     aria-labelledby="playlist-modal-title"
@@ -63,15 +63,14 @@
     use:accessibleDialog={{ onClose, locked: loading }}
   >
     <div class="modal-header">
-      <div>
-        <h2 id="playlist-modal-title">{modal.info.title}</h2>
+      <div class="playlist-info">
+        <h2 id="playlist-modal-title" title={modal.info.title}>{modal.info.title}</h2>
         {#if modal.info.channel}
-          <span class="modal-channel">{modal.info.channel}</span>
+          <span class="modal-channel" title={modal.info.channel}>{modal.info.channel}</span>
         {/if}
         <span class="modal-count">
-          {modal.info.truncated
-            ? `Showing first ${modal.info.entry_count} videos`
-            : `${modal.info.entry_count} videos`}
+          {modal.info.truncated ? 'Showing first ' : ''}{modal.info.entry_count}
+          {modal.info.entry_count === 1 ? 'video' : 'videos'}
         </span>
       </div>
       <button class="small" onclick={onClose} data-dialog-initial-focus
@@ -113,7 +112,9 @@
             />
           {/if}
           <div class="entry-info">
-            <span class="entry-title">{entry.title || entry.id}</span>
+            <span class="entry-title" title={entry.title || entry.id}
+              >{entry.title || entry.id}</span
+            >
             {#if entry.duration}
               <span class="entry-duration">{formatDuration(entry.duration)}</span>
             {/if}
@@ -135,7 +136,8 @@
     {#if error}<p class="error-text" role="alert">{error}</p>{/if}
     <div class="modal-footer">
       <button class="primary" onclick={onAddSelection} disabled={selectedCount === 0 || loading}>
-        Add {selectedCount} Videos to Queue
+        Add {selectedCount}
+        {selectedCount === 1 ? 'Video' : 'Videos'} to Queue
       </button>
       <button onclick={onClose} disabled={loading}>Cancel</button>
     </div>

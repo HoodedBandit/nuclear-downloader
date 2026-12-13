@@ -8,12 +8,12 @@ on:
         required: true
         type: string
       release_version:
-        description: Exact application version (this workflow is pinned to 0.8.0)
+        description: Exact application version (this workflow is pinned to 0.8.1)
         required: true
-        default: 0.8.0
+        default: 0.8.1
         type: string
       confirmation:
-        description: Type PUBLISH v0.8.0, or PUBLISH v0.8.0 WITH MANUAL CHECKS PENDING for pending qualification
+        description: Type PUBLISH v0.8.1, or PUBLISH v0.8.1 WITH MANUAL CHECKS PENDING for pending qualification
         required: true
         type: string
       manual_qualification:
@@ -60,16 +60,16 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          if ($env:INPUT_RELEASE_VERSION -cne '0.8.0') {
-            throw 'This workflow is pinned to application version 0.8.0.'
+          if ($env:INPUT_RELEASE_VERSION -cne '0.8.1') {
+            throw 'This workflow is pinned to application version 0.8.1.'
           }
           if ($env:INPUT_MANUAL_QUALIFICATION -cnotin @('complete', 'pending')) {
             throw 'Select complete or pending manual qualification explicitly.'
           }
           $expectedConfirmation = if ($env:INPUT_MANUAL_QUALIFICATION -ceq 'pending') {
-            'PUBLISH v0.8.0 WITH MANUAL CHECKS PENDING'
+            'PUBLISH v0.8.1 WITH MANUAL CHECKS PENDING'
           } else {
-            'PUBLISH v0.8.0'
+            'PUBLISH v0.8.1'
           }
           if ($env:INPUT_CONFIRMATION -cne $expectedConfirmation) {
             throw 'The publish confirmation text is not exact.'
@@ -116,7 +116,7 @@ jobs:
       - name: Download the candidate by run ID
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: nuclear-downloader-0.8.0-candidate
+          name: nuclear-downloader-0.8.1-candidate
           path: candidate
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
@@ -125,7 +125,7 @@ jobs:
       - name: Download exact-run acceptance evidence
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: nuclear-downloader-0.8.0-acceptance
+          name: nuclear-downloader-0.8.1-acceptance
           path: acceptance
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
@@ -216,7 +216,7 @@ jobs:
       - name: Retain private qualification record
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: nuclear-downloader-0.8.0-qualification
+          name: nuclear-downloader-0.8.1-qualification
           path: qualification/*.json
           if-no-files-found: error
           compression-level: 0
@@ -232,7 +232,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $tag = 'v0.8.0'
+          $tag = 'v0.8.1'
           function Get-CandidateDraft {
             # The tag endpoint only finds published releases, not untagged drafts.
             $pages = gh api "repos/$env:GH_REPO/releases?per_page=100" --paginate --slurp | ConvertFrom-Json -DateKind String
@@ -269,14 +269,15 @@ jobs:
           }
 
           $releaseNotes = @(
-            '**Meet Pulse Direct.** Save video and audio from one link. Open the sliders on a row, choose **Add output**, then pick a second format or destination.'
+            '**Pulse Direct layout fixes.** This patch keeps controls readable and reachable when you resize the window, scroll or navigate with the keyboard.'
             ''
             '### Highlights'
             ''
-            '- **Edit files in the queue.** Change format, video quality or destination for one file or a selection. New link defaults leave existing choices alone.'
-            '- **Set a maximum height.** Pick a source resolution or enter a custom limit. When a source omits its resolution, **Use Best** removes an inherited limit.'
-            '- **Track transfers.** See recent speeds and filter the queue by status. The graph, thumbnails and row density are adjustable in Settings.'
-            '- **Choose your accent.** Pulse starts in blue. Switch to green in Settings and keep your preferred light, dark or system theme.'
+            '- **Add link and search.** Focus outlines stay inside the controls. Tabbing backward through the queue keeps the focused action below the column headings.'
+            '- **Playlists.** Long titles and channel names leave room for the entry list, output controls and buttons.'
+            '- **Settings.** The header and close button stay in place when you enable sign-in and scroll. Hover over a shortened file name to see the full name.'
+            '- **Compact windows.** Filename errors, video height warnings and folder errors fit without covering nearby controls.'
+            '- **Transfer graph.** High speeds and wide, short windows keep the graph, time labels and filters separate.'
             ''
             '### Get the update'
             ''
@@ -297,7 +298,7 @@ jobs:
             & gh release create $tag @assetPaths `
               --repo $env:GH_REPO `
               --target $env:EXPECTED_COMMIT_SHA `
-              --title 'Nuclear Downloader 0.8.0' `
+              --title 'Nuclear Downloader 0.8.1' `
               --notes-file $releaseNotesPath `
               --draft
             if ($LASTEXITCODE -ne 0) {
@@ -313,7 +314,7 @@ jobs:
           if ($release.draft -ne $true -or $release.prerelease -ne $false -or
               [string]$release.id -cne [string]$draft.id -or
               [string]$release.tag_name -cne $tag -or
-              [string]$release.name -cne 'Nuclear Downloader 0.8.0' -or
+              [string]$release.name -cne 'Nuclear Downloader 0.8.1' -or
               [string]$release.target_commitish -cne $env:EXPECTED_COMMIT_SHA -or
               [string]$release.body -cne $releaseNotes -or
               @($release.assets).Count -ne $assetPaths.Count) {

@@ -449,7 +449,8 @@
               bind:value={searchState.query}
               oninput={resetQueueScroll}
               aria-label="Search downloads"
-              placeholder="Search titles, channels, or links"
+              placeholder="Search downloads"
+              title="Search titles, channels, or links"
               onkeydown={(event) => {
                 if (event.key === 'Escape') void toggleSearch();
               }}
