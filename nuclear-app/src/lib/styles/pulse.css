@@ -1002,9 +1002,6 @@
   .direct .defaults-label {
     display: none;
   }
-  .direct .row-progress .error-summary {
-    display: none;
-  }
   .direct .family button {
     padding-inline: 5px;
     min-width: 43px;

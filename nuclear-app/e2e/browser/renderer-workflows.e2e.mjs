@@ -224,6 +224,60 @@ describe('renderer workflows with deterministic Tauri IPC', () => {
     await expect($('button[aria-label^="Retry "]')).not.toBeExisting();
   });
 
+  it('keeps recovery directions and Retry visible on the ninth row at minimum size', async () => {
+    const devicePixelRatio = Number(process.env.NUCLEAR_E2E_SCALE ?? '1');
+    const original = await browser.execute(() => ({ width: innerWidth, height: innerHeight }));
+    try {
+      await browser.setViewport({ width: 800, height: 500, devicePixelRatio });
+      const preceding = Array.from({ length: 8 }, (_, i) =>
+        queueItem('20000000-0000-4000-8000-' + String(i + 40).padStart(12, '0'), {
+          ...video,
+          title: 'Earlier download ' + i
+        })
+      );
+      const interruptedItem = {
+        ...queueItem(IDS.item, video),
+        state: 'interrupted',
+        latestOperationId: IDS.download,
+        updatedAtMs: 20
+      };
+      const interruptedOperation = operation(IDS.download, 'download', 'interrupted', {
+        queueItemId: IDS.item,
+        finishedAtMs: 20,
+        error: {
+          code: 'interrupted',
+          summary: 'The application stopped before this operation finished.',
+          detail: null,
+          retryable: true,
+          correlationId: null
+        }
+      });
+
+      await startRenderer({
+        ...structuredClone(initialSnapshot),
+        queue: [...preceding, interruptedItem],
+        operations: [interruptedOperation]
+      });
+      const row = await $('tr.queue-item[aria-rowindex="10"]');
+      await row.scrollIntoView({ block: 'center' });
+      await assertInterruptedQueueRow(row);
+      const summary = await row.$('.error-summary');
+      assert.ok(
+        await summary.isDisplayed({ withinViewport: true }),
+        'Recovery message must be visible after closing Settings.'
+      );
+      assert.ok(
+        await browser.execute(
+          (el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
+          summary
+        ),
+        'The recovery message is clipped.'
+      );
+    } finally {
+      await browser.setViewport({ ...original, devicePixelRatio });
+    }
+  });
+
   it('renders a restored interruption as a retryable error with backend diagnostics', async () => {
     const interruptedItem = {
       ...queueItem(IDS.item, video),

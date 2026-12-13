@@ -24,6 +24,7 @@ describe('installed application process restart', () => {
         timeoutMsg: `Persisted queue item ${expectedTitle} did not return after process restart.`
       }
     );
+    await restoredRow.scrollIntoView({ block: 'center' });
     await assertInterruptedQueueRow(restoredRow);
   });
 });
