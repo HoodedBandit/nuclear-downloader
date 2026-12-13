@@ -7,21 +7,23 @@
   } from '$lib/settings-diagnostics-workflow';
   let {
     state,
-    onQuality,
-    onFormat,
     browseOutputDir
   }: {
     state: SettingsDiagnosticsState;
-    onQuality: () => void | Promise<void>;
-    onFormat: () => void | Promise<void>;
     browseOutputDir: () => void | Promise<void>;
   } = $props();
 </script>
 
-<section class="settings-row">
+<section class="settings-row" aria-label="Defaults for new links">
+  <span class="defaults-label">New links</span>
   <div class="setting">
     <label for="quality">Default quality</label>
-    <select id="quality" bind:value={state.globalQuality} onchange={onQuality}>
+    <select
+      id="quality"
+      bind:value={state.globalQuality}
+      title="Maximum video height for new links"
+      disabled={audioFormats.some((f) => f === state.globalFormat)}
+    >
       {#each defaultQualities as quality (quality)}
         <option value={quality}
           >{quality === 'best' ? 'Best' : quality === '2160p' ? '4K' : quality}</option
@@ -31,7 +33,7 @@
   </div>
   <div class="setting">
     <label for="format">Default format</label>
-    <select id="format" bind:value={state.globalFormat} onchange={onFormat}>
+    <select id="format" bind:value={state.globalFormat} title="Format for new links">
       <optgroup label="Video">
         {#each videoFormats as fmt (fmt)}
           <option value={fmt}>{fmt.toUpperCase()}</option>

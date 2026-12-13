@@ -4,7 +4,7 @@ import { waitForWorkReady } from './helpers.mjs';
 describe('exact Nuclear Downloader executable', () => {
   it('starts the real Tauri window and exposes a usable renderer', async () => {
     await waitForWorkReady();
-    assert.equal(await $('h1').getText(), 'Downloads');
+    assert.match(await $('h1').getText(), /^Nuclear\s*Downloader$/);
 
     await expect($('#video-url')).toBeDisplayed();
     const outputDirectory = await $('#outdir').getAttribute('title');

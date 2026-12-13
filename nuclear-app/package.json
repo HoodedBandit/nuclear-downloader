@@ -1,6 +1,6 @@
 {
   "name": "nuclear-downloader",
-  "version": "0.7.10",
+  "version": "0.8.0",
   "description": "Nuclear Downloader is an easy-to-use Windows desktop downloader for YouTube, X, and other yt-dlp-supported sites.",
   "private": true,
   "engines": {

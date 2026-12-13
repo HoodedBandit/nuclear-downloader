@@ -14,6 +14,7 @@
     shouldShowConversionProgress
   } from '$lib/queue-presentation';
   import Icon from './Icon.svelte';
+  import { heightWarning } from '$lib/pulse';
   import { sourceLabel } from '$lib/queue-view';
 
   let failedThumbnail = $state<string | null>(null);
@@ -24,6 +25,7 @@
     item,
     index,
     selected,
+    expanded = false,
     canStartDownloads,
     actions,
     editor
@@ -31,6 +33,7 @@
     item: QueueItem;
     index: number;
     selected: boolean;
+    expanded?: boolean;
     canStartDownloads: boolean;
     actions: QueueRowActions;
     editor: FilenameEditorActions;
@@ -40,6 +43,7 @@
     (item.infoLoaded && isEditablePendingStatus(item.status)) || canRetryItem(item)
   );
   const qualityChoices = $derived(item.infoLoaded ? item.availableQualities : defaultQualities);
+  const limitWarning = $derived(heightWarning(item));
   const editing = $derived(editor.state.itemId === item.id);
   const destination = $derived(
     item.outputDir?.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, '')
@@ -70,6 +74,7 @@
   class="queue-item"
   class:downloading={item.status === 'downloading'}
   class:selected
+  class:expanded
   aria-rowindex={index + 2}
 >
   <td class="col-check"
@@ -156,12 +161,12 @@
       >
       <span class="option-dot" aria-hidden="true">·</span>
       <span class="col-quality"
-        >{#if canChangeOptions}<select
+        >{#if isAudioOnlyFormat(item.format)}Audio only{:else if canChangeOptions}<select
             value={item.quality}
             onchange={(event) => actions.quality(item, event.currentTarget.value)}
             aria-label={`Quality for ${getQueueItemDisplayTitle(item)}`}
             >{#if !qualityChoices.includes(item.quality)}<option value={item.quality}
-                >{item.quality} cap</option
+                >≤{item.quality}</option
               >{/if}{#each qualityChoices as q (q)}<option value={q}
                 >{q === 'best' ? 'Best' : q === '2160p' ? '4K' : q}</option
               >{/each}</select
@@ -242,11 +247,36 @@
           >
         </div>
       {/if}
-      {#if item.error}<span class="error-summary" role="status">Check Settings for details.</span
+      {#if limitWarning}
+        <button
+          type="button"
+          class="cap-fix"
+          title="This source may have no stream within the selected height. Use Best to remove the limit."
+          onclick={() => actions.quality(item, 'best')}>{limitWarning} · <u>Use Best</u></button
+        >
+      {:else if item.error}<span class="error-summary" role="status"
+          >Check Settings for details.</span
         >{/if}
     </div></td
   >
   <td class="col-actions">
+    {#if item.infoLoaded && canChangeOptions}
+      <button
+        class="icon-button row-action"
+        title="Output options"
+        aria-expanded={expanded}
+        aria-label={`Output options for ${getQueueItemDisplayTitle(item)}`}
+        onclick={() => actions.expand(item)}
+        ><Icon name={expanded ? 'chevron' : 'sliders'} size={17} /></button
+      >
+    {:else if item.status === 'completed'}
+      <button
+        class="icon-button row-action"
+        title="Add output"
+        aria-label={`Add output for ${getQueueItemDisplayTitle(item)}`}
+        onclick={() => actions.copy(item)}><Icon name="copy" size={17} /></button
+      >
+    {/if}
     {#if isEditablePendingStatus(item.status)}<button
         class="icon-button row-action"
         onclick={() => actions.download(item)}
@@ -275,6 +305,12 @@
         title="Show in folder"
         aria-label={`Show ${getQueueItemDisplayTitle(item)} in folder`}
         ><Icon name="folder" size={17} /><span>Show in folder</span></button
+      >{/if}
+    {#if canChangeOptions || item.status === 'completed'}<button
+        class="icon-button row-action remove-row"
+        title="Remove from queue"
+        aria-label={`Remove ${getQueueItemDisplayTitle(item)}`}
+        onclick={() => actions.remove(item)}><Icon name="close" size={16} /></button
       >{/if}
   </td>
 </tr>

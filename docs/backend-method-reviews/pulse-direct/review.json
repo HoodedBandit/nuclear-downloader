@@ -1,0 +1,1308 @@
+{
+  "schemaVersion": 1,
+  "reviewer": "Codex",
+  "scope": [
+    "src/appearance.rs",
+    "src/lib.rs",
+    "src/public_boundary_tests.rs",
+    "src/services/queue.rs",
+    "src/state/outputs.rs",
+    "src/state/tests/direct_outputs.rs"
+  ],
+  "entries": [
+    {
+      "id": "src/appearance.rs::impl Default for PulseAppearance[trait-impl,cfg=all]",
+      "kind": "trait_impl",
+      "classification": "production",
+      "file": "src/appearance.rs",
+      "line": 33,
+      "endLine": 42,
+      "symbol": "impl Default for PulseAppearance",
+      "qualifiedName": "impl Default for PulseAppearance",
+      "signature": "impl Default for PulseAppearance",
+      "sourceDigest": "c8658cab723508eeb5422bfedaaa32352631ba7ad3810e540bc5f7f4dd9f7575",
+      "cfg": [],
+      "callers": [
+        "PulseAppearance::default and read_json on first launch."
+      ],
+      "inputs": [
+        "impl Default for PulseAppearance"
+      ],
+      "sideEffects": [
+        "Returns a new in-memory value."
+      ],
+      "errors": [
+        "Infallible literal defaults."
+      ],
+      "ownership": [
+        "Owned boolean settings."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "Green and compact are off initially."
+      ],
+      "tests": [
+        "public_command_registry_is_exact_and_ordered",
+        "WebView2 appearance write and restart check"
+      ],
+      "evidence": [
+        "src/appearance.rs lines 33–42 at SHA-256 c8658cab723508eeb5422bfedaaa32352631ba7ad3810e540bc5f7f4dd9f7575",
+        "Inspected the bounded preference reader and atomic sibling-file replacement."
+      ],
+      "purpose": "Define initial Pulse chrome independently of the saved light, dark or system theme.",
+      "output": "Unit or declared implementation.",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/appearance.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Define initial Pulse chrome independently of the saved light, dark or system theme.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/appearance.rs::appearance::impl Default for PulseAppearance::default[cfg=all]",
+      "kind": "trait_method",
+      "classification": "production",
+      "file": "src/appearance.rs",
+      "line": 34,
+      "endLine": 41,
+      "symbol": "default",
+      "qualifiedName": "appearance::impl Default for PulseAppearance::default",
+      "signature": "fn default() -> Self",
+      "sourceDigest": "64b33d39efc8c9b9e1c818f1a08d480820fceda1d4a9d44bc51627ba554d22cc",
+      "cfg": [],
+      "callers": [
+        "The missing-file branch in read_json."
+      ],
+      "inputs": [
+        "fn default() -> Self"
+      ],
+      "sideEffects": [
+        "Returns a new in-memory value."
+      ],
+      "errors": [
+        "Infallible literal defaults."
+      ],
+      "ownership": [
+        "Owned boolean settings."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "Green and compact are off initially."
+      ],
+      "tests": [
+        "public_command_registry_is_exact_and_ordered",
+        "WebView2 appearance write and restart check"
+      ],
+      "evidence": [
+        "src/appearance.rs lines 34–41 at SHA-256 64b33d39efc8c9b9e1c818f1a08d480820fceda1d4a9d44bc51627ba554d22cc",
+        "Inspected the bounded preference reader and atomic sibling-file replacement."
+      ],
+      "purpose": "Start with the blue accent, visible graph and thumbnails, and standard row height.",
+      "output": "Self",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/appearance.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Start with the blue accent, visible graph and thumbnails, and standard row height.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/appearance.rs::appearance::read_pulse[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/appearance.rs",
+      "line": 43,
+      "endLine": 45,
+      "symbol": "read_pulse",
+      "qualifiedName": "appearance::read_pulse",
+      "signature": "pub fn read_pulse() -> Result<PulseAppearance, AppError>",
+      "sourceDigest": "cf6f07b68442fee986af8f0293b6853d42a8136ccf12695cecc6e6b739a95ada",
+      "cfg": [],
+      "callers": [
+        "get_pulse_appearance"
+      ],
+      "inputs": [
+        "pub fn read_pulse() -> Result<PulseAppearance, AppError>"
+      ],
+      "sideEffects": [
+        "Reads bounded local preference data."
+      ],
+      "errors": [
+        "File or encoding failures use the existing safe appearance error boundary."
+      ],
+      "ownership": [
+        "Paths, serialized values and file handles stay inside the appearance service."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "The two preference files remain independent. Missing data uses defaults and malformed data is never overwritten during reads."
+      ],
+      "tests": [
+        "public_command_registry_is_exact_and_ordered",
+        "WebView2 appearance write and restart check"
+      ],
+      "evidence": [
+        "src/appearance.rs lines 43–45 at SHA-256 cf6f07b68442fee986af8f0293b6853d42a8136ccf12695cecc6e6b739a95ada",
+        "Inspected the bounded preference reader and atomic sibling-file replacement."
+      ],
+      "purpose": "Resolve pulse.json alongside the state journal and read the four display flags.",
+      "output": "Result<PulseAppearance, AppError>",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/appearance.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Resolve pulse.json alongside the state journal and read the four display flags.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/appearance.rs::appearance::write_pulse[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/appearance.rs",
+      "line": 46,
+      "endLine": 48,
+      "symbol": "write_pulse",
+      "qualifiedName": "appearance::write_pulse",
+      "signature": "pub fn write_pulse(value: PulseAppearance) -> Result<(), AppError>",
+      "sourceDigest": "ca41c9ade6796b963bb76eec4ecea35459670b4d30fcb46f340f78381f3dc5ba",
+      "cfg": [],
+      "callers": [
+        "set_pulse_appearance"
+      ],
+      "inputs": [
+        "pub fn write_pulse(value: PulseAppearance) -> Result<(), AppError>"
+      ],
+      "sideEffects": [
+        "Updates a fixed preference file through a temporary sibling."
+      ],
+      "errors": [
+        "File or encoding failures use the existing safe appearance error boundary."
+      ],
+      "ownership": [
+        "Paths, serialized values and file handles stay inside the appearance service."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "The two preference files remain independent. Missing data uses defaults and malformed data is never overwritten during reads."
+      ],
+      "tests": [
+        "public_command_registry_is_exact_and_ordered",
+        "WebView2 appearance write and restart check"
+      ],
+      "evidence": [
+        "src/appearance.rs lines 46–48 at SHA-256 ca41c9ade6796b963bb76eec4ecea35459670b4d30fcb46f340f78381f3dc5ba",
+        "Inspected the bounded preference reader and atomic sibling-file replacement."
+      ],
+      "purpose": "Persist only the four Pulse display flags to pulse.json.",
+      "output": "Result<(), AppError>",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/appearance.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Persist only the four Pulse display flags to pulse.json.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/appearance.rs::appearance::read_theme_at[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/appearance.rs",
+      "line": 50,
+      "endLine": 52,
+      "symbol": "read_theme_at",
+      "qualifiedName": "appearance::read_theme_at",
+      "signature": "fn read_theme_at(path: &Path) -> Result<UiTheme, AppError>",
+      "sourceDigest": "889196b4461e412f5ac31ec390589530b982fff403a0bd6ac07b1f4dd024272d",
+      "cfg": [],
+      "callers": [
+        "read_theme and preference tests"
+      ],
+      "inputs": [
+        "fn read_theme_at(path: &Path) -> Result<UiTheme, AppError>"
+      ],
+      "sideEffects": [
+        "Reads bounded local preference data."
+      ],
+      "errors": [
+        "File or encoding failures use the existing safe appearance error boundary."
+      ],
+      "ownership": [
+        "Paths, serialized values and file handles stay inside the appearance service."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "The two preference files remain independent. Missing data uses defaults and malformed data is never overwritten during reads."
+      ],
+      "tests": [
+        "appearance_round_trips_across_restarts_and_replaces_existing_value",
+        "malformed_or_oversized_preferences_are_reported_without_overwriting"
+      ],
+      "evidence": [
+        "src/appearance.rs lines 50–52 at SHA-256 889196b4461e412f5ac31ec390589530b982fff403a0bd6ac07b1f4dd024272d",
+        "Inspected the bounded preference reader and atomic sibling-file replacement."
+      ],
+      "purpose": "Decode the existing theme using the shared bounded reader.",
+      "output": "Result<UiTheme, AppError>",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/appearance.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Decode the existing theme using the shared bounded reader.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/appearance.rs::appearance::read_json[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/appearance.rs",
+      "line": 53,
+      "endLine": 79,
+      "symbol": "read_json",
+      "qualifiedName": "appearance::read_json",
+      "signature": "fn read_json<T: Default + serde::de::DeserializeOwned>(path: &Path) -> Result<T, AppError>",
+      "sourceDigest": "0f0f6ea4f22faa701fb7b32780382b971a2391ada9196f3578cf84c767a01d10",
+      "cfg": [],
+      "callers": [
+        "read_theme_at and read_pulse"
+      ],
+      "inputs": [
+        "fn read_json<T: Default + serde::de::DeserializeOwned>(path: &Path) -> Result<T, AppError>"
+      ],
+      "sideEffects": [
+        "Reads bounded local preference data."
+      ],
+      "errors": [
+        "File or encoding failures use the existing safe appearance error boundary."
+      ],
+      "ownership": [
+        "Paths, serialized values and file handles stay inside the appearance service."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "The two preference files remain independent. Missing data uses defaults and malformed data is never overwritten during reads."
+      ],
+      "tests": [
+        "appearance_round_trips_across_restarts_and_replaces_existing_value",
+        "malformed_or_oversized_preferences_are_reported_without_overwriting"
+      ],
+      "evidence": [
+        "src/appearance.rs lines 53–79 at SHA-256 0f0f6ea4f22faa701fb7b32780382b971a2391ada9196f3578cf84c767a01d10",
+        "Inspected the bounded preference reader and atomic sibling-file replacement."
+      ],
+      "purpose": "Read up to 1025 bytes, reject content beyond 1024 and deserialize without modifying invalid input.",
+      "output": "Result<T, AppError>",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/appearance.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Read up to 1025 bytes, reject content beyond 1024 and deserialize without modifying invalid input.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/appearance.rs::appearance::write_theme_at[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/appearance.rs",
+      "line": 85,
+      "endLine": 87,
+      "symbol": "write_theme_at",
+      "qualifiedName": "appearance::write_theme_at",
+      "signature": "fn write_theme_at(path: &Path, theme: UiTheme) -> Result<(), AppError>",
+      "sourceDigest": "49d3d980f95b1d235b8832356a4b3c6305b278ee8a6ab08349cc329ea67d5561",
+      "cfg": [],
+      "callers": [
+        "write_theme and preference tests"
+      ],
+      "inputs": [
+        "fn write_theme_at(path: &Path, theme: UiTheme) -> Result<(), AppError>"
+      ],
+      "sideEffects": [
+        "Updates a fixed preference file through a temporary sibling."
+      ],
+      "errors": [
+        "File or encoding failures use the existing safe appearance error boundary."
+      ],
+      "ownership": [
+        "Paths, serialized values and file handles stay inside the appearance service."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "The two preference files remain independent. Missing data uses defaults and malformed data is never overwritten during reads."
+      ],
+      "tests": [
+        "appearance_round_trips_across_restarts_and_replaces_existing_value",
+        "malformed_or_oversized_preferences_are_reported_without_overwriting"
+      ],
+      "evidence": [
+        "src/appearance.rs lines 85–87 at SHA-256 49d3d980f95b1d235b8832356a4b3c6305b278ee8a6ab08349cc329ea67d5561",
+        "Inspected the bounded preference reader and atomic sibling-file replacement."
+      ],
+      "purpose": "Use the common atomic writer for the theme without changing the enum representation.",
+      "output": "Result<(), AppError>",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/appearance.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Use the common atomic writer for the theme without changing the enum representation.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/appearance.rs::appearance::write_json[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/appearance.rs",
+      "line": 88,
+      "endLine": 112,
+      "symbol": "write_json",
+      "qualifiedName": "appearance::write_json",
+      "signature": "fn write_json(path: &Path, theme: impl Serialize) -> Result<(), AppError>",
+      "sourceDigest": "2540319002ae4d0aef97b07af540bc8064dcd95b91b0ac0a3229f9ea172dcd86",
+      "cfg": [],
+      "callers": [
+        "write_theme_at and write_pulse"
+      ],
+      "inputs": [
+        "fn write_json(path: &Path, theme: impl Serialize) -> Result<(), AppError>"
+      ],
+      "sideEffects": [
+        "Updates a fixed preference file through a temporary sibling."
+      ],
+      "errors": [
+        "File or encoding failures use the existing safe appearance error boundary."
+      ],
+      "ownership": [
+        "Paths, serialized values and file handles stay inside the appearance service."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "The two preference files remain independent. Missing data uses defaults and malformed data is never overwritten during reads."
+      ],
+      "tests": [
+        "appearance_round_trips_across_restarts_and_replaces_existing_value",
+        "malformed_or_oversized_preferences_are_reported_without_overwriting"
+      ],
+      "evidence": [
+        "src/appearance.rs lines 88–112 at SHA-256 2540319002ae4d0aef97b07af540bc8064dcd95b91b0ac0a3229f9ea172dcd86",
+        "Inspected the bounded preference reader and atomic sibling-file replacement."
+      ],
+      "purpose": "Write and sync a uniquely named sibling file, close it, rename over the destination and remove temporary data on error.",
+      "output": "Result<(), AppError>",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/appearance.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Write and sync a uniquely named sibling file, close it, rename over the destination and remove temporary data on error.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/appearance.rs::appearance::tests::appearance_round_trips_across_restarts_and_replaces_existing_value[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/appearance.rs",
+      "line": 182,
+      "endLine": 192,
+      "symbol": "appearance_round_trips_across_restarts_and_replaces_existing_value",
+      "qualifiedName": "appearance::tests::appearance_round_trips_across_restarts_and_replaces_existing_value",
+      "signature": "fn appearance_round_trips_across_restarts_and_replaces_existing_value()",
+      "sourceDigest": "05a211d0625bee185986f88a8ba882de272e645de0fca12c16e0ad03a9d5e1c2",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "fn appearance_round_trips_across_restarts_and_replaces_existing_value()"
+      ],
+      "sideEffects": [
+        "Exercises isolated preference or journal fixtures."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "The test owns its fixture and assertions."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "Read the dark default from a missing path and atomically replace it with each supported theme."
+      ],
+      "tests": [
+        "appearance_round_trips_across_restarts_and_replaces_existing_value"
+      ],
+      "evidence": [
+        "src/appearance.rs lines 182–192 at SHA-256 05a211d0625bee185986f88a8ba882de272e645de0fca12c16e0ad03a9d5e1c2",
+        "Local Rust all-features test suite."
+      ],
+      "purpose": "Read the dark default from a missing path and atomically replace it with each supported theme.",
+      "output": "Unit or declared implementation.",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "test_only",
+      "destination": "src/appearance.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Read the dark default from a missing path and atomically replace it with each supported theme.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/lib.rs::get_pulse_appearance[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/lib.rs",
+      "line": 118,
+      "endLine": 120,
+      "symbol": "get_pulse_appearance",
+      "qualifiedName": "get_pulse_appearance",
+      "signature": "fn get_pulse_appearance() -> Result<appearance::PulseAppearance, AppError>",
+      "sourceDigest": "c19277be790d9b5e02ab244b4d9d7273cbb9b95678c5ea4b71a0e399c40fbb0f",
+      "cfg": [],
+      "callers": [
+        "PulseController.load via Tauri"
+      ],
+      "inputs": [
+        "fn get_pulse_appearance() -> Result<appearance::PulseAppearance, AppError>"
+      ],
+      "sideEffects": [
+        "Reads bounded local preference data."
+      ],
+      "errors": [
+        "File or encoding failures use the existing safe appearance error boundary."
+      ],
+      "ownership": [
+        "Paths, serialized values and file handles stay inside the appearance service."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "The two preference files remain independent. Missing data uses defaults and malformed data is never overwritten during reads."
+      ],
+      "tests": [
+        "public_command_registry_is_exact_and_ordered",
+        "WebView2 appearance write and restart check"
+      ],
+      "evidence": [
+        "src/lib.rs lines 118–120 at SHA-256 c19277be790d9b5e02ab244b4d9d7273cbb9b95678c5ea4b71a0e399c40fbb0f",
+        "Inspected the bounded preference reader and atomic sibling-file replacement."
+      ],
+      "purpose": "Provide the saved display options at renderer startup.",
+      "output": "Result<appearance::PulseAppearance, AppError>",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/lib.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Provide the saved display options at renderer startup.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/lib.rs::set_pulse_appearance[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/lib.rs",
+      "line": 122,
+      "endLine": 124,
+      "symbol": "set_pulse_appearance",
+      "qualifiedName": "set_pulse_appearance",
+      "signature": "fn set_pulse_appearance(value: appearance::PulseAppearance) -> Result<(), AppError>",
+      "sourceDigest": "6c1d5df0bc94215d295dfc3b86ba72feb3a4444e4278adce128938337d302b44",
+      "cfg": [],
+      "callers": [
+        "PulseController.chooseAppearance via Tauri"
+      ],
+      "inputs": [
+        "fn set_pulse_appearance(value: appearance::PulseAppearance) -> Result<(), AppError>"
+      ],
+      "sideEffects": [
+        "Updates a fixed preference file through a temporary sibling."
+      ],
+      "errors": [
+        "File or encoding failures use the existing safe appearance error boundary."
+      ],
+      "ownership": [
+        "Paths, serialized values and file handles stay inside the appearance service."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "The two preference files remain independent. Missing data uses defaults and malformed data is never overwritten during reads."
+      ],
+      "tests": [
+        "public_command_registry_is_exact_and_ordered",
+        "WebView2 appearance write and restart check"
+      ],
+      "evidence": [
+        "src/lib.rs lines 122–124 at SHA-256 6c1d5df0bc94215d295dfc3b86ba72feb3a4444e4278adce128938337d302b44",
+        "Inspected the bounded preference reader and atomic sibling-file replacement."
+      ],
+      "purpose": "Persist a typed boolean settings object for the renderer.",
+      "output": "Result<(), AppError>",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/lib.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Persist a typed boolean settings object for the renderer.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/lib.rs::edit_outputs[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/lib.rs",
+      "line": 126,
+      "endLine": 132,
+      "symbol": "edit_outputs",
+      "qualifiedName": "edit_outputs",
+      "signature": "async fn edit_outputs( state: State<'_, AppState>, item_ids: Vec<String>, change: crate::state::OutputEdit, ) -> Result<Vec<String>, AppError>",
+      "sourceDigest": "0e271eba3282fb8fa1b94ef57faba88eac3b446117d3b02a80bb26d08797e230",
+      "cfg": [],
+      "callers": [
+        "QueueActionsController.editOutputs via Tauri"
+      ],
+      "inputs": [
+        "async fn edit_outputs( state: State<'_, AppState>, item_ids: Vec<String>, change: crate::state::OutputEdit, ) -> Result<Vec<String>, AppError>"
+      ],
+      "sideEffects": [
+        "Delegates or commits queue persistence and ordered state deltas."
+      ],
+      "errors": [
+        "Invalid or stale input and storage errors propagate as AppError without exposing a partial queue change."
+      ],
+      "ownership": [
+        "The admission task owns the edit and row identifiers through completion."
+      ],
+      "locks": [
+        "The store serializes mutations. No service lock spans the tracked await."
+      ],
+      "invariants": [
+        "All selected records must be eligible. A new output never owns the previous attempt or published file."
+      ],
+      "tests": [
+        "outputs_are_independent_and_survive_restart",
+        "persistence_failure_rolls_back_output_changes",
+        "stale_or_active_batch_changes_nothing",
+        "validates_batch_fields_and_heights",
+        "silent_video_cannot_create_audio_output"
+      ],
+      "evidence": [
+        "src/lib.rs lines 126–132 at SHA-256 0e271eba3282fb8fa1b94ef57faba88eac3b446117d3b02a80bb26d08797e230",
+        "Reviewed the command, admission future, mutation gate, per-record transformation and rollback tests."
+      ],
+      "purpose": "Forward a typed change with its list of row IDs through managed app state.",
+      "output": "Result<Vec<String>, AppError>",
+      "cancellation": "Admission is tracked through shutdown. The existing commit owner finishes the journal save and swap if its caller goes away.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/lib.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Forward a typed change with its list of row IDs through managed app state.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/lib.rs::run[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/lib.rs",
+      "line": 281,
+      "endLine": 373,
+      "symbol": "run",
+      "qualifiedName": "run",
+      "signature": "pub fn run()",
+      "sourceDigest": "cc27f9166691a822d4aa9cdaa87538d264c1df5cf9201d785b22064f274dea2a",
+      "cfg": [],
+      "callers": [
+        "Desktop executable entry point"
+      ],
+      "inputs": [
+        "pub fn run()"
+      ],
+      "sideEffects": [
+        "Initializes managed state, starts workers and runs the desktop event loop."
+      ],
+      "errors": [
+        "Startup failures are surfaced by the desktop boundary. Shutdown awaits the established drain routine."
+      ],
+      "ownership": [
+        "The app owns its backend. The shutdown task retains a cloned handle and completion flag."
+      ],
+      "locks": [
+        "Existing atomic flags guard shutdown and startup reporting."
+      ],
+      "invariants": [
+        "Single-instance setup precedes journal access. The IPC registry stays explicit."
+      ],
+      "tests": [
+        "public_command_registry_is_exact_and_ordered",
+        "native Windows startup and graceful exit"
+      ],
+      "evidence": [
+        "src/lib.rs lines 281–373 at SHA-256 cc27f9166691a822d4aa9cdaa87538d264c1df5cf9201d785b22064f274dea2a",
+        "Inspected the explicit registry, worker bootstrap and single shutdown owner."
+      ],
+      "purpose": "Register output and appearance commands in the same single-instance startup path as the queue and worker services.",
+      "output": "Unit or declared implementation.",
+      "cancellation": "The single exit handler drains workers before final exit.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/lib.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Register output and appearance commands in the same single-instance startup path as the queue and worker services.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/lib.rs::run_with_graceful_shutdown::owned_async_closure#1@399[cfg=all]",
+      "kind": "owned_async_closure",
+      "classification": "production",
+      "file": "src/lib.rs",
+      "line": 399,
+      "endLine": 403,
+      "symbol": "owned_async_closure#1",
+      "qualifiedName": "run_with_graceful_shutdown::owned_async_closure#1",
+      "signature": "async move",
+      "sourceDigest": "f5820d09ec96427e26bfc3d1d712e7db7891887d56b0f9c3f726b463ba3f73a1",
+      "cfg": [],
+      "ownerCall": "spawn",
+      "callers": [
+        "run_with_graceful_shutdown exit handler"
+      ],
+      "inputs": [
+        "async move"
+      ],
+      "sideEffects": [
+        "Drains backend services and requests application exit."
+      ],
+      "errors": [
+        "Startup failures are surfaced by the desktop boundary. Shutdown awaits the established drain routine."
+      ],
+      "ownership": [
+        "The app owns its backend. The shutdown task retains a cloned handle and completion flag."
+      ],
+      "locks": [
+        "Existing atomic flags guard shutdown and startup reporting."
+      ],
+      "invariants": [
+        "Single-instance setup precedes journal access. The IPC registry stays explicit."
+      ],
+      "tests": [
+        "public_command_registry_is_exact_and_ordered",
+        "native Windows startup and graceful exit"
+      ],
+      "evidence": [
+        "src/lib.rs lines 399–403 at SHA-256 f5820d09ec96427e26bfc3d1d712e7db7891887d56b0f9c3f726b463ba3f73a1",
+        "Inspected the explicit registry, worker bootstrap and single shutdown owner."
+      ],
+      "purpose": "Shut down backend tasks before marking the app complete and exiting the event loop.",
+      "output": "Unit or declared implementation.",
+      "cancellation": "The single exit handler drains workers before final exit.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/lib.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Shut down backend tasks before marking the app complete and exiting the event loop."
+    },
+    {
+      "id": "src/public_boundary_tests.rs::public_boundary_tests::public_command_registry_is_exact_and_ordered[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/public_boundary_tests.rs",
+      "line": 20,
+      "endLine": 65,
+      "symbol": "public_command_registry_is_exact_and_ordered",
+      "qualifiedName": "public_boundary_tests::public_command_registry_is_exact_and_ordered",
+      "signature": "fn public_command_registry_is_exact_and_ordered()",
+      "sourceDigest": "c894f2eb8c2462d8cd999b02753574a7c94c519219ab74932936bd9d23e0f7fd",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "fn public_command_registry_is_exact_and_ordered()"
+      ],
+      "sideEffects": [
+        "Reads the public registry in source."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "The test owns its fixture and assertions."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "Assert the ordered Tauri command registry, including the two preference calls and the single batch output command."
+      ],
+      "tests": [
+        "public_command_registry_is_exact_and_ordered"
+      ],
+      "evidence": [
+        "src/public_boundary_tests.rs lines 20–65 at SHA-256 c894f2eb8c2462d8cd999b02753574a7c94c519219ab74932936bd9d23e0f7fd",
+        "Local Rust all-features test suite."
+      ],
+      "purpose": "Assert the ordered Tauri command registry, including the two preference calls and the single batch output command.",
+      "output": "Unit or declared implementation.",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "test_only",
+      "destination": "src/public_boundary_tests.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "The expected list includes all three new commands in registration order.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/services/queue.rs::services::queue::edit_outputs[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/services/queue.rs",
+      "line": 292,
+      "endLine": 302,
+      "symbol": "edit_outputs",
+      "qualifiedName": "services::queue::edit_outputs",
+      "signature": "pub(crate) async fn edit_outputs( backend: Backend, item_ids: Vec<String>, change: crate::state::OutputEdit, ) -> Result<Vec<String>, AppError>",
+      "sourceDigest": "b1bc62d7ec918b103390c30a6ae3b10aed8bd7086a31067495d038ddd9c8654b",
+      "cfg": [],
+      "callers": [
+        "edit_outputs in lib.rs"
+      ],
+      "inputs": [
+        "pub(crate) async fn edit_outputs( backend: Backend, item_ids: Vec<String>, change: crate::state::OutputEdit, ) -> Result<Vec<String>, AppError>"
+      ],
+      "sideEffects": [
+        "Delegates or commits queue persistence and ordered state deltas."
+      ],
+      "errors": [
+        "Invalid or stale input and storage errors propagate as AppError without exposing a partial queue change."
+      ],
+      "ownership": [
+        "The admission task owns the edit and row identifiers through completion."
+      ],
+      "locks": [
+        "The store serializes mutations. No service lock spans the tracked await."
+      ],
+      "invariants": [
+        "All selected records must be eligible. A new output never owns the previous attempt or published file."
+      ],
+      "tests": [
+        "outputs_are_independent_and_survive_restart",
+        "persistence_failure_rolls_back_output_changes",
+        "stale_or_active_batch_changes_nothing",
+        "validates_batch_fields_and_heights",
+        "silent_video_cannot_create_audio_output"
+      ],
+      "evidence": [
+        "src/services/queue.rs lines 292–302 at SHA-256 b1bc62d7ec918b103390c30a6ae3b10aed8bd7086a31067495d038ddd9c8654b",
+        "Reviewed the command, admission future, mutation gate, per-record transformation and rollback tests."
+      ],
+      "purpose": "Admit the queue edit through the download coordinator and await the tracked command.",
+      "output": "Result<Vec<String>, AppError>",
+      "cancellation": "Admission is tracked through shutdown. The existing commit owner finishes the journal save and swap if its caller goes away.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/services/queue.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Admit the queue edit through the download coordinator and await the tracked command.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/services/queue.rs::services::queue::edit_outputs::async_block#1@298[cfg=all]",
+      "kind": "async_block",
+      "classification": "production",
+      "file": "src/services/queue.rs",
+      "line": 298,
+      "endLine": 300,
+      "symbol": "async_block#1",
+      "qualifiedName": "services::queue::edit_outputs::async_block#1",
+      "signature": "async move",
+      "sourceDigest": "895013a7b654a68ec643d3899b7510520e9b0d2dc196d909bc828d6b3c71f457",
+      "cfg": [],
+      "ownerCall": null,
+      "callers": [
+        "services::queue::edit_outputs"
+      ],
+      "inputs": [
+        "async move"
+      ],
+      "sideEffects": [
+        "Delegates or commits queue persistence and ordered state deltas."
+      ],
+      "errors": [
+        "Invalid or stale input and storage errors propagate as AppError without exposing a partial queue change."
+      ],
+      "ownership": [
+        "The admission task owns the edit and row identifiers through completion."
+      ],
+      "locks": [
+        "The store serializes mutations. No service lock spans the tracked await."
+      ],
+      "invariants": [
+        "All selected records must be eligible. A new output never owns the previous attempt or published file."
+      ],
+      "tests": [
+        "outputs_are_independent_and_survive_restart",
+        "persistence_failure_rolls_back_output_changes",
+        "stale_or_active_batch_changes_nothing",
+        "validates_batch_fields_and_heights",
+        "silent_video_cannot_create_audio_output"
+      ],
+      "evidence": [
+        "src/services/queue.rs lines 298–300 at SHA-256 895013a7b654a68ec643d3899b7510520e9b0d2dc196d909bc828d6b3c71f457",
+        "Reviewed the command, admission future, mutation gate, per-record transformation and rollback tests."
+      ],
+      "purpose": "Move the IDs, change and backend into the tracked admission future and call the state store.",
+      "output": "Unit or declared implementation.",
+      "cancellation": "Admission is tracked through shutdown. The existing commit owner finishes the journal save and swap if its caller goes away.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/services/queue.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Move the IDs, change and backend into the tracked admission future and call the state store."
+    },
+    {
+      "id": "src/state/outputs.rs::state::outputs::impl StateStore::edit_outputs[cfg=all]",
+      "kind": "method",
+      "classification": "production",
+      "file": "src/state/outputs.rs",
+      "line": 21,
+      "endLine": 93,
+      "symbol": "edit_outputs",
+      "qualifiedName": "state::outputs::impl StateStore::edit_outputs",
+      "signature": "pub(crate) async fn edit_outputs( &self, ids: &[String], change: OutputEdit, ) -> Result<Vec<String>, AppError>",
+      "sourceDigest": "9932bc017a6bef04ef6b8c2b95169182a12e0e7d8276bd1ce21884331287225d",
+      "cfg": [],
+      "callers": [
+        "Tracked queue service admission"
+      ],
+      "inputs": [
+        "pub(crate) async fn edit_outputs( &self, ids: &[String], change: OutputEdit, ) -> Result<Vec<String>, AppError>"
+      ],
+      "sideEffects": [
+        "Delegates or commits queue persistence and ordered state deltas."
+      ],
+      "errors": [
+        "Invalid or stale input and storage errors propagate as AppError without exposing a partial queue change."
+      ],
+      "ownership": [
+        "The state store owns the candidate. Only committed state becomes observable."
+      ],
+      "locks": [
+        "The mutation gate spans candidate creation through commit."
+      ],
+      "invariants": [
+        "All selected records must be eligible. A new output never owns the previous attempt or published file."
+      ],
+      "tests": [
+        "outputs_are_independent_and_survive_restart",
+        "persistence_failure_rolls_back_output_changes",
+        "stale_or_active_batch_changes_nothing",
+        "validates_batch_fields_and_heights",
+        "silent_video_cannot_create_audio_output"
+      ],
+      "evidence": [
+        "src/state/outputs.rs lines 21–93 at SHA-256 9932bc017a6bef04ef6b8c2b95169182a12e0e7d8276bd1ce21884331287225d",
+        "Reviewed the command, admission future, mutation gate, per-record transformation and rollback tests."
+      ],
+      "purpose": "Validate the entire selection and its fields before committing one durable candidate and its deltas.",
+      "output": "Result<Vec<String>, AppError>",
+      "cancellation": "Admission is tracked through shutdown. The existing commit owner finishes the journal save and swap if its caller goes away.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/state/outputs.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Validate the entire selection and its fields before committing one durable candidate and its deltas.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/outputs.rs::state::outputs::apply_output[cfg=all]",
+      "kind": "free_function",
+      "classification": "production",
+      "file": "src/state/outputs.rs",
+      "line": 96,
+      "endLine": 153,
+      "symbol": "apply_output",
+      "qualifiedName": "state::outputs::apply_output",
+      "signature": "fn apply_output(item: &mut QueueItemRecord, change: &OutputEdit, now: u64) -> Result<(), AppError>",
+      "sourceDigest": "c019ce9524e2e89e1b882f170740c236acbb1da411c50cbfc91dc8a03eb49ba0",
+      "cfg": [],
+      "callers": [
+        "StateStore::edit_outputs"
+      ],
+      "inputs": [
+        "fn apply_output(item: &mut QueueItemRecord, change: &OutputEdit, now: u64) -> Result<(), AppError>"
+      ],
+      "sideEffects": [
+        "Mutates only the detached record."
+      ],
+      "errors": [
+        "Invalid or stale input and storage errors propagate as AppError without exposing a partial queue change."
+      ],
+      "ownership": [
+        "The state store owns the candidate. Only committed state becomes observable."
+      ],
+      "locks": [
+        "The caller holds the mutation gate. No additional lock is acquired."
+      ],
+      "invariants": [
+        "All selected records must be eligible. A new output never owns the previous attempt or published file."
+      ],
+      "tests": [
+        "outputs_are_independent_and_survive_restart",
+        "persistence_failure_rolls_back_output_changes",
+        "stale_or_active_batch_changes_nothing",
+        "validates_batch_fields_and_heights",
+        "silent_video_cannot_create_audio_output"
+      ],
+      "evidence": [
+        "src/state/outputs.rs lines 96–153 at SHA-256 c019ce9524e2e89e1b882f170740c236acbb1da411c50cbfc91dc8a03eb49ba0",
+        "Reviewed the command, admission future, mutation gate, per-record transformation and rollback tests."
+      ],
+      "purpose": "Apply one validated change to a detached record. Clear operation and publication identity on duplication and retain source selection and access.",
+      "output": "Result<(), AppError>",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "keep",
+      "destination": "src/state/outputs.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Apply one validated change to a detached record. Clear operation and publication identity on duplication and retain source selection and access.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/direct_outputs.rs::state::tests::direct_outputs::outputs_are_independent_and_survive_restart[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/direct_outputs.rs",
+      "line": 5,
+      "endLine": 35,
+      "symbol": "outputs_are_independent_and_survive_restart",
+      "qualifiedName": "state::tests::direct_outputs::outputs_are_independent_and_survive_restart",
+      "signature": "async fn outputs_are_independent_and_survive_restart()",
+      "sourceDigest": "d86dc885c24f6c4a18ee7136223a073e68bf24a4e845b106a86f1a4b1102e0b5",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "async fn outputs_are_independent_and_survive_restart()"
+      ],
+      "sideEffects": [
+        "Exercises isolated preference or journal fixtures."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "The test owns its fixture and assertions."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "Duplicate an inspected item, change its folder and format, reopen the journal and verify the independent settings and cleared publication identity."
+      ],
+      "tests": [
+        "outputs_are_independent_and_survive_restart"
+      ],
+      "evidence": [
+        "src/state/tests/direct_outputs.rs lines 5–35 at SHA-256 d86dc885c24f6c4a18ee7136223a073e68bf24a4e845b106a86f1a4b1102e0b5",
+        "Local Rust all-features test suite."
+      ],
+      "purpose": "Duplicate an inspected item, change its folder and format, reopen the journal and verify the independent settings and cleared publication identity.",
+      "output": "Unit or declared implementation.",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "test_only",
+      "destination": "src/state/tests/direct_outputs.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Duplicate an inspected item, change its folder and format, reopen the journal and verify the independent settings and cleared publication identity.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/direct_outputs.rs::state::tests::direct_outputs::persistence_failure_rolls_back_output_changes[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/direct_outputs.rs",
+      "line": 38,
+      "endLine": 57,
+      "symbol": "persistence_failure_rolls_back_output_changes",
+      "qualifiedName": "state::tests::direct_outputs::persistence_failure_rolls_back_output_changes",
+      "signature": "async fn persistence_failure_rolls_back_output_changes()",
+      "sourceDigest": "16821a6b0cafdf1749c9d8053fcf572e2f82f60a2ab5c1a8ebee1e6283b41525",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "async fn persistence_failure_rolls_back_output_changes()"
+      ],
+      "sideEffects": [
+        "Exercises isolated preference or journal fixtures."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "The test owns its fixture and assertions."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "Fail a journal write during both duplication and format changes and compare all preexisting IDs and options."
+      ],
+      "tests": [
+        "persistence_failure_rolls_back_output_changes"
+      ],
+      "evidence": [
+        "src/state/tests/direct_outputs.rs lines 38–57 at SHA-256 16821a6b0cafdf1749c9d8053fcf572e2f82f60a2ab5c1a8ebee1e6283b41525",
+        "Local Rust all-features test suite."
+      ],
+      "purpose": "Fail a journal write during both duplication and format changes and compare all preexisting IDs and options.",
+      "output": "Unit or declared implementation.",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "test_only",
+      "destination": "src/state/tests/direct_outputs.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Fail a journal write during both duplication and format changes and compare all preexisting IDs and options.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/direct_outputs.rs::state::tests::direct_outputs::stale_or_active_batch_changes_nothing[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/direct_outputs.rs",
+      "line": 60,
+      "endLine": 83,
+      "symbol": "stale_or_active_batch_changes_nothing",
+      "qualifiedName": "state::tests::direct_outputs::stale_or_active_batch_changes_nothing",
+      "signature": "async fn stale_or_active_batch_changes_nothing()",
+      "sourceDigest": "2eaede0bb48f0a3fc590fd5036b32368a671660f518706d4c3e152b22da81498",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "async fn stale_or_active_batch_changes_nothing()"
+      ],
+      "sideEffects": [
+        "Exercises isolated preference or journal fixtures."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "The test owns its fixture and assertions."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "Reject active, missing, repeated and empty selections without appending a delta or publishing a partial edit."
+      ],
+      "tests": [
+        "stale_or_active_batch_changes_nothing"
+      ],
+      "evidence": [
+        "src/state/tests/direct_outputs.rs lines 60–83 at SHA-256 2eaede0bb48f0a3fc590fd5036b32368a671660f518706d4c3e152b22da81498",
+        "Local Rust all-features test suite."
+      ],
+      "purpose": "Reject active, missing, repeated and empty selections without appending a delta or publishing a partial edit.",
+      "output": "Unit or declared implementation.",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "test_only",
+      "destination": "src/state/tests/direct_outputs.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Reject active, missing, repeated and empty selections without appending a delta or publishing a partial edit.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/direct_outputs.rs::state::tests::direct_outputs::validates_batch_fields_and_heights[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/direct_outputs.rs",
+      "line": 86,
+      "endLine": 124,
+      "symbol": "validates_batch_fields_and_heights",
+      "qualifiedName": "state::tests::direct_outputs::validates_batch_fields_and_heights",
+      "signature": "async fn validates_batch_fields_and_heights()",
+      "sourceDigest": "9616b8595b37d0a5416633ad692f00f25482e0d680eaa4ff12b09c62eb153fb3",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "async fn validates_batch_fields_and_heights()"
+      ],
+      "sideEffects": [
+        "Exercises isolated preference or journal fixtures."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "The test owns its fixture and assertions."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "Exercise all eight formats, a valid custom cap and invalid heights, types and folders."
+      ],
+      "tests": [
+        "validates_batch_fields_and_heights"
+      ],
+      "evidence": [
+        "src/state/tests/direct_outputs.rs lines 86–124 at SHA-256 9616b8595b37d0a5416633ad692f00f25482e0d680eaa4ff12b09c62eb153fb3",
+        "Local Rust all-features test suite."
+      ],
+      "purpose": "Exercise all eight formats, a valid custom cap and invalid heights, types and folders.",
+      "output": "Unit or declared implementation.",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "test_only",
+      "destination": "src/state/tests/direct_outputs.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Exercise all eight formats, a valid custom cap and invalid heights, types and folders.",
+      "ownerCall": null
+    },
+    {
+      "id": "src/state/tests/direct_outputs.rs::state::tests::direct_outputs::silent_video_cannot_create_audio_output[cfg=test]",
+      "kind": "free_function",
+      "classification": "test",
+      "file": "src/state/tests/direct_outputs.rs",
+      "line": 127,
+      "endLine": 149,
+      "symbol": "silent_video_cannot_create_audio_output",
+      "qualifiedName": "state::tests::direct_outputs::silent_video_cannot_create_audio_output",
+      "signature": "async fn silent_video_cannot_create_audio_output()",
+      "sourceDigest": "a941bbb75a2c8330ce275eeb34de3d75699214ecfc7c8b3e8d99886c08af395f",
+      "cfg": [
+        "test"
+      ],
+      "callers": [
+        "Rust test harness"
+      ],
+      "inputs": [
+        "async fn silent_video_cannot_create_audio_output()"
+      ],
+      "sideEffects": [
+        "Exercises isolated preference or journal fixtures."
+      ],
+      "errors": [
+        "Failed assertions fail the test."
+      ],
+      "ownership": [
+        "The test owns its fixture and assertions."
+      ],
+      "locks": [
+        "No additional locks."
+      ],
+      "invariants": [
+        "Reject audio extraction from a silent video and verify a duplicated row remains a video."
+      ],
+      "tests": [
+        "silent_video_cannot_create_audio_output"
+      ],
+      "evidence": [
+        "src/state/tests/direct_outputs.rs lines 127–149 at SHA-256 a941bbb75a2c8330ce275eeb34de3d75699214ecfc7c8b3e8d99886c08af395f",
+        "Local Rust all-features test suite."
+      ],
+      "purpose": "Reject audio extraction from a silent video and verify a duplicated row remains a video.",
+      "output": "Unit or declared implementation.",
+      "cancellation": "No background task or cancellation point is introduced.",
+      "findingStatus": "none",
+      "disposition": "test_only",
+      "destination": "src/state/tests/direct_outputs.rs",
+      "reviewer": "Codex",
+      "reviewedAt": "2026-12-13T00:02:16Z",
+      "status": "reviewed",
+      "notes": "Reject audio extraction from a silent video and verify a duplicated row remains a video.",
+      "ownerCall": null
+    }
+  ]
+}

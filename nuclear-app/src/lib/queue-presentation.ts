@@ -42,7 +42,7 @@ export {
 } from './queue-presentation-helpers';
 
 const DISPLAY_INTERVAL_MS = 500;
-export const QUEUE_ROW_HEIGHT_PX = 88;
+export const QUEUE_ROW_HEIGHT_PX = 66;
 
 export interface QueuePresentationState {
   items: QueueItem[];

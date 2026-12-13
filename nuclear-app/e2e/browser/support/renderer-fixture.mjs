@@ -124,6 +124,9 @@ export async function registerRenderer(snapshot, oldMocks = [], beforeStartup) {
   }, snapshot);
 
   const commands = [
+    'edit_outputs',
+    'get_pulse_appearance',
+    'set_pulse_appearance',
     'get_ui_theme',
     'set_ui_theme',
     'reveal_download',
@@ -155,6 +158,13 @@ export async function registerRenderer(snapshot, oldMocks = [], beforeStartup) {
   );
   const mocks = Object.fromEntries(entries);
 
+  await mocks.get_pulse_appearance.mockResolvedValue({
+    green: false,
+    monitor: true,
+    thumbs: true,
+    compact: false
+  });
+  await mocks.set_pulse_appearance.mockResolvedValue(undefined);
   await mocks.get_ui_theme.mockResolvedValue('light');
   await mocks.set_ui_theme.mockResolvedValue(undefined);
   await mocks.reveal_download.mockResolvedValue(undefined);

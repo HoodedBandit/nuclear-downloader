@@ -2,6 +2,9 @@ import type { QueueItem } from './frontend-types';
 import type { FilenameEditorState } from './filename-editor';
 
 export interface QueueRowActions {
+  expand: (item: QueueItem) => void;
+  copy: (item: QueueItem) => void;
+  remove: (item: QueueItem) => void;
   select: (id: string, selected: boolean) => void;
   details: (id: string) => void;
   quality: (item: QueueItem, value: string) => Promise<void>;

@@ -10,6 +10,7 @@
   }
 
   interface Props {
+    outputs?: import('svelte').Snippet;
     modal: PlaylistModal;
     page: number;
     pageCount: number;
@@ -27,6 +28,7 @@
 
   let {
     modal,
+    outputs,
     page,
     pageCount,
     visibleEntries,
@@ -76,6 +78,7 @@
         >Close playlist picker</button
       >
     </div>
+    {@render outputs?.()}
     <div class="modal-controls">
       <label class="select-all-label">
         <input

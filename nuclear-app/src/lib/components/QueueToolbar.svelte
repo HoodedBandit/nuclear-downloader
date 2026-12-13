@@ -48,18 +48,21 @@
           aria-label="Remove selected"
           onclick={removeSelected}><Icon name="trash" size={18} /></button
         >{/if}
-      <details class="queue-menu">
-        <summary aria-label="More queue actions" title="More queue actions"
-          ><Icon name="more" /></summary
+      <div class="direct-actions">
+        <button
+          disabled={!summary.hasCompleted}
+          onclick={clearCompleted}
+          title="Clear completed"
+          aria-label="Clear completed"
+          ><Icon name="check" size={16} /><span>Clear completed</span></button
         >
-        <div class="menu-popover">
-          <button onclick={clearCompleted} disabled={!summary.hasCompleted}
-            ><Icon name="check" size={17} />Clear completed</button
-          ><button class="danger-text" onclick={cancelAll} disabled={!summary.hasActive}
-            ><Icon name="stop" size={17} />Cancel all downloads</button
-          >
-        </div>
-      </details>
+        {#if summary.hasActive}<button
+            onclick={cancelAll}
+            title="Cancel all downloads"
+            aria-label="Cancel all downloads"
+            ><Icon name="stop" size={16} /><span>Cancel all</span></button
+          >{/if}
+      </div>
       <button
         class="primary"
         onclick={summary.hasSelected ? downloadSelected : downloadAll}

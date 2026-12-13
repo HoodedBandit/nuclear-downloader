@@ -101,16 +101,15 @@ describe('Clarity UI', () => {
         assert.deepEqual(mocks.cancel_operation.mock.calls[0][0], { operationId: opId(8) });
         await expect($('button[aria-label="Cancel Waiting fixture"]')).toBeDisabled();
         await mocks['plugin:dialog|open'].mockResolvedValueOnce('C:\\new-output');
-        await mocks.update_queue_output_directory.mockRejectedValueOnce(
-          'Folder transaction rejected'
-        );
+        const validations = mocks.validate_output_directory.mock.calls.length;
+        await mocks.validate_output_directory.mockRejectedValueOnce('Folder transaction rejected');
         await $('#outdir').click();
-        await waitForMockCalls(mocks.update_queue_output_directory, 1);
+        await waitForMockCalls(mocks.validate_output_directory, validations + 1);
         await expect($('#outdir')).toHaveAttribute('title', 'C:\\fixture-output');
         await $('.notification-dot').waitForDisplayed();
         await mocks['plugin:dialog|open'].mockResolvedValueOnce('C:\\new-output');
         await $('#outdir').click();
-        await waitForMockCalls(mocks.update_queue_output_directory, 2);
+        await waitForMockCalls(mocks.validate_output_directory, validations + 2);
         await expect($('#outdir')).toHaveAttribute('title', 'C:\\new-output');
         await noOverflow();
       });
@@ -191,7 +190,7 @@ describe('Clarity UI', () => {
     const mocks = await start(seed);
     await mocks.update_queue_item.mockRejectedValue('The worker claimed this item');
     await browser.execute(() => {
-      document.querySelector('.queue').scrollTop = 150 * 88;
+      document.querySelector('.queue').scrollTop = 150 * 66;
     });
     const title = $('button.title-button=Virtual item 150');
     await title.waitForDisplayed();
@@ -202,7 +201,7 @@ describe('Clarity UI', () => {
     await $('button*=Queued').click();
     await browser.waitUntil(async () => !(await $('.title-editor').isExisting()));
     await browser.execute(() => {
-      document.querySelector('.queue').scrollTop = 150 * 88;
+      document.querySelector('.queue').scrollTop = 150 * 66;
     });
     await expect($('.title-editor')).toHaveValue('Preserved virtual draft');
     assert.ok(

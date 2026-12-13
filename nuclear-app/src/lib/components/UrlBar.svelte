@@ -46,7 +46,11 @@
     />
   </div>
   <button type="submit" class="primary" disabled={!canStartDownloads || playlistLoading}>
-    {readingLink ? 'Reading link…' : playlistLoading ? 'Adding…' : 'Add link'}
+    {#if !readingLink && !playlistLoading}<Icon name="plus" size={17} />{/if}{readingLink
+      ? 'Reading link…'
+      : playlistLoading
+        ? 'Adding…'
+        : 'Add link'}
   </button>
   {#if readingLink}
     <button type="button" onclick={cancelInspection}>Cancel</button>

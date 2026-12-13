@@ -95,7 +95,7 @@ describe('real backend fixture lifecycle', () => {
     await cancel.click();
     await waitForTerminalQueueStatus(row, 'cancelled', 60_000);
 
-    const retry = await row.$('button=Retry');
+    const retry = await row.$('button[aria-label^="Retry "]');
     await retry.waitForClickable({ timeout: 60_000 });
     await retry.click();
     await row.$('button[aria-label^="Cancel "]').waitForExist({
@@ -143,13 +143,11 @@ describe('real backend fixture lifecycle', () => {
     await startRow(first);
     await startRow(second);
 
-    await $('summary[aria-label="More queue actions"]').click();
-    const cancelAll = await $('button=Cancel all downloads');
+    const cancelAll = await $('button[aria-label="Cancel all downloads"]');
     await cancelAll.waitForClickable({ timeout: 60_000 });
     await cancelAll.click();
     await waitForTerminalQueueStatus(first, 'cancelled', 90_000);
     await waitForTerminalQueueStatus(second, 'cancelled', 90_000);
-    await $('summary[aria-label="More queue actions"]').click();
     await $('button=Add link').waitForClickable({
       timeout: 60_000,
       timeoutMsg: 'Admission did not reopen after Cancel All drained.'

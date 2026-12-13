@@ -6,26 +6,17 @@ A Windows desktop app for downloading video and audio from YouTube, X, and other
 sites supported by yt-dlp. Paste a link, choose the items, format, and quality,
 then download to your chosen folder.
 
-**Faster playlists in 0.7.10.** Queue updates were about **41.7× faster** in
-our 1,000-item playlist benchmark, with median processing time down from
-3.79 seconds to 91 milliseconds.
+**New in 0.8.0 · Pulse Direct** gives each output its own row. Save a video
+and a separate audio file from the same link without adding the link twice.
 
 [Download the latest release](https://github.com/HoodedBandit/nuclear-downloader/releases/latest) ·
 [Changelog](CHANGELOG.md) · [Documentation](docs/README.md) ·
 [Report a bug](https://github.com/HoodedBandit/nuclear-downloader/issues/new/choose) ·
 [Support the project](https://ko-fi.com/hoodedbandit)
 
-![Nuclear Downloader Clarity interface in light mode](docs/screenshots/clarity-light.png)
+![Pulse Direct with the inline output controls expanded](docs/screenshots/pulse-direct.png)
 
-<details>
-<summary>See the dark theme</summary>
-
-![Nuclear Downloader Clarity interface in dark mode](docs/screenshots/clarity-dark.png)
-
-</details>
-
-Screenshots show the actual renderer with deterministic sample downloads and
-placeholder thumbnails. They are not concept artwork.
+The screenshot shows the desktop interface with sample downloads.
 
 ## Download and run
 
@@ -57,7 +48,7 @@ authenticated update manifests and SHA-256 checksums protect the updater path.
 - Single videos, supported playlists, and individual media from multi-video posts.
 - MP4, MKV, and WebM video; MP3, FLAC, WAV, AAC, and Opus audio.
 - Light, Dark, and System appearance options, saved across restarts.
-- Sidebar filters, search, selection, and a compact download queue.
+- Status filters, search, batch selection, compact rows and a live transfer graph.
 - Per-item format and quality choices; click a prepared file title to rename it,
   including while it is waiting behind active downloads.
 - Progress, speed, ETA, conversion status, cancellation, and explicit retry.
@@ -74,21 +65,20 @@ Five downloads can run concurrently, with one inspection and one explicit WebM
 conversion at a time. Large queues use virtual rows and playlists use pages to
 keep the interface responsive.
 
-## What changed in 0.7.10
+## What changed in 0.8.0
 
-- Large playlists populate faster and recover more reliably after a restart.
-- Check the destination folder and cookie settings for each queued item.
-  Search and filters clear selections that are no longer visible.
-- Other downloads can continue while a WebM conversion finishes. Compatible
-  streams keep their original quality, even when the audio needs converting.
-- Cancel and retry work more reliably, and pending edits are applied before
-  downloads start.
+- Save video and audio from the same link. Open the sliders on a row and
+  choose **Add output** to make another file with independent settings.
+- Change the format, destination or video height for a single file or a
+  selection. **New links** sets defaults for future additions.
+- Choose a listed resolution or enter a maximum height. If a source omits
+  resolution data, **Use Best** removes an inherited limit.
+- Follow transfer speed over the last minute and filter by download status.
+- Start with blue accents or switch to green in Settings. Choose a light,
+  dark or system theme and adjust row density, thumbnails and the graph.
 
-See the [Clarity changes and QC](docs/clarity-0.7.9.md),
-[changelog](CHANGELOG.md), and [frontend ownership map](docs/frontend-ownership.md).
-Preview checks and older soak records belong to their recorded builds; the
-signed release pipeline independently tests the official installer and portable
-artifacts. Each release states its remaining manual qualification work.
+See the [changelog](CHANGELOG.md) and [frontend ownership map](docs/frontend-ownership.md).
+Each release lists its automated checks and remaining manual qualification work.
 
 ## Build from source
 

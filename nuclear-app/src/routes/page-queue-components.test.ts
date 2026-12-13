@@ -118,10 +118,10 @@ async function scrollQueue(
   const viewport = view.container.querySelector<HTMLElement>('section.queue')!;
   Object.defineProperties(viewport, {
     clientHeight: { configurable: true, value: 530 },
-    scrollHeight: { configurable: true, value: 88_000 },
+    scrollHeight: { configurable: true, value: 66_000 },
     scrollTop: { configurable: true, writable: true, value: 0 }
   });
-  viewport.scrollTop = index * 88;
+  viewport.scrollTop = index * 66;
   await fireEvent.scroll(viewport);
   await waitFor(() => expect(view.queryByLabelText(`Select Queue item ${index}`)).not.toBeNull());
   return viewport;
@@ -277,7 +277,10 @@ describe('mounted page queue component boundary', () => {
   it('keeps focus while editing a visible virtual row and commits Enter to its id', async () => {
     const view = await mountReadyPage();
     await scrollQueue(view, 640);
-    await fireEvent.click(view.getByRole('button', { name: 'Queue item 640' }));
+    const row = view.getByLabelText('Select Queue item 640').closest('tr')!;
+    const rename = row.querySelector<HTMLButtonElement>('button.title-button')!;
+    expect(rename.textContent).toContain('Queue item 640');
+    await fireEvent.click(rename);
     const editor = await view.findByLabelText('Edit queued filename');
     await waitFor(() => expect(document.activeElement).toBe(editor));
     await fireEvent.input(editor, { target: { value: 'Renamed virtual item' } });

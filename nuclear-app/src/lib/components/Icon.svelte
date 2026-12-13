@@ -1,5 +1,9 @@
 <script lang="ts">
   export type IconName =
+    | 'pulse'
+    | 'copy'
+    | 'sliders'
+    | 'plus'
     | 'download'
     | 'grid'
     | 'activity'
@@ -24,6 +28,10 @@
     | 'alert';
   let { name, size = 20 }: { name: IconName; size?: number } = $props();
   const paths: Record<IconName, string> = {
+    pulse: 'M2 12h5l3-9 4 18 3-9h5',
+    plus: 'M4 12h16M12 4v16',
+    sliders: 'M3 6h5m4 0h9M3 18h9m4 0h5M8 3h4v6H8zm4 12h4v6h-4z',
+    copy: 'M8 8h13v13H8zM4 16H3V3h13v1M11 14.5h7m-3.5-3.5v7',
     download: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
     grid: 'M3 3h6v6H3zM14 3h7M14 8h7M3 14h6v7H3zM14 15h7M14 20h7',
     activity: 'M12 3a9 9 0 1 1-6.36 2.64',

@@ -115,6 +115,23 @@ async fn update_queue_item(
 }
 
 #[tauri::command]
+fn get_pulse_appearance() -> Result<appearance::PulseAppearance, AppError> {
+    appearance::read_pulse()
+}
+#[tauri::command]
+fn set_pulse_appearance(value: appearance::PulseAppearance) -> Result<(), AppError> {
+    appearance::write_pulse(value)
+}
+#[tauri::command]
+async fn edit_outputs(
+    state: State<'_, AppState>,
+    item_ids: Vec<String>,
+    change: crate::state::OutputEdit,
+) -> Result<Vec<String>, AppError> {
+    services::queue::edit_outputs(state.inner().clone(), item_ids, change).await
+}
+
+#[tauri::command]
 async fn apply_queue_default(
     state: State<'_, AppState>,
     setting: models::QueueDefault,
@@ -318,6 +335,9 @@ pub fn run() {
             get_app_snapshot,
             add_inspection_result_to_queue,
             update_queue_item,
+            edit_outputs,
+            get_pulse_appearance,
+            set_pulse_appearance,
             apply_queue_default,
             update_queue_output_directory,
             remove_queue_items,

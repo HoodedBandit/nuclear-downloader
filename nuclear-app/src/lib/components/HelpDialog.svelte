@@ -38,15 +38,16 @@
         <li>
           <strong>Make it yours.</strong>
           <p>
-            Choose a format, quality, and destination. Click a queued title to rename the file
-            before downloading.
+            Choose defaults for new links in the bottom bar. Click a file title to rename it. Use
+            the sliders on a ready row to set its format, maximum video height and folder. Add
+            output makes an independent copy in the queue. Check several rows to edit them together.
           </p>
         </li>
         <li>
           <strong>Download.</strong>
           <p>
-            Start the queue or select individual items. Stop and retry from each row; completed
-            downloads can be shown in their folder.
+            Start the queue or select individual items. Stop or retry from the row. Show a finished
+            file in its folder.
           </p>
         </li>
       </ol>

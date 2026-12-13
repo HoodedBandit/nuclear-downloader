@@ -2,12 +2,14 @@ mod commit;
 mod data;
 mod maintenance;
 mod operation;
+mod outputs;
 mod pending;
 mod pending_finalization;
 mod playlist;
 mod preparation;
 mod queue;
 mod queue_destination;
+pub(crate) use outputs::OutputEdit;
 mod reducers;
 
 pub(crate) use self::data::estimate_inspection_allocation;

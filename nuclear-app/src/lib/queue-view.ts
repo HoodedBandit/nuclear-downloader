@@ -42,18 +42,31 @@ export function filterQueue(
         ))
   );
 }
-export function queueViewWindow(items: readonly QueueItem[], scrollTop: number, height: number) {
+export function queueViewWindow(
+  items: readonly QueueItem[],
+  scrollTop: number,
+  height: number,
+  rowHeight = QUEUE_ROW_HEIGHT_PX,
+  expandedIndex = -1,
+  extra = 0
+) {
+  const expanded = expandedIndex >= 0 && expandedIndex < items.length;
+  const after = (expandedIndex + 1) * rowHeight;
+  const offset = (px: number) => (expanded && px > after ? Math.max(after, px - extra) : px);
   const start = Math.min(
     Math.max(0, items.length - 1),
-    Math.max(0, Math.floor(scrollTop / QUEUE_ROW_HEIGHT_PX) - 8)
+    Math.max(0, Math.floor(offset(scrollTop) / rowHeight) - 8)
   );
-  const end = Math.min(items.length, Math.ceil((scrollTop + height) / QUEUE_ROW_HEIGHT_PX) + 8);
+  const end = Math.min(items.length, Math.ceil(offset(scrollTop + height) / rowHeight) + 8);
   return {
     start,
     end,
     rows: items.slice(start, end).map((item, offset) => ({ item, index: start + offset })),
-    topSpacerHeight: start * QUEUE_ROW_HEIGHT_PX,
-    bottomSpacerHeight: Math.max(0, (items.length - end) * QUEUE_ROW_HEIGHT_PX)
+    topSpacerHeight: start * rowHeight + (expanded && expandedIndex < start ? extra : 0),
+    bottomSpacerHeight: Math.max(
+      0,
+      (items.length - end) * rowHeight + (expanded && expandedIndex >= end ? extra : 0)
+    )
   };
 }
 export function sourceLabel(url: string): string {

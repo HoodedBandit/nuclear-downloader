@@ -288,3 +288,15 @@ pub(crate) fn display_output_directory(path: String) -> String {
     }
     path
 }
+
+pub(crate) async fn edit_outputs(
+    backend: Backend,
+    item_ids: Vec<String>,
+    change: crate::state::OutputEdit,
+) -> Result<Vec<String>, AppError> {
+    let coordinator = backend.download_manager.clone();
+    run_tracked_command(&coordinator, TrackedTaskKind::Admission, async move {
+        backend.state_store.edit_outputs(&item_ids, change).await
+    })
+    .await
+}

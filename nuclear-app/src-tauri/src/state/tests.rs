@@ -1751,3 +1751,5 @@ async fn operation_failure_log_uses_snapshot_correlation_and_redacts_detail() {
     assert!(!log.contains("should-not-escape"));
     let _ = std::fs::remove_dir_all(root);
 }
+
+mod direct_outputs;

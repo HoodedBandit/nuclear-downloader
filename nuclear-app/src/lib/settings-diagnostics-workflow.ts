@@ -201,15 +201,15 @@ export class SettingsDiagnosticsWorkflow {
     }
   }
 
-  browseOutputDir(): Promise<void> {
+  browseOutputDir(scope: 'queue' | 'new' = 'queue'): Promise<void> {
     if (this.changing) return this.changing;
-    this.changing = this.changeOutputDir().finally(() => {
+    this.changing = this.changeOutputDir(scope).finally(() => {
       this.changing = null;
     });
     return this.changing;
   }
 
-  private async changeOutputDir(): Promise<void> {
+  private async changeOutputDir(scope: 'queue' | 'new'): Promise<void> {
     const { commands, ui, errors, startup } = this.options;
     if (!commands.isActive() || this.state.outputDirChanging) return;
     this.state.outputDirChanging = true;
@@ -219,10 +219,13 @@ export class SettingsDiagnosticsWorkflow {
       const dir = pickFirstPath(await ui.dialogs.open({ directory: true }));
       if (!commands.isActive() || !dir) return;
       this.folderRevision += 1;
-      const result = await commands.invoke('update_queue_output_directory', { outputDir: dir });
+      const result =
+        scope === 'new'
+          ? { outputDir: await commands.invoke('validate_output_directory', { path: dir }) }
+          : await commands.invoke('update_queue_output_directory', { outputDir: dir });
       if (!commands.isActive()) return;
       this.state.outputDir = result.outputDir;
-      this.state.folderChosen = true;
+      this.state.folderChosen = scope === 'queue';
       this.state.outputDirValidated = true;
       startup.setSubsystem('outputDirectory', 'ready');
     } catch (error) {

@@ -25,7 +25,7 @@ export async function assertInterruptedQueueRow(row, timeout = 30_000) {
     'The restored queue item did not direct the user to Settings.'
   );
 
-  const retry = await row.$('button=Retry');
+  const retry = await row.$('button[aria-label^="Retry "]');
   await retry.waitForDisplayed({
     timeout,
     timeoutMsg: 'The interrupted queue item did not expose Retry.'

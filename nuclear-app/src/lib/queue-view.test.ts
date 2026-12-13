@@ -21,16 +21,16 @@ function items(count: number): QueueItem[] {
 describe('live queue view', () => {
   it('calculates exact virtual spacers and handles a queue shrink', () => {
     const queue = items(40);
-    expect(queueViewWindow(queue, 880, 880)).toMatchObject({
+    expect(queueViewWindow(queue, 660, 660)).toMatchObject({
       start: 2,
       end: 28,
-      topSpacerHeight: 176,
-      bottomSpacerHeight: 1056
+      topSpacerHeight: 132,
+      bottomSpacerHeight: 792
     });
     expect(queueViewWindow(queue.slice(0, 5), 2640, 880)).toMatchObject({
       start: 4,
       end: 5,
-      topSpacerHeight: 352,
+      topSpacerHeight: 264,
       bottomSpacerHeight: 0
     });
   });

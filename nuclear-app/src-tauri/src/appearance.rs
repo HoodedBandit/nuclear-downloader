@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum UiTheme {
-    #[default]
     Light,
+    #[default]
     Dark,
     System,
 }
@@ -23,10 +23,37 @@ pub fn read_theme() -> Result<UiTheme, AppError> {
     read_theme_at(&preference_path()?)
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct PulseAppearance {
+    green: bool,
+    monitor: bool,
+    thumbs: bool,
+    compact: bool,
+}
+impl Default for PulseAppearance {
+    fn default() -> Self {
+        Self {
+            green: false,
+            monitor: true,
+            thumbs: true,
+            compact: false,
+        }
+    }
+}
+pub fn read_pulse() -> Result<PulseAppearance, AppError> {
+    read_json(&preference_path()?.with_file_name("pulse.json"))
+}
+pub fn write_pulse(value: PulseAppearance) -> Result<(), AppError> {
+    write_json(&preference_path()?.with_file_name("pulse.json"), value)
+}
+
 fn read_theme_at(path: &Path) -> Result<UiTheme, AppError> {
+    read_json(path)
+}
+fn read_json<T: Default + serde::de::DeserializeOwned>(path: &Path) -> Result<T, AppError> {
     let file = match fs::File::open(path) {
         Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(UiTheme::Light),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(T::default()),
         Err(_) => {
             return Err(AppError::internal(
                 "Could not read your appearance preference.",
@@ -56,6 +83,9 @@ pub fn write_theme(theme: UiTheme) -> Result<(), AppError> {
 }
 
 fn write_theme_at(path: &Path, theme: UiTheme) -> Result<(), AppError> {
+    write_json(path, theme)
+}
+fn write_json(path: &Path, theme: impl Serialize) -> Result<(), AppError> {
     let parent = path
         .parent()
         .ok_or_else(|| AppError::internal("The appearance folder is unavailable."))?;
@@ -153,7 +183,7 @@ mod tests {
         let root =
             std::env::temp_dir().join(format!("nuclear-appearance-{}", uuid::Uuid::new_v4()));
         let path = root.join("appearance.json");
-        assert_eq!(read_theme_at(&path).unwrap(), UiTheme::Light);
+        assert_eq!(read_theme_at(&path).unwrap(), UiTheme::Dark);
         for theme in [UiTheme::Dark, UiTheme::System, UiTheme::Light] {
             write_theme_at(&path, theme).unwrap();
             assert_eq!(read_theme_at(&path).unwrap(), theme);

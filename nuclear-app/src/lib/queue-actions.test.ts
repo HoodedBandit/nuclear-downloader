@@ -105,6 +105,42 @@ function setup(initialItems: QueueItem[] = [item()]) {
 }
 
 describe('QueueActionsController', () => {
+  it('commits pending names before duplicating and targets the original IDs', async () => {
+    const rows = [item({ id: 'left' }), item({ id: 'right' })];
+    const t = setup(rows);
+    t.invokeMock.mockResolvedValue(['a', 'b']);
+    const ids = await t.controller.editOutputs(rows, 'duplicate');
+    expect(ids).toEqual(['a', 'b']);
+    expect(t.flushFilenameEdits).toHaveBeenCalledWith(['left', 'right']);
+    expect(t.invokeMock).toHaveBeenCalledExactlyOnceWith('edit_outputs', {
+      itemIds: ['left', 'right'],
+      change: 'duplicate'
+    });
+  });
+  it('blocks output creation on a failed rename and requests an authoritative reload', async () => {
+    const t = setup();
+    t.flushFilenameEdits.mockResolvedValue(false);
+    expect(await t.controller.editOutputs(t.getItems(), 'duplicate')).toEqual([]);
+    expect(t.invokeMock).not.toHaveBeenCalled();
+    expect(t.reloadAppSnapshot).toHaveBeenCalledOnce();
+  });
+  it('holds a pending download behind a rejected batch edit', async () => {
+    const t = setup();
+    let reject!: (e: Error) => void;
+    t.invokeMock.mockImplementationOnce(
+      () =>
+        new Promise((_, fail) => {
+          reject = fail;
+        })
+    );
+    const editing = t.controller.editOutputs(t.getItems(), { format: 'flac' });
+    const start = t.controller.downloadAll();
+    await Promise.resolve();
+    reject(new Error('batch rejected'));
+    await Promise.all([editing, start]);
+    expect(t.invokeMock).toHaveBeenCalledTimes(1);
+    expect(t.state.queueActionError).toContain('batch rejected');
+  });
   it('excludes submitted downloads from a mixed removal selection', async () => {
     const test = setup([
       item({ id: 'ready', selected: true }),

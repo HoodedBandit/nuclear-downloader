@@ -11,6 +11,7 @@
     error,
     onTheme,
     onClose,
+    pulse,
     advanced,
     runtime,
     diagnostics
@@ -21,6 +22,7 @@
     error: string | null;
     onTheme: (theme: ThemePreference) => void;
     onClose: () => void;
+    pulse?: Snippet;
     advanced: Snippet;
     runtime: Snippet;
     diagnostics: Snippet;
@@ -81,7 +83,7 @@
       </section>
       <section class="settings-section">
         <h3>Appearance</h3>
-        <p class="section-description">Choose a look, or follow your device.</p>
+        {@render pulse?.()}
         <div class="theme-options" role="group" aria-label="Color theme">
           {#each ['light', 'dark', 'system'] as value (value)}
             {@const option = value as ThemePreference}

@@ -1,7 +1,7 @@
 # Documentation
 
-Nuclear Downloader 0.7.10 speeds up large playlists, shows per-item download
-settings, and preserves compatible WebM streams during conversion.
+Nuclear Downloader 0.8.0 introduces Pulse Direct with inline output controls,
+multiple files per link and a live transfer graph.
 Start with the [project README](../README.md)
 and [latest official release](https://github.com/HoodedBandit/nuclear-downloader/releases/latest).
 
@@ -41,7 +41,7 @@ a new executable. Browser fixtures use mocked IPC and are not native results.
 
 These records describe the earlier interface and their original source revisions.
 They explain decisions and retain evidence; they are not current UI instructions
-or qualification for 0.7.10:
+or qualification for 0.8.0:
 
 - [0.7.1 release and correction](release-process-0.7.1.md).
 - [Earlier internal cleanup](internal-cleanup.md), including page, workflow,

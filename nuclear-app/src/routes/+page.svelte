@@ -2,7 +2,12 @@
   import Sidebar from '$lib/components/Sidebar.svelte';
   import SettingsDialog from '$lib/components/SettingsDialog.svelte';
   import Icon from '$lib/components/Icon.svelte';
-  import { filterLabels } from '$lib/queue-view';
+  import { queueViewWindow } from '$lib/queue-view';
+  import { editable } from '$lib/pulse';
+  import { PulseController, createPulseState } from '$lib/pulse-controller';
+  import TransferGraph from '$lib/components/TransferGraph.svelte';
+  import OutputStrip from '$lib/components/OutputStrip.svelte';
+  import { videoFormats, audioFormats, defaultQualities } from '$lib/frontend-types';
   import { applyTheme, type ThemePreference } from '$lib/theme';
   import { AppearanceController, createAppearanceState } from '$lib/appearance-controller';
   import { collectInterfaceErrors } from '$lib/interface-errors';
@@ -17,7 +22,7 @@
   import QueueToolbar from '$lib/components/QueueToolbar.svelte';
   import QueueTable from '$lib/components/QueueTable.svelte';
   import '$lib/styles/app.css';
-  import StatusFooter from '$lib/components/StatusFooter.svelte';
+  import '$lib/styles/pulse.css';
   import { getVersion } from '@tauri-apps/api/app';
   import { open, save } from '@tauri-apps/plugin-dialog';
   import { onMount, tick, untrack } from 'svelte';
@@ -31,6 +36,7 @@
   import { type QueueItem, type OutputFormat } from '$lib/frontend-types';
   import { invokeCommand as invoke, listenEvent as listen } from '$lib/ipc-client';
   import {
+    QUEUE_ROW_HEIGHT_PX,
     QueuePresentationController,
     createQueuePresentationState,
     formatDuration,
@@ -202,9 +208,18 @@
   }
   const selectedCount = $derived(queueView.selectedCount());
 
-  const resetQueueScroll = () => queueView.searchChanged();
-  const changeFilter = (next: typeof viewState.filter) => queueView.changeFilter(next);
-  const selectVisible = () => queueView.selectVisible();
+  const resetQueueScroll = () => {
+    pulseState.expanded = null;
+    queueView.searchChanged();
+  };
+  const changeFilter = (next: typeof viewState.filter) => {
+    pulseState.expanded = null;
+    queueView.changeFilter(next);
+  };
+  const selectVisible = () => {
+    pulseState.expanded = null;
+    queueView.selectVisible();
+  };
   const toggleSearch = () => queueView.toggleSearch(() => tick().then(() => searchInput?.focus()));
   const changeTheme = (next: ThemePreference) => appearance.change(next);
   $effect(() => {
@@ -213,6 +228,7 @@
 
   onMount(() => {
     session.own(appearance.start());
+    pulseController.load();
     if (queueViewport) session.own(queueView.attach(queueViewport));
     void session.start({
       queueActions,
@@ -249,7 +265,55 @@
     })
   );
   let queueSelectionState = $derived(queueView.selection());
-  let queueWindow = $derived(queueView.window());
+  const pulseState = $state(createPulseState());
+  const prefs = $derived(pulseState.prefs);
+  const pulseController = new PulseController(pulseState, {
+    queueActions,
+    queuePresentation,
+    queueState,
+    queueActionState,
+    appearanceState,
+    session,
+    searchState,
+    selectVisible,
+    changeFilter,
+    toggleSearch,
+    get targets() {
+      return targets;
+    },
+    get selectedCount() {
+      return selectedCount;
+    },
+    get queueViewport() {
+      return queueViewport;
+    },
+    get searchInput() {
+      return searchInput;
+    }
+  });
+  const selectedOutputs = $derived(visibleItems.filter((item) => item.selected && editable(item)));
+  const expandedIndex = $derived(
+    pulseState.expanded && !selectedCount
+      ? visibleItems.findIndex((item) => item.id === pulseState.expanded && editable(item))
+      : -1
+  );
+  const targets = $derived(
+    selectedCount ? selectedOutputs : expandedIndex >= 0 ? [visibleItems[expandedIndex]] : []
+  );
+  const rowHeight = $derived(prefs.compact ? 50 : QUEUE_ROW_HEIGHT_PX);
+  const queueWindow = $derived(
+    queueViewWindow(
+      visibleItems,
+      viewState.viewport.scrollTop,
+      viewState.viewport.height,
+      rowHeight,
+      expandedIndex,
+      108
+    )
+  );
+  $effect(() => {
+    document.documentElement.dataset.accent = prefs.green ? 'green' : 'blue';
+  });
   let playlistSelectionState = $derived(
     deriveSelectionState(inspectionState.playlistModal?.entries ?? [])
   );
@@ -284,10 +348,15 @@
   const cancelAll = () => queueActions.cancelAll();
   const removeSelected = () => queueActions.removeSelected();
   const clearCompleted = () => queueActions.clearCompleted();
-  const applyGlobalQuality = () => queueActions.applyGlobalQuality();
-  const applyGlobalFormat = () => queueActions.applyGlobalFormat();
+
   const rowActions: QueueRowActions = {
-    select: (id, selected) => queueView.setSelected(id, selected),
+    select: (id, selected) => {
+      pulseState.expanded = null;
+      queueView.setSelected(id, selected);
+    },
+    expand: (item) => pulseController.expand(item),
+    copy: (item) => void pulseController.editOutputs('duplicate', [item]),
+    remove: (item) => void queueActions.removeSelected(item.id),
     details: () => openSettings(),
     quality: (item, quality) => queueActions.updateQueueItemSettings(item, { quality }),
     format: (item, value) =>
@@ -306,11 +375,29 @@
     cancel: () => filenameEditor.cancel(),
     setDraft: (draft: string) => filenameEditor.setDraft(draft)
   };
-  const browseOutputDir = () => settingsWorkflow.browseOutputDir();
+  const browseOutputDir = () => settingsWorkflow.browseOutputDir('new');
+
   const changePlaylistPage = (delta: number) => inspectionWorkflow.changePage(delta);
 </script>
 
-<main class="app-shell">
+<svelte:window onkeydown={(e) => pulseController.shortcut(e)} />
+{#snippet output()}
+  {#if targets.length}
+    {#key targets.map((x) => x.id).join(',')}
+      <OutputStrip
+        items={targets}
+        save={(change) => void pulseController.editOutputs(change)}
+        folder={() => pulseController.chooseFolder()}
+        busy={pulseState.savingOutputs}
+      />
+    {/key}
+  {/if}
+{/snippet}
+<main
+  class="app-shell direct"
+  class:no-thumbs={!prefs.thumbs}
+  style:--queue-height={rowHeight + 'px'}
+>
   <Sidebar
     {filter}
     counts={filterCounts}
@@ -322,46 +409,59 @@
   <section class="workspace" aria-label="Downloads workspace">
     <div class="workspace-content">
       <header class="workspace-header">
-        <div>
-          <h1>{filterLabels[filter]}</h1>
-          <p>
-            {filterCounts.active} in progress <span aria-hidden="true">·</span>
-            {filterCounts.queued} queued
-          </p>
-        </div>
-        <div class="header-actions">
-          <button
-            class="icon-button"
-            aria-label={searchState.open ? 'Close search' : 'Search downloads'}
-            aria-expanded={searchState.open}
-            onclick={toggleSearch}
-            ><Icon name={searchState.open ? 'close' : 'search'} size={22} /></button
-          ><button
-            class="icon-button"
-            aria-label="Open settings"
-            title="Settings"
-            onclick={openSettings}><Icon name="more" size={24} /></button
+        <div class="pulse-brand">
+          <svg width="32" height="32" viewBox="0 0 42 42" aria-hidden="true"
+            ><g stroke="currentColor" stroke-width="2.6" fill="none" transform="rotate(-38 21 21)"
+              ><ellipse cx="21" cy="21" rx="20.2" ry="8" /><ellipse
+                cx="21"
+                cy="21"
+                ry="20.2"
+                rx="8"
+              /></g
+            ><circle cx="21" cy="21" r="4.25" fill="currentColor" /></svg
           >
+          <h1>Nuclear <span>Downloader</span></h1>
         </div>
+        <UrlBar
+          bind:urlInput={inspectionState.urlInput}
+          readingLink={inspectionState.readingLink}
+          playlistLoading={inspectionState.playlistLoading}
+          urlError={inspectionState.urlError}
+          {maintenanceActive}
+          {canStartDownloads}
+          {runtimeState}
+          {handleUrlSubmit}
+          {cancelInspection}
+        />
       </header>
-      {#if searchState.open}<div class="search-bar">
-          <Icon name="search" size={18} /><input
-            bind:this={searchInput}
-            bind:value={searchState.query}
-            oninput={resetQueueScroll}
-            aria-label="Search downloads"
-            placeholder="Search titles, channels, or links"
-            onkeydown={(event) => {
-              if (event.key === 'Escape') void toggleSearch();
-            }}
-          />{#if searchState.query}<button
-              class="text-button"
-              onclick={() => {
-                searchState.query = '';
-                resetQueueScroll();
-              }}>Clear</button
-            >{/if}
-        </div>{/if}
+      {#if prefs.monitor}<TransferGraph items={queueState.items} />{/if}
+      <div class="search-tools">
+        <button
+          class="icon-button"
+          aria-label={searchState.open ? 'Close search' : 'Search downloads'}
+          aria-expanded={searchState.open}
+          onclick={toggleSearch}
+          ><Icon name={searchState.open ? 'close' : 'search'} size={18} /></button
+        >
+        {#if searchState.open}<div class="search-bar">
+            <Icon name="search" size={18} /><input
+              bind:this={searchInput}
+              bind:value={searchState.query}
+              oninput={resetQueueScroll}
+              aria-label="Search downloads"
+              placeholder="Search titles, channels, or links"
+              onkeydown={(event) => {
+                if (event.key === 'Escape') void toggleSearch();
+              }}
+            />{#if searchState.query}<button
+                class="text-button"
+                onclick={() => {
+                  searchState.query = '';
+                  resetQueueScroll();
+                }}>Clear</button
+              >{/if}
+          </div>{/if}
+      </div>
       {#if hasCurrentError}
         <div class="inline-alert error-notice" role="alert">
           <Icon name="alert" size={18} /><span
@@ -369,37 +469,11 @@
           ><button class="text-button" onclick={openSettings}>Open Settings</button>
         </div>
       {/if}
-      <UrlBar
-        bind:urlInput={inspectionState.urlInput}
-        readingLink={inspectionState.readingLink}
-        playlistLoading={inspectionState.playlistLoading}
-        urlError={inspectionState.urlError}
-        {maintenanceActive}
-        {canStartDownloads}
-        {runtimeState}
-        {handleUrlSubmit}
-        {cancelInspection}
-      />
-      <DownloadDefaults
-        state={settingsState}
-        onQuality={applyGlobalQuality}
-        onFormat={applyGlobalFormat}
-        {browseOutputDir}
-      />
-      <QueueToolbar
-        summary={queueSummary}
-        {canStartDownloads}
-        {downloadAll}
-        {downloadSelected}
-        {removeSelected}
-        {clearCompleted}
-        {cancelAll}
-        selectAll={selectVisible}
-        selectionState={queueSelectionState}
-        {selectedCount}
-      />
+      {#if selectedCount && targets.length}<div class="bulk-outputs">{@render output()}</div>{/if}
       <QueueTable
         window={queueWindow}
+        expandedId={expandedIndex >= 0 ? pulseState.expanded : null}
+        {output}
         {canStartDownloads}
         bind:viewport={queueViewport}
         onScroll={(event) => queueView.scroll(event.currentTarget.scrollTop)}
@@ -408,13 +482,22 @@
         {visibleItems}
         filtered={filter !== 'all' || Boolean(searchState.query.trim())}
       />
+      <footer class="pulse-footer">
+        <DownloadDefaults state={settingsState} {browseOutputDir} />
+        <QueueToolbar
+          summary={queueSummary}
+          {canStartDownloads}
+          {downloadAll}
+          {downloadSelected}
+          {removeSelected}
+          {clearCompleted}
+          {cancelAll}
+          selectAll={selectVisible}
+          selectionState={queueSelectionState}
+          {selectedCount}
+        />
+      </footer>
     </div>
-    <StatusFooter
-      total={queueState.items.length}
-      outputDir={settingsState.outputDir}
-      changing={settingsState.outputDirChanging}
-      {browseOutputDir}
-    />
   </section>
 </main>
 
@@ -427,6 +510,46 @@
     onTheme={changeTheme}
     onClose={() => (settingsOpen = false)}
   >
+    {#snippet pulse()}
+      <div class="pulse-prefs">
+        <div role="group" aria-label="Accent color">
+          <button
+            aria-disabled={pulseState.savingPulse}
+            aria-pressed={!prefs.green}
+            onclick={() => pulseController.chooseAppearance('green', false)}><i></i>Blue</button
+          >
+          <button
+            aria-disabled={pulseState.savingPulse}
+            aria-pressed={prefs.green}
+            onclick={() => pulseController.chooseAppearance('green', true)}><i></i>Green</button
+          >
+        </div>
+        <label
+          ><input
+            type="checkbox"
+            disabled={pulseState.savingPulse}
+            checked={prefs.monitor}
+            onchange={(e) => pulseController.chooseAppearance('monitor', e.currentTarget.checked)}
+          />Transfer graph</label
+        >
+        <label
+          ><input
+            type="checkbox"
+            disabled={pulseState.savingPulse}
+            checked={prefs.thumbs}
+            onchange={(e) => pulseController.chooseAppearance('thumbs', e.currentTarget.checked)}
+          />Thumbnails</label
+        >
+        <label
+          ><input
+            type="checkbox"
+            disabled={pulseState.savingPulse}
+            checked={prefs.compact}
+            onchange={(e) => pulseController.chooseAppearance('compact', e.currentTarget.checked)}
+          />Compact rows</label
+        >
+      </div>
+    {/snippet}
     {#snippet advanced()}<DownloadAccessSettings
         state={settingsState}
         browseCookies={() => settingsWorkflow.browseCookieFile()}
@@ -471,7 +594,31 @@
     }}
     onChangePage={changePlaylistPage}
     onAddSelection={addPlaylistSelection}
-  />
+  >
+    {#snippet outputs()}
+      <div class="playlist-output">
+        <label
+          >Format <select
+            disabled={inspectionState.playlistLoading}
+            bind:value={settingsState.globalFormat}
+            >{#each [...videoFormats, ...audioFormats] as format (format)}<option value={format}
+                >{format.toUpperCase()}</option
+              >{/each}</select
+          ></label
+        >
+        {#if videoFormats.some((f) => f === settingsState.globalFormat)}<label
+            >Quality <select
+              disabled={inspectionState.playlistLoading}
+              bind:value={settingsState.globalQuality}
+              >{#each defaultQualities as q (q)}<option value={q}
+                  >{q === 'best' ? 'Best' : q}</option
+                >{/each}</select
+            ></label
+          >{/if}
+        <span>Fine-tune individual files in the queue.</span>
+      </div>
+    {/snippet}
+  </PlaylistDialog>
 {/if}
 
 <!-- Update Modal -->

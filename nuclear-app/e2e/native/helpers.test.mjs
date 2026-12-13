@@ -43,7 +43,7 @@ describe('restored interruption evidence', () => {
         waitUntil: async (predicate) => expect(await predicate()).toBe(true)
       },
       '.error-summary': { getText: async () => summary },
-      'button=Retry': { waitForDisplayed: async () => events.push('retry') },
+      'button[aria-label^="Retry "]': { waitForDisplayed: async () => events.push('retry') },
       'button[title="View error in Settings"]': { click: async () => events.push('open') }
     };
     vi.stubGlobal('$', (selector) =>

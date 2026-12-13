@@ -5,6 +5,8 @@
   import QueueRow from './QueueRow.svelte';
   let {
     window,
+    expandedId,
+    output,
     canStartDownloads,
     viewport = $bindable(),
     onScroll,
@@ -13,6 +15,8 @@
     visibleItems,
     filtered = false
   }: {
+    expandedId: string | null;
+    output: import('svelte').Snippet;
     window: ReturnType<typeof queueViewWindow>;
     canStartDownloads: boolean;
     viewport: HTMLElement | null;
@@ -43,12 +47,12 @@
     </div>
   {:else}
     <table aria-label="Download queue" aria-rowcount={visibleItems.length + 1}>
-      <thead class="sr-only">
+      <thead>
         <tr>
           <th class="col-check">Selection</th>
-          <th class="col-title">Title</th>
-          <th>Format and quality</th>
-          <th>Status and progress</th>
+          <th class="col-title">File name</th>
+          <th class="output-head"><span>Format</span><span>Quality</span></th>
+          <th>Progress</th>
           <th>Actions</th>
         </tr>
       </thead>
@@ -63,10 +67,14 @@
             item={row.item}
             index={row.index}
             selected={row.item.selected}
+            expanded={row.item.id === expandedId}
             {canStartDownloads}
             {actions}
             {editor}
           />
+          {#if row.item.id === expandedId}<tr class="strip-row"
+              ><td colspan="5">{@render output()}</td></tr
+            >{/if}
         {/each}
         {#if window.bottomSpacerHeight > 0}
           <tr class="virtual-spacer" aria-hidden="true">

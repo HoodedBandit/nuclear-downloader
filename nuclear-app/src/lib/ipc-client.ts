@@ -14,6 +14,11 @@ import type { DownloadProgress } from './bindings/DownloadProgress';
 import type { QueueItemRecord } from './bindings/QueueItemRecord';
 import type { PlaylistAdmissionInput } from './bindings/PlaylistAdmissionInput';
 import type { PlaylistAdmissionResult } from './bindings/PlaylistAdmissionResult';
+export type OutputEdit =
+  | 'duplicate'
+  | { format: import('./frontend-types').OutputFormat }
+  | { quality: string }
+  | { folder: string };
 import type { QueueDefault } from './bindings/QueueDefault';
 import type { QueuePriority } from './bindings/QueuePriority';
 import type { StateDelta } from './bindings/StateDelta';
@@ -59,6 +64,9 @@ export interface CommandMap {
   begin_inspection: CommandContract<{ input: BeginInspectionInput }, BeginOperationResult>;
   add_inspection_result_to_queue: CommandContract<{ input: AddQueueItemInput }, AddQueueItemResult>;
   update_queue_item: CommandContract<{ itemId: string; input: UpdateQueueItemInput }, undefined>;
+  get_pulse_appearance: CommandContract<undefined, import('./pulse').PulseAppearance>;
+  set_pulse_appearance: CommandContract<{ value: import('./pulse').PulseAppearance }, undefined>;
+  edit_outputs: CommandContract<{ itemIds: string[]; change: OutputEdit }, string[]>;
   apply_queue_default: CommandContract<{ setting: QueueDefault }, undefined>;
   update_queue_output_directory: CommandContract<
     { outputDir: string },

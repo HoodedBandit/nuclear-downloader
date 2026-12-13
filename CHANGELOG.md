@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.8.0 - 2026-12-12
+
+**Pulse Direct** brings output controls into the download queue.
+
+- Save video and audio from the same link. Open the sliders on a row and
+  choose **Add output** to make another file with independent settings.
+- Change the format, destination or video height for a single file or a
+  selection. **New links** sets defaults for future additions.
+- Choose a listed resolution or enter a maximum height. If a source omits
+  resolution data, **Use Best** removes an inherited limit.
+- Follow transfer speed over the last minute and filter by download status.
+- Start with blue accents or switch to green in Settings. Choose a light,
+  dark or system theme and adjust row density, thumbnails and the graph.
+
 ## v0.7.10 - 2026-12-11
 
 Nuclear Downloader processed queue updates **about 41.7× faster** in our

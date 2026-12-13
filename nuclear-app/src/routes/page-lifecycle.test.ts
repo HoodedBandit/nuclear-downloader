@@ -247,6 +247,7 @@ describe('page lifecycle ownership', () => {
 
     expect(ipc.invoke.mock.calls.map(([command]) => command)).toEqual([
       'get_ui_theme',
+      'get_pulse_appearance',
       'get_app_snapshot'
     ]);
   });

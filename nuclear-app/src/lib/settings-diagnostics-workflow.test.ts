@@ -51,6 +51,17 @@ function setup(overrides: Partial<SettingsDiagnosticsWorkflowOptions> = {}) {
 }
 
 describe('settings diagnostics workflow', () => {
+  it('changes the default folder for new links without moving existing outputs or retries', async () => {
+    const { workflow, state, open, invoke } = setup();
+    open.mockResolvedValue('C:\\Media');
+    invoke.mockResolvedValue('C:\\Media');
+    await workflow.browseOutputDir('new');
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('validate_output_directory', {
+      path: 'C:\\Media'
+    });
+    expect(state.outputDir).toBe('C:\\Media');
+    expect(state.folderChosen).toBe(false);
+  });
   it('keeps the prior destination until the queue-wide folder change commits', async () => {
     const { workflow, state, open, invoke } = setup();
     state.outputDir = 'C:\\Old';

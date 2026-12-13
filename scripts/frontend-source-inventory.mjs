@@ -180,6 +180,34 @@ const OWNERSHIP = new Map([
     },
   ],
   [
+    "src/lib/components/OutputStrip.svelte",
+    {
+      responsibility: "Present output formats, resolution limits and destination actions for the current selection.",
+      workflows: ["queue", "download"],
+    },
+  ],
+  [
+    "src/lib/components/TransferGraph.svelte",
+    {
+      responsibility: "Sample active transfer speeds and render the recent queue activity.",
+      workflows: ["queue", "download"],
+    },
+  ],
+  [
+    "src/lib/pulse.ts",
+    {
+      responsibility: "Derive eligible formats, height options and measured transfer rates.",
+      workflows: ["queue", "download"],
+    },
+  ],
+  [
+    "src/lib/pulse-controller.ts",
+    {
+      responsibility: "Coordinate appearance persistence, output edits, row expansion and queue shortcuts.",
+      workflows: ["queue", "download", "settings"],
+    },
+  ],
+  [
     "src/lib/components/QueueRow.svelte",
     {
       responsibility:

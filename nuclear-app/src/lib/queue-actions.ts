@@ -180,10 +180,10 @@ export class QueueActionsController {
     }
   }
 
-  async removeSelected(): Promise<void> {
+  async removeSelected(only?: string): Promise<void> {
     const removableIds = this.dependencies
       .getItems()
-      .filter((item) => item.selected && canRemoveItem(item))
+      .filter((item) => (only ? item.id === only : item.selected) && canRemoveItem(item))
       .map((item) => item.id);
     if (removableIds.length === 0) return;
     this.state.queueActionError = null;
@@ -226,6 +226,21 @@ export class QueueActionsController {
     await this.saveOptions(() =>
       this.dependencies.invoke('update_queue_item', { itemId: item.id, input })
     );
+  }
+
+  async editOutputs(
+    items: QueueItem[],
+    change: import('./ipc-client').OutputEdit
+  ): Promise<string[]> {
+    const itemIds = items.map((item) => item.id);
+    let result: string[] = [];
+    if (!itemIds.length) return result;
+    await this.saveOptions(async () => {
+      if (change === 'duplicate' && !(await this.dependencies.flushFilenameEdits(itemIds)))
+        throw new Error('Finish renaming the file first.');
+      result = await this.dependencies.invoke('edit_outputs', { itemIds, change });
+    });
+    return result;
   }
 
   async applyGlobalQuality(): Promise<void> {

@@ -3,7 +3,7 @@ import { readTheme, saveTheme, type ThemePreference } from './theme';
 
 export function createAppearanceState() {
   return {
-    theme: 'light' as ThemePreference,
+    theme: 'dark' as ThemePreference,
     systemDark: false,
     saving: true,
     error: null as string | null

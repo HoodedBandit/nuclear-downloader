@@ -26,11 +26,6 @@
 </script>
 
 <aside class="sidebar" aria-label="Sidebar">
-  <div class="app-brand">
-    <img class="brand-mark" src="/app-icon.png" alt="" width="32" height="32" /><span
-      >Nuclear Downloader</span
-    >
-  </div>
   <nav aria-label="Downloads">
     <p class="nav-caption">Downloads</p>
     {#each entries as entry (entry.id)}<button
@@ -60,7 +55,9 @@
       ><span class="settings-icon" class:has-unread={unreadErrors > 0}
         ><Icon name="settings" />{#if unreadErrors}<span class="notification-dot" aria-hidden="true"
           ></span>{/if}</span
-      ><span>Settings</span></button
-    ><button class="nav-item" onclick={onHelp}><Icon name="help" /><span>Help</span></button>
+      ><span class="sr-only">Settings</span></button
+    ><button class="nav-item" onclick={onHelp}
+      ><Icon name="help" /><span class="sr-only">Help</span></button
+    >
   </div>
 </aside>

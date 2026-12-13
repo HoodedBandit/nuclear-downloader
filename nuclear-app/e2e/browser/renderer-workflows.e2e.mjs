@@ -135,9 +135,7 @@ describe('renderer workflows with deterministic Tauri IPC', () => {
     assert.match(await $('.progress-fill').getAttribute('style'), /width:\s*20%/);
     await expect($('tr.queue-item .col-speed')).toHaveText(expect.stringContaining('1 MiB/s'));
     await expect($('tr.queue-item .col-eta')).toHaveText(expect.stringContaining('12s'));
-    await $('summary[aria-label="More queue actions"]').click();
-    await $('button=Cancel all downloads').click();
-    await $('summary[aria-label="More queue actions"]').click();
+    await $('button[aria-label="Cancel all downloads"]').click();
     await waitForMockCalls(mocks.cancel_all_downloads, 1);
     await expect($('.error-notice')).toHaveText(expect.stringContaining('Check Settings'));
     await $('button[aria-label="Cancel Fixture Video"]').click();
@@ -650,17 +648,19 @@ describe('renderer workflows with deterministic Tauri IPC', () => {
     const seed = { ...structuredClone(initialSnapshot), queue: [queueItem(IDS.item, video)] };
     const { mocks } = await startRenderer(seed);
     await $('#quality').selectByAttribute('value', '720p');
-    await waitForMockCalls(mocks.apply_queue_default, 1);
-    assert.deepEqual(mocks.apply_queue_default.mock.calls[0][0], { setting: { quality: '720p' } });
+    await expect($('#quality')).toHaveValue('720p');
     await $('#format').selectByAttribute('value', 'mp3');
-    await waitForMockCalls(mocks.apply_queue_default, 2);
-    assert.deepEqual(mocks.apply_queue_default.mock.calls[1][0], { setting: { format: 'mp3' } });
+    await expect($('#format')).toHaveValue('mp3');
+    assert.equal(mocks.apply_queue_default.mock.calls.length, 0);
+    await expect($('.queue-item .col-format select')).toHaveValue('mp4');
+    const validations = mocks.validate_output_directory.mock.calls.length;
     await mocks['plugin:dialog|open'].mockResolvedValueOnce('C:\\chosen-output');
     await $('button[aria-label="Choose output folder"]').click();
-    await waitForMockCalls(mocks.update_queue_output_directory, 1);
-    assert.deepEqual(mocks.update_queue_output_directory.mock.calls.at(-1)[0], {
-      outputDir: 'C:\\chosen-output'
+    await waitForMockCalls(mocks.validate_output_directory, validations + 1);
+    assert.deepEqual(mocks.validate_output_directory.mock.calls.at(-1)[0], {
+      path: 'C:\\chosen-output'
     });
+    assert.equal(mocks.update_queue_output_directory.mock.calls.length, 0);
     await expect($('#outdir')).toHaveAttribute('title', 'C:\\chosen-output');
     await $('.settings-nav').click();
     await $('label=Use cookies for sign-in').click();
@@ -715,9 +715,10 @@ describe('renderer workflows with deterministic Tauri IPC', () => {
   it('shows focused command failures and reconciles failed queue settings', async () => {
     const seed = { ...structuredClone(initialSnapshot), queue: [queueItem(IDS.item, video)] };
     const { mocks } = await startRenderer(seed);
-    await mocks.apply_queue_default.mockRejectedValueOnce('fixture setting rejected');
-    await $('#quality').selectByAttribute('value', '720p');
-    await waitForMockCalls(mocks.apply_queue_default, 1);
+    await mocks.edit_outputs.mockRejectedValueOnce('fixture setting rejected');
+    await $('button[title="Output options"]').click();
+    await $('button[title="Up to 720p"]').click();
+    await waitForMockCalls(mocks.edit_outputs, 1);
     await expect($('.error-notice')).toHaveText(expect.stringContaining('Check Settings'));
     await waitForMockCalls(mocks.get_app_snapshot, 2);
 
