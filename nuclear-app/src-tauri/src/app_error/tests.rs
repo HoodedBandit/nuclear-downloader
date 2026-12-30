@@ -32,6 +32,15 @@ fn boundary_redacts_urls_paths_and_secret_assignments() {
     assert!(!rendered.contains("server"));
     assert!(!rendered.contains("private-value"));
     assert!(!rendered.contains("bearer-secret"));
+
+    let error = AppError::new("failed", "open //?/D:/Users/O'Brian/private/file.mp4").with_detail(
+        "access_token=hidden-value\nrefresh_token='private refresh'\n//server/private/data",
+    );
+    assert!(error.summary.contains("[path]"));
+    let detail = error.detail.unwrap();
+    assert!(!detail.contains("hidden-value"));
+    assert!(!detail.contains("private"));
+    assert!(!detail.contains("server"));
 }
 
 #[test]

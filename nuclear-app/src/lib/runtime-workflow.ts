@@ -58,18 +58,18 @@ export class RuntimeWorkflowController {
     if (this.dependencies.isActive()) await this.checkForUpdate();
   }
   async initialize(): Promise<void> {
-    await this.refresh();
+    await this.refresh(true);
     if (!this.dependencies.isActive()) return;
     void this.checkForUpdate();
   }
 
-  async refresh(): Promise<void> {
+  async refresh(startup = false): Promise<void> {
     if (!this.dependencies.isActive()) return;
     this.state.checkState = 'checking';
     this.state.healthError = null;
     const attempt = this.dependencies.errors.begin('runtime-health', 'Checking download tools');
     try {
-      const status = await this.dependencies.invoke('check_downloader_runtime');
+      const status = await this.dependencies.invoke('check_downloader_runtime', { startup });
       if (!this.dependencies.isActive()) return;
       this.state.status = status;
       this.dependencies.setStartupSubsystem(runtimeStartupSubsystemState(status.state));

@@ -1,11 +1,11 @@
 use super::{
     protect_for_current_user, read_encrypted_journal, JournalStore, LatestReferencePolicy,
-    PersistentJournal, PreparedJournal, MAX_DECRYPTED_JOURNAL_BYTES, MAX_ENCRYPTED_JOURNAL_BYTES,
+    PersistentJournal, MAX_DECRYPTED_JOURNAL_BYTES, MAX_ENCRYPTED_JOURNAL_BYTES,
     MAX_TERMINAL_ATTEMPTS, TERMINAL_RETENTION_MS,
 };
 use crate::models::{
     MediaSelection, OperationKind, OperationSnapshot, OperationState, PendingAppUpdateRecovery,
-    QueueItemRecord, QueueItemState, UrlInspection, VideoInfo, APP_SCHEMA_VERSION,
+    QueueItemRecord, QueueItemState, SharedRecord, UrlInspection, VideoInfo, APP_SCHEMA_VERSION,
 };
 #[cfg(windows)]
 use crate::state::StateStore;
@@ -86,7 +86,11 @@ impl JournalStore {
     }
 }
 
-fn operation(index: usize, state: OperationState, updated_at_ms: u64) -> OperationSnapshot {
+fn operation(
+    index: usize,
+    state: OperationState,
+    updated_at_ms: u64,
+) -> SharedRecord<OperationSnapshot> {
     OperationSnapshot {
         schema_version: APP_SCHEMA_VERSION,
         id: uuid::Uuid::from_u128(index as u128 + 1).to_string(),
@@ -106,9 +110,10 @@ fn operation(index: usize, state: OperationState, updated_at_ms: u64) -> Operati
         playlist_admission: None,
         correlation_id: uuid::Uuid::from_u128(index as u128 + 10_000).to_string(),
     }
+    .into()
 }
 
-fn queue_item(index: usize, latest_operation_id: Option<String>) -> QueueItemRecord {
+fn queue_item(index: usize, latest_operation_id: Option<String>) -> SharedRecord<QueueItemRecord> {
     QueueItemRecord {
         schema_version: APP_SCHEMA_VERSION,
         id: uuid::Uuid::from_u128(index as u128 + 100_000).to_string(),
@@ -132,6 +137,7 @@ fn queue_item(index: usize, latest_operation_id: Option<String>) -> QueueItemRec
         created_at_ms: 1,
         updated_at_ms: 1,
     }
+    .into()
 }
 
 #[test]
@@ -321,18 +327,24 @@ fn pruning_retains_active_and_only_recent_bounded_terminal_attempts() {
         .operations
         .push(operation(999, OperationState::Completed, 1));
 
+    // Opposite input orders must keep the same IDs on equal timestamps.
+    let mut reversed = journal.clone();
+    reversed.operations.reverse();
+    reversed.prune_and_repair_latest_references(now);
     journal.prune_and_repair_latest_references(now);
-
-    assert_eq!(journal.schema_version, APP_SCHEMA_VERSION);
-    assert_eq!(journal.operations.len(), MAX_TERMINAL_ATTEMPTS + 1);
     assert!(journal
         .operations
         .iter()
-        .any(|item| item.id == operation(0, OperationState::Running, 1).id));
-    assert!(!journal
+        .map(|op| &op.id)
+        .eq(reversed.operations.iter().map(|op| &op.id)));
+    assert_eq!(journal.schema_version, APP_SCHEMA_VERSION);
+    let expected = (0..=MAX_TERMINAL_ATTEMPTS)
+        .map(|index| uuid::Uuid::from_u128(index as u128 + 1).to_string());
+    assert!(journal
         .operations
         .iter()
-        .any(|item| item.id == operation(999, OperationState::Completed, 1).id));
+        .map(|op| op.id.as_str())
+        .eq(expected));
 }
 
 #[test]
@@ -446,8 +458,9 @@ fn persistence_strips_large_transient_inspection_results() {
     }));
     journal.operations.push(completed);
 
-    let persisted = journal.prepare_for_persistence(25).unwrap().journal;
-    let serialized = serde_json::to_vec(&persisted).unwrap();
+    let persisted = journal.prepare_for_persistence(25).unwrap();
+    let serialized = super::encoding::serialize_journal(&persisted).unwrap();
+    assert_eq!(serialized, serde_json::to_vec(&persisted).unwrap());
 
     assert!(persisted.operations[0].inspection_result.is_none());
     assert!(serialized.len() < 16 * 1024);
@@ -475,11 +488,30 @@ fn oversized_save_preserves_the_previous_journal_and_removes_temporary_files() {
     let error = store.save(&oversized).unwrap_err();
 
     assert_eq!(error.code, "journal_too_large");
+    // A reader denying replacement fails after the temporary has been synced.
+    let pinned = crate::file_checks::open_for_verification(&path).unwrap();
+    let next = PersistentJournal {
+        revision: 2,
+        ..previous
+    };
+    assert!(store.save(&next).is_err());
+    drop(pinned);
     assert_eq!(store.read().unwrap().revision, 1);
     assert!(std::fs::read_dir(&root)
         .unwrap()
         .filter_map(Result::ok)
         .all(|entry| !entry.file_name().to_string_lossy().contains(".tmp-")));
+    // A short-lived reader should not cost the user an edit. Keep the
+    // previous file pinned until after this save normally reaches the move.
+    let pinned = crate::file_checks::open_for_verification(&path).unwrap();
+    let reader = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        drop(pinned);
+    });
+    let saved = store.save(&next);
+    reader.join().unwrap();
+    saved.unwrap();
+    assert_eq!(store.read().unwrap().revision, 2);
     drop(store);
     let _ = std::fs::remove_dir_all(root);
 }
@@ -521,8 +553,27 @@ fn journal_lock_rejects_a_concurrent_instance_and_releases_on_drop() {
     assert_eq!(error.code, "already_running");
 
     drop(first);
-    assert!(JournalStore::open(path).is_ok());
-    let _ = std::fs::remove_dir_all(root);
+    assert!(JournalStore::open(path.clone()).is_ok());
+
+    // A dangling entry is not a new, empty profile.
+    let target = root.join("removed");
+    std::fs::create_dir(&target).unwrap();
+    crate::windows_file::test_directory_link(&target, &path);
+    std::fs::remove_dir(&target).unwrap();
+    let linked = JournalStore::open(path.clone()).map(|_| ());
+    assert!(std::fs::symlink_metadata(&path).is_ok());
+    std::fs::remove_dir(&path).unwrap();
+
+    // A local access error must not instruct users to close another copy.
+    let lock = path.with_extension("lock");
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::create_dir(&lock).unwrap();
+    let blocked = JournalStore::open(path).unwrap_err();
+    std::fs::remove_dir_all(root).unwrap();
+    assert_eq!(
+        (linked.is_err(), blocked.code.as_str()),
+        (true, "journal_lock_failed")
+    );
 }
 
 #[cfg(windows)]
@@ -536,7 +587,7 @@ fn damaged_dpapi_ciphertext_is_quarantined_as_corrupt() {
         std::fs::create_dir_all(&root).unwrap();
         let path = root.join("state.dpapi");
         let json = serde_json::to_vec(&PersistentJournal::default()).unwrap();
-        let mut protected = protect_for_current_user(&json).unwrap();
+        let mut protected = protect_for_current_user(&json).unwrap().as_ref().to_vec();
         if damage == "truncate" {
             protected.truncate(protected.len() / 2);
         } else {
@@ -620,36 +671,27 @@ fn invalid_prepared_journal_preserves_previous_published_bytes() {
     let path = root.join("state.dpapi");
     let (store, _, _) = JournalStore::open(path.clone()).unwrap();
     store
-        .save_prepared(
+        .save_owned(
             PersistentJournal {
                 revision: 1,
                 ..PersistentJournal::default()
-            }
-            .prepare_for_persistence(1)
-            .unwrap(),
+            },
+            1,
         )
         .unwrap();
     let previous_bytes = std::fs::read(&path).unwrap();
 
-    let duplicate = operation(1, OperationState::Completed, 2);
+    let duplicate = operation(1, OperationState::Completed, super::now_ms());
     let invalid_candidate = PersistentJournal {
         revision: 2,
-        operations: vec![duplicate.clone(), duplicate.clone()],
+        operations: vec![duplicate.clone(), duplicate],
         ..PersistentJournal::default()
     };
-    let prepare_error = invalid_candidate.prepare_for_persistence(2).unwrap_err();
+    let prepare_error = store.save_owned(invalid_candidate.clone(), 2).unwrap_err();
     assert_eq!(prepare_error.code, "journal_corrupt");
     assert_eq!(std::fs::read(&path).unwrap(), previous_bytes);
 
-    let invalid = PreparedJournal {
-        journal: PersistentJournal {
-            revision: 2,
-            operations: vec![duplicate.clone(), duplicate],
-            ..PersistentJournal::default()
-        },
-    };
-    let error = store.save_prepared(invalid).unwrap_err();
-
+    let error = store.save(&invalid_candidate).unwrap_err();
     assert_eq!(error.code, "journal_corrupt");
     assert_eq!(std::fs::read(&path).unwrap(), previous_bytes);
     drop(store);
@@ -680,6 +722,48 @@ fn structural_validation_rejects_duplicate_operation_ids() {
 
 #[cfg(windows)]
 #[test]
+fn large_legacy_queues_reopen_exactly_after_a_compressed_save() {
+    let root = std::env::temp_dir().join(format!("nuclear-journal-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("state.dpapi");
+    let mut journal = PersistentJournal {
+        revision: 7,
+        queue: (0..1000).map(|i| queue_item(i, None)).collect(),
+        ..PersistentJournal::default()
+    };
+    let legacy = serde_json::to_vec(&journal).unwrap();
+    let original = protect_for_current_user(&legacy).unwrap();
+    std::fs::write(&path, &original).unwrap();
+    let (store, loaded, quarantine) = JournalStore::open(path.clone()).unwrap();
+    assert!(quarantine.is_none());
+    assert_eq!(serde_json::to_vec(&loaded).unwrap(), legacy);
+    assert_eq!(std::fs::read(&path).unwrap(), original.as_ref());
+    journal.revision += 1;
+    journal.queue[1].title = "50% 十二".into();
+    store.save(&journal).unwrap();
+    drop(store);
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(bytes.len() < legacy.len() / 2);
+    let packed = super::unprotect_for_current_user(&bytes).unwrap();
+    // The earlier version's unmodified pre-decode check must preserve this file.
+    assert_eq!(
+        super::validate_serialized_schema(packed.as_ref())
+            .unwrap_err()
+            .code,
+        "journal_migration_required"
+    );
+    let (store, loaded, quarantine) = JournalStore::open(path).unwrap();
+    assert!(quarantine.is_none());
+    assert_eq!(
+        serde_json::to_vec(&loaded).unwrap(),
+        serde_json::to_vec(&journal).unwrap()
+    );
+    drop(store);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
 fn future_schema_fails_closed_without_quarantining_the_journal() {
     let root = std::env::temp_dir().join(format!("nuclear-journal-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&root).unwrap();
@@ -695,7 +779,7 @@ fn future_schema_fails_closed_without_quarantining_the_journal() {
     for _ in 0..2 {
         let error = JournalStore::open(path.clone()).unwrap_err();
         assert_eq!(error.code, "journal_migration_required");
-        assert_eq!(std::fs::read(&path).unwrap(), protected);
+        assert_eq!(std::fs::read(&path).unwrap(), protected.as_ref());
     }
     assert!(!std::fs::read_dir(&root).unwrap().any(|entry| {
         entry
@@ -723,13 +807,21 @@ fn future_record_schema_is_preserved_before_decoding_its_shape() {
         }],
         "operations": [],
     });
-    let protected = protect_for_current_user(&serde_json::to_vec(&future).unwrap()).unwrap();
-    std::fs::write(&path, &protected).unwrap();
-
-    for _ in 0..2 {
-        let error = JournalStore::open(path.clone()).unwrap_err();
-        assert_eq!(error.code, "journal_migration_required");
-        assert_eq!(std::fs::read(&path).unwrap(), protected);
+    let mut compatible = queue_item(1, None);
+    compatible.schema_version = APP_SCHEMA_VERSION + 1;
+    let same_shape = serde_json::json!({
+        "schemaVersion": APP_SCHEMA_VERSION,
+        "queue": [compatible],
+        "operations": [],
+    });
+    for fixture in [future, same_shape] {
+        let protected = protect_for_current_user(&serde_json::to_vec(&fixture).unwrap()).unwrap();
+        std::fs::write(&path, &protected).unwrap();
+        for _ in 0..2 {
+            let error = JournalStore::open(path.clone()).unwrap_err();
+            assert_eq!(error.code, "journal_migration_required");
+            assert_eq!(std::fs::read(&path).unwrap(), protected.as_ref());
+        }
     }
     let _ = std::fs::remove_dir_all(root);
 }
@@ -739,13 +831,15 @@ fn future_record_schema_is_preserved_before_decoding_its_shape() {
 fn malformed_encrypted_json_is_quarantined() {
     let root = std::env::temp_dir().join(format!("nuclear-journal-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&root).unwrap();
-    let path = root.join("state.dpapi");
-    std::fs::write(&path, protect_for_current_user(b"not-json").unwrap()).unwrap();
+    for plaintext in [b"not-json".as_slice(), b""] {
+        let path = root.join(format!("state-{}.dpapi", plaintext.len()));
+        std::fs::write(&path, protect_for_current_user(plaintext).unwrap()).unwrap();
 
-    let (_, journal, quarantine) = JournalStore::open(path.clone()).unwrap();
+        let (_, journal, quarantine) = JournalStore::open(path.clone()).unwrap();
 
-    assert!(journal.queue.is_empty());
-    assert!(!path.exists());
-    assert!(quarantine.unwrap().is_file());
+        assert!(journal.queue.is_empty());
+        assert!(!path.exists());
+        assert!(quarantine.unwrap().is_file());
+    }
     let _ = std::fs::remove_dir_all(root);
 }

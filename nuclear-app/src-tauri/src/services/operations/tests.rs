@@ -149,3 +149,63 @@ async fn initially_unknown_operation_remains_not_found() {
     drop(backend);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[tokio::test]
+async fn pending_download_cancellation_uses_one_snapshot_for_large_batches() {
+    use crate::models::{QueueItemState, QueuePriority};
+    use crate::services::queue::enqueue_queue_items;
+    use crate::state::OutputEdit;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let (backend, root) = started_backend("cancel-notifications").await;
+    let store = &backend.state_store;
+    let first = crate::backend_lifecycle_tests::fixture(store, &root).await;
+    let mut ids = vec![first.id];
+    while ids.len() < 256 {
+        let copies = store
+            .edit_outputs(&ids, OutputEdit::Duplicate)
+            .await
+            .unwrap();
+        ids.extend(copies);
+    }
+    let reader = store.take_outbox_reader().unwrap();
+    for (count, expected) in [(31, 31), (32, 0), (256, 0)] {
+        enqueue_queue_items(
+            backend.clone(),
+            ids[..count].to_vec(),
+            QueuePriority::Normal,
+        )
+        .await
+        .unwrap();
+        while reader.try_recv().is_some() {}
+        let observed = Arc::new(AtomicUsize::new(0));
+        let events = observed.clone();
+        let notify: DownloadProgressSink = Arc::new(move |payload| {
+            assert_eq!(payload.status, "cancelled");
+            events.fetch_add(1, Ordering::Relaxed);
+        });
+        let result = super::cancel_all_downloads(backend.clone(), notify)
+            .await
+            .unwrap();
+        assert!(result.idle);
+        let snapshot = store.snapshot().unwrap();
+        assert!(snapshot.queue[..count]
+            .iter()
+            .all(|item| item.state == QueueItemState::Cancelled));
+        assert_eq!(observed.load(Ordering::Relaxed), expected);
+        let refreshes = std::iter::from_fn(|| reader.try_recv())
+            .filter(|batch| {
+                matches!(batch, crate::outbox::StatePublication::Deltas(changes)
+                if changes.len() >= crate::notifications::SNAPSHOT_THRESHOLD_DELTAS)
+            })
+            .count();
+        assert_eq!(refreshes, usize::from(expected == 0));
+        assert!(
+            snapshot.operations.len() <= crate::journal::MAX_TERMINAL_ATTEMPTS,
+            "retained {} operations after cancelling {count}",
+            snapshot.operations.len()
+        );
+    }
+    drop(backend);
+    std::fs::remove_dir_all(root).unwrap();
+}

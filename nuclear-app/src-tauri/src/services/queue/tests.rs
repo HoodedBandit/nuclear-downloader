@@ -1,6 +1,7 @@
 use super::*;
 use crate::models::{
-    MediaSelection, PlaylistAdmissionInput, PlaylistEntry, PlaylistInfo, UrlInspection, VideoInfo,
+    MediaSelection, OperationKind, PlaylistAdmissionInput, PlaylistEntry, PlaylistInfo,
+    UrlInspection, VideoInfo,
 };
 use crate::services::test_support::started_backend;
 use std::path::{Path, PathBuf};
@@ -35,6 +36,16 @@ async fn access_update_validates_replacement_instead_of_the_obsolete_cookie_file
         .update_queue_item(id, missing_file.clone())
         .await
         .unwrap();
+    update_queue_item(
+        backend.clone(),
+        id.clone(),
+        UpdateQueueItemInput {
+            filename_override: Some(Some("Renamed without credentials".into())),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("an unrelated rename must not require the expired cookie file");
     let repaired = root.join("repaired");
     let result =
         update_queue_output_directory(backend.clone(), repaired.to_string_lossy().into_owned())
@@ -43,7 +54,9 @@ async fn access_update_validates_replacement_instead_of_the_obsolete_cookie_file
     assert!(result.updated_item_ids.contains(id));
     assert_eq!(
         backend.state_store.queue_item(id).unwrap().output_dir,
-        downloader::validate_output_directory(&result.output_dir).unwrap()
+        downloader::validate_output_directory(&result.output_dir)
+            .await
+            .unwrap()
     );
     update_queue_item(
         backend.clone(),
@@ -142,6 +155,7 @@ async fn filename_only_service_update_preserves_the_waiting_destination() {
     );
     let id = &receipt.item_ids[0];
     let before = backend.state_store.queue_item(id).unwrap();
+    std::fs::remove_dir(&output).unwrap();
     backend
         .state_store
         .enqueue(
@@ -160,13 +174,169 @@ async fn filename_only_service_update_preserves_the_waiting_destination() {
     )
     .await
     .unwrap();
+    // A folder edit queued just before the worker claims this row may
+    // arrive too late. Neither command should create the rejected path.
+    let single = root.join("rejected-single");
+    let batch = root.join("rejected-batch");
+    let patch = UpdateQueueItemInput {
+        output_dir: Some(single.to_string_lossy().into_owned()),
+        ..Default::default()
+    };
+    assert_eq!(
+        update_queue_item(backend.clone(), id.clone(), patch)
+            .await
+            .unwrap_err()
+            .code,
+        "queue_item_active"
+    );
+    assert_eq!(
+        edit_outputs(
+            backend.clone(),
+            vec![id.clone()],
+            crate::state::OutputEdit::Folder(batch.to_string_lossy().into_owned())
+        )
+        .await
+        .unwrap_err()
+        .code,
+        "queue_item_active"
+    );
+    assert_eq!((single.exists(), batch.exists()), (false, false));
     let after = backend.state_store.queue_item(id).unwrap();
     assert_eq!(after.output_dir, before.output_dir);
+    assert!(
+        !output.exists(),
+        "renaming must not re-create the destination"
+    );
     assert_eq!(
         after.filename_override.as_deref(),
         Some("Waiting service rename")
     );
     backend.download_manager.begin_shutdown().await;
+    drop(backend);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn playlist_reserves_only_fresh_metadata_work() {
+    let (backend, root) = started_backend("playlist-slots").await;
+    let input = completed_playlist_input(&backend, &root.join("output"), "slots").await;
+    let manager = &backend.download_manager;
+    let ids = (0..1_000)
+        .map(|index| format!("busy-{index}"))
+        .collect::<Vec<_>>();
+    manager
+        .begin_job_admission(ids.len())
+        .await
+        .unwrap()
+        .publish(&ids)
+        .await
+        .unwrap();
+    let mut pending = input.clone();
+    pending.cookie_config = Some(crate::models::CookieConfig {
+        enabled: true,
+        mode: "browser".into(),
+        browser: "firefox".into(),
+        cookie_file: None,
+    });
+    backend.state_store.reset_save_attempts_for_test();
+    let error = add_inspection_result_to_queue(backend.clone(), pending)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, "busy");
+    assert_eq!(backend.state_store.save_attempts_for_test(), 0);
+
+    // This request can reuse verified metadata and needs no worker slot.
+    let result = add_inspection_result_to_queue(backend.clone(), input).await;
+    let active = manager.active_count().await;
+    manager.finish_jobs(ids.iter().map(String::as_str)).await;
+    manager.begin_shutdown().await;
+    drop(backend);
+    std::fs::remove_dir_all(root).unwrap();
+    assert_eq!(active, ids.len());
+    assert_eq!(playlist_receipt(result.unwrap()).item_ids.len(), 1);
+}
+
+#[tokio::test]
+async fn overlapping_download_commands_reuse_active_attempts_in_request_order() {
+    let (backend, root) = started_backend("double-download").await;
+    let input = completed_playlist_input(&backend, &root.join("out"), "start").await;
+    let ids = playlist_receipt(
+        add_inspection_result_to_queue(backend.clone(), input)
+            .await
+            .unwrap(),
+    )
+    .item_ids;
+    let copy = backend
+        .state_store
+        .edit_outputs(&ids, crate::state::OutputEdit::Duplicate)
+        .await
+        .unwrap();
+    let all = vec![copy[0].clone(), ids[0].clone()];
+    let store = &backend.state_store;
+    let manager = &backend.download_manager;
+    store.reset_save_attempts_for_test();
+
+    // Double-click an individual row, then click Download All before
+    // the renderer has received either of the queue updates.
+    let start = || enqueue_queue_items(backend.clone(), ids.clone(), QueuePriority::Front);
+    let (first, second) = tokio::join!(start(), start());
+    let initial = first.unwrap().remove(0).operation_id;
+    assert_eq!(second.unwrap()[0].operation_id, initial);
+    assert_eq!(store.save_attempts_for_test(), 1);
+
+    // One remaining slot admits the new row. A full pool still allows replay.
+    let busy: Vec<_> = (0..998).map(|i| format!("busy-{i}")).collect();
+    manager
+        .begin_job_admission(busy.len())
+        .await
+        .unwrap()
+        .publish(&busy)
+        .await
+        .unwrap();
+    let mixed = enqueue_queue_items(backend.clone(), all.clone(), QueuePriority::Normal)
+        .await
+        .unwrap();
+    assert_eq!(mixed.len(), 2);
+    assert_eq!(mixed[1].operation_id, initial);
+    let added = &mixed[0].operation_id;
+    assert_eq!(
+        store.pending_operation_ids(),
+        [initial.clone(), added.clone()]
+    );
+    let work = store.take_next_pending().await.unwrap();
+    store
+        .set_operation_state(
+            &work.operation_id,
+            crate::models::OperationState::Running,
+            None,
+        )
+        .await
+        .unwrap();
+    let replay = enqueue_queue_items(backend.clone(), all, QueuePriority::Normal)
+        .await
+        .unwrap();
+    assert_eq!(&replay[0].operation_id, added);
+    assert_eq!(replay[1].operation_id, initial);
+    assert_eq!(store.save_attempts_for_test(), 2);
+    assert_eq!(manager.active_count().await, 1000);
+    manager.finish_jobs(busy.iter().map(String::as_str)).await;
+    assert_eq!(
+        store.pending_operation_ids().as_slice(),
+        std::slice::from_ref(added)
+    );
+    assert!(enqueue_queue_items(
+        backend.clone(),
+        vec![ids[0].clone(), ids[0].clone()],
+        QueuePriority::Normal
+    )
+    .await
+    .is_err());
+    store.request_cancellation(&initial).await.unwrap();
+    assert!(start().await.is_err());
+    manager
+        .finish_jobs([initial.as_str(), added.as_str()].into_iter())
+        .await;
+    manager.begin_shutdown().await;
     drop(backend);
     std::fs::remove_dir_all(root).unwrap();
 }
@@ -260,6 +430,27 @@ async fn playlist_replay_uses_raw_fingerprint_before_revalidating_deleted_output
     let (backend, root) = started_backend("playlist-raw-replay").await;
     let (raw_output, canonical_output) = noncanonical_output(&root);
     let input = completed_playlist_input(&backend, &raw_output, "raw-replay").await;
+
+    // A stale single-video command must not create the destination or
+    // consume the playlist before its real admission.
+    let mut stale = input.clone();
+    stale.playlist = None;
+    let error = add_inspection_result_to_queue(backend.clone(), stale)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, "inspection_result_kind");
+    assert!(!canonical_output.exists());
+
+    let mut invalid = input.clone();
+    invalid.playlist.as_mut().unwrap().entry_indices = vec![1];
+    let mut unavailable = input.clone();
+    unavailable.compat_config_path = Some(root.join("missing.conf").to_string_lossy().into_owned());
+    for rejected in [invalid, unavailable] {
+        assert!(add_inspection_result_to_queue(backend.clone(), rejected)
+            .await
+            .is_err());
+        assert!(!canonical_output.exists());
+    }
 
     let first = playlist_receipt(
         add_inspection_result_to_queue(backend.clone(), input.clone())

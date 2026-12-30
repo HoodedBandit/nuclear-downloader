@@ -1,33 +1,11 @@
-use super::manifest::{
-    validate_canonical_sha256, validate_runtime_version, RUNTIME_DESCRIPTOR_LIMIT,
-    RUNTIME_SIGNATURE_LIMIT,
+use super::manifest::{validate_canonical_sha256, validate_runtime_version};
+use crate::updater::network::{
+    self, download_signed_metadata, fetch_latest_release, GitHubRelease, GitHubReleaseAsset,
 };
-use futures_util::StreamExt;
-use reqwest::header::ACCEPT;
 use reqwest::Client;
 use serde::Deserialize;
-use std::time::Duration;
-use url::Url;
 
-const GITHUB_RELEASES_LATEST_URL: &str =
-    "https://api.github.com/repos/HoodedBandit/nuclear-downloader/releases/latest";
-const NETWORK_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-const NETWORK_READ_TIMEOUT: Duration = Duration::from_secs(30);
-const METADATA_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-const RELEASE_METADATA_LIMIT: u64 = 1024 * 1024;
-pub(super) const RUNTIME_ARCHIVE_LIMIT: u64 = 1024 * 1024 * 1024;
-
-#[derive(Debug, Deserialize)]
-pub(super) struct GitHubReleaseAsset {
-    pub(super) name: String,
-    pub(super) browser_download_url: String,
-    pub(super) size: u64,
-}
-
-#[derive(Debug, Deserialize)]
-pub(super) struct GitHubRelease {
-    pub(super) assets: Vec<GitHubReleaseAsset>,
-}
+pub(super) use crate::updater::transfer::DOWNLOAD_LIMIT as RUNTIME_ARCHIVE_LIMIT;
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -54,22 +32,16 @@ pub(super) struct RuntimeAssetSelection {
     pub(super) signature_bytes: Vec<u8>,
 }
 
-pub(super) async fn fetch_latest_runtime_asset() -> Result<Option<RuntimeAssetSelection>, String> {
-    let client = build_client()?;
-    let release = fetch_latest_release(&client).await?;
+pub(super) async fn fetch_latest_runtime_asset(
+    client: &Client,
+) -> Result<RuntimeAssetSelection, String> {
+    let release = fetch_latest_release(client).await?;
     let (descriptor_asset, signature_asset) = select_runtime_descriptor_assets(&release)?;
-    let descriptor_bytes = download_bounded_body(
-        &client,
-        &descriptor_asset.browser_download_url,
-        RUNTIME_DESCRIPTOR_LIMIT,
+    let (descriptor_bytes, signature_bytes) = download_signed_metadata(
+        client,
+        descriptor_asset,
+        signature_asset,
         "runtime descriptor",
-    )
-    .await?;
-    let signature_bytes = download_bounded_body(
-        &client,
-        &signature_asset.browser_download_url,
-        RUNTIME_SIGNATURE_LIMIT,
-        "runtime descriptor signature",
     )
     .await?;
     let descriptor = parse_runtime_descriptor(&descriptor_bytes)?;
@@ -78,89 +50,21 @@ pub(super) async fn fetch_latest_runtime_asset() -> Result<Option<RuntimeAssetSe
         &descriptor_bytes,
         &signature_bytes,
     )?;
-    Ok(Some(select_runtime_archive(
-        &release,
-        descriptor,
-        descriptor_bytes,
-        signature_bytes,
-    )?))
+    select_runtime_archive(&release, descriptor, descriptor_bytes, signature_bytes)
 }
 
 pub(super) fn build_client() -> Result<Client, String> {
-    Client::builder()
-        .user_agent(
-            "NuclearDownloaderRuntime/1 (+https://github.com/HoodedBandit/nuclear-downloader)",
-        )
-        .connect_timeout(NETWORK_CONNECT_TIMEOUT)
-        .read_timeout(NETWORK_READ_TIMEOUT)
-        .build()
-        .map_err(|error| format!("Failed to prepare runtime update client: {error}"))
-}
-
-pub(super) async fn fetch_latest_release(client: &Client) -> Result<GitHubRelease, String> {
-    let response = client
-        .get(GITHUB_RELEASES_LATEST_URL)
-        .header(ACCEPT, "application/vnd.github+json")
-        .timeout(METADATA_REQUEST_TIMEOUT)
-        .send()
-        .await
-        .map_err(|error| format!("Failed to reach GitHub Releases: {error}"))?;
-
-    let status = response.status();
-    if !status.is_success() {
-        return Err(format!(
-            "GitHub runtime update check failed with HTTP {}.",
-            status.as_u16()
-        ));
-    }
-    let body =
-        read_response_limited(response, RELEASE_METADATA_LIMIT, "GitHub release metadata").await?;
-    serde_json::from_slice::<GitHubRelease>(&body)
-        .map_err(|error| format!("Failed to parse GitHub release metadata: {error}"))
-}
-
-pub(super) async fn read_response_limited(
-    response: reqwest::Response,
-    limit: u64,
-    label: &str,
-) -> Result<Vec<u8>, String> {
-    if response.content_length().is_some_and(|size| size > limit) {
-        return Err(format!("{label} exceeds the {limit}-byte limit."));
-    }
-    let mut body = Vec::new();
-    let mut stream = response.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|error| format!("Failed while reading {label}: {error}"))?;
-        if body.len().saturating_add(chunk.len()) as u64 > limit {
-            return Err(format!("{label} exceeds the {limit}-byte limit."));
-        }
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
+    network::build_client(
+        "NuclearDownloaderRuntime/1 (+https://github.com/HoodedBandit/nuclear-downloader)".into(),
+    )
 }
 
 pub(super) fn select_runtime_descriptor_assets(
     release: &GitHubRelease,
 ) -> Result<(&GitHubReleaseAsset, &GitHubReleaseAsset), String> {
-    let descriptor =
-        select_exact_runtime_asset(release, "nuclear-downloader-runtime-windows-x64.json")?;
-    let signature =
-        select_exact_runtime_asset(release, "nuclear-downloader-runtime-windows-x64.json.sig")?;
+    let descriptor = release.asset("nuclear-downloader-runtime-windows-x64.json")?;
+    let signature = release.asset("nuclear-downloader-runtime-windows-x64.json.sig")?;
     Ok((descriptor, signature))
-}
-
-pub(super) fn select_exact_runtime_asset<'a>(
-    release: &'a GitHubRelease,
-    expected: &str,
-) -> Result<&'a GitHubReleaseAsset, String> {
-    let mut matches = release.assets.iter().filter(|asset| asset.name == expected);
-    let selected = matches
-        .next()
-        .ok_or_else(|| format!("Required runtime release asset {expected} was not found."))?;
-    if matches.next().is_some() {
-        return Err(format!("Runtime release asset {expected} is ambiguous."));
-    }
-    Ok(selected)
 }
 
 pub(super) fn parse_runtime_descriptor(bytes: &[u8]) -> Result<SignedRuntimeDescriptor, String> {
@@ -200,7 +104,7 @@ pub(super) fn select_runtime_archive(
     descriptor_bytes: Vec<u8>,
     signature_bytes: Vec<u8>,
 ) -> Result<RuntimeAssetSelection, String> {
-    let archive = select_exact_runtime_asset(release, &descriptor.archive_name)?;
+    let archive = release.asset(&descriptor.archive_name)?;
     let candidates = release
         .assets
         .iter()
@@ -225,49 +129,6 @@ pub(super) fn select_runtime_archive(
         descriptor_bytes,
         signature_bytes,
     })
-}
-
-pub(super) async fn download_bounded_body(
-    client: &Client,
-    url: &str,
-    limit: u64,
-    label: &str,
-) -> Result<Vec<u8>, String> {
-    validate_https_url(url)?;
-    let response = client
-        .get(url)
-        .timeout(METADATA_REQUEST_TIMEOUT)
-        .send()
-        .await
-        .map_err(|error| format!("Failed to download {label}: {error}"))?;
-    if !response.status().is_success() {
-        return Err(format!(
-            "Failed to download {label}: HTTP {}.",
-            response.status().as_u16()
-        ));
-    }
-    if response.content_length().is_some_and(|size| size > limit) {
-        return Err(format!("{label} exceeds the {limit}-byte limit."));
-    }
-    let mut output = Vec::new();
-    let mut stream = response.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|error| format!("Failed while reading {label}: {error}"))?;
-        if output.len().saturating_add(chunk.len()) as u64 > limit {
-            return Err(format!("{label} exceeds the {limit}-byte limit."));
-        }
-        output.extend_from_slice(&chunk);
-    }
-    Ok(output)
-}
-
-pub(super) fn validate_https_url(raw: &str) -> Result<(), String> {
-    let url = Url::parse(raw).map_err(|error| format!("Invalid runtime asset URL: {error}"))?;
-    if url.scheme() == "https" {
-        Ok(())
-    } else {
-        Err("Runtime asset URL must use HTTPS.".into())
-    }
 }
 
 pub(super) fn compare_local_runtime(

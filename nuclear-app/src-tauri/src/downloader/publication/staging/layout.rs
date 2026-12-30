@@ -1,4 +1,5 @@
-use super::{is_reparse_metadata, staging_root};
+use super::staging_root;
+use crate::file_checks::is_reparse_metadata;
 use std::path::{Path, PathBuf};
 
 pub(super) fn validate_staging_layout(
@@ -25,7 +26,7 @@ pub(super) fn validate_staging_layout(
     let root = staging_root(&canonical_output);
     if !require_operation {
         match std::fs::create_dir(&root) {
-            Ok(()) => {}
+            Ok(()) => super::root::initialize(&root)?,
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(format!("Failed to create staging root: {error}")),
         }

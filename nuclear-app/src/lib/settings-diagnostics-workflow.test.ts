@@ -99,6 +99,19 @@ describe('settings diagnostics workflow', () => {
       expect(inbox.entries[0].detail).toBe('dialog failed');
     }
   );
+  it('keeps folder recovery available if a replacement picker is cancelled', async () => {
+    const { workflow, state, open, invoke } = setup();
+    state.outputDirError = 'Folder unavailable';
+    state.outputDirValidated = false;
+    open.mockResolvedValueOnce(null).mockResolvedValueOnce('D:/Media');
+    await workflow.browseOutputDir('new');
+    expect(state.outputDirError).toBe('Folder unavailable');
+    invoke.mockResolvedValue('D:/Media');
+    await workflow.browseOutputDir('new');
+    expect(state.outputDirError).toBeNull();
+    expect(state.outputDirValidated).toBe(true);
+  });
+
   it('treats cancelled pickers as no-op outcomes', async () => {
     const { workflow, state, open, save, inbox, invoke } = setup();
     state.outputDir = 'C:\\Downloads';

@@ -4,11 +4,11 @@ use crate::models::{
     OperationState, QueueItemRecord, QueueItemState, QueuePreparation, UrlInspection, VideoInfo,
 };
 
-pub(super) fn validated_preparation_video(
+pub(super) fn validated_preparation_video<'a>(
     state: &StateData,
     operation_id: &str,
-    inspection: Option<&UrlInspection>,
-) -> Result<Option<VideoInfo>, AppError> {
+    inspection: Option<&'a UrlInspection>,
+) -> Result<Option<&'a VideoInfo>, AppError> {
     let Some(inspection) = inspection else {
         return Ok(None);
     };
@@ -52,25 +52,17 @@ pub(super) fn validated_preparation_video(
             "Prepared metadata did not match the queue item identity.",
         ));
     }
-    if !video.has_audio
-        && matches!(
-            item.format.as_str(),
-            "mp3" | "flac" | "wav" | "aac" | "opus"
-        )
-    {
-        return Err(AppError::invalid(
-            "Audio-only output is unavailable because this item has no audio stream.",
-        ));
-    }
-    Ok(Some(video.clone()))
+    crate::downloader::validate_audio_output(&item.format, video.has_audio)?;
+    Ok(Some(video))
 }
 
-pub(super) fn apply_prepared_video(item: &mut QueueItemRecord, video: VideoInfo) {
-    item.title = video.title;
-    item.available_qualities = video.available_qualities;
+pub(super) fn apply_prepared_video(item: &mut QueueItemRecord, video: &VideoInfo) {
+    // The validated selection and any existing media ID already match.
+    item.title.clone_from(&video.title);
+    item.available_qualities
+        .clone_from(&video.available_qualities);
     item.has_audio = video.has_audio;
-    item.source_media_id = Some(video.id);
-    item.selection = video.selection;
+    item.source_media_id.get_or_insert_with(|| video.id.clone());
     item.preparation = None;
     item.latest_operation_id = None;
     item.preparation_operation_id = None;

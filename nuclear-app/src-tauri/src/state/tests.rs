@@ -54,13 +54,7 @@ impl StateStore {
     pub async fn begin_maintenance_operation(
         &self,
         kind: crate::models::OperationKind,
-    ) -> Result<
-        (
-            crate::models::OperationSnapshot,
-            Vec<crate::models::StateDelta>,
-        ),
-        AppError,
-    > {
+    ) -> Result<(crate::models::OperationSnapshot, crate::outbox::DeltaBatch), AppError> {
         self.begin_maintenance_operation_with_id(kind, uuid::Uuid::new_v4().to_string())
             .await
     }
@@ -176,10 +170,7 @@ fn input(inspection_operation_id: String) -> AddQueueItemInput {
 async fn add_item(
     store: &StateStore,
     index: usize,
-) -> (
-    crate::models::QueueItemRecord,
-    Vec<crate::models::StateDelta>,
-) {
+) -> (crate::models::QueueItemRecord, crate::outbox::DeltaBatch) {
     let (operation, _) = store
         .begin_operation(crate::models::OperationKind::Inspection, None)
         .await
@@ -207,6 +198,25 @@ async fn sequence_is_monotonic_and_snapshot_reports_latest() {
     assert_eq!(snapshot.latest_sequence, second.last().unwrap().sequence);
     assert_eq!(snapshot.queue.len(), 2);
     assert_eq!(snapshot.runtime_readiness, RuntimeReadiness::RepairRequired);
+    let reader = store.take_outbox_reader().unwrap();
+    while reader.try_recv().is_some() {}
+    let (operation, deltas) = store
+        .begin_operation(crate::models::OperationKind::Inspection, None)
+        .await
+        .unwrap();
+    assert_eq!(operation.sequence, deltas.last().unwrap().sequence);
+    let Some(crate::outbox::StatePublication::Deltas(published)) = reader.try_recv() else {
+        panic!("missing operation batch");
+    };
+    assert_eq!(
+        published.as_ptr(),
+        deltas.as_ptr(),
+        "commit and publisher should share the batch"
+    );
+    assert_eq!(
+        operation.sequence,
+        store.snapshot().unwrap().latest_sequence
+    );
 }
 
 #[tokio::test]
@@ -404,10 +414,15 @@ async fn removal_detaches_terminal_history_and_reopens_without_quarantine() {
         .await
         .unwrap();
 
-    let deltas = store
+    let reader = store.take_outbox_reader().unwrap();
+    while reader.try_recv().is_some() {}
+    assert!(matches!(store
         .remove_queue_items(std::slice::from_ref(&removed_item.id))
         .await
-        .unwrap();
+        .unwrap(), super::QueueRemoval::Removed(ids) if ids.is_empty()));
+    let Some(crate::outbox::StatePublication::Deltas(deltas)) = reader.try_recv() else {
+        panic!("missing removal batch")
+    };
     assert!(deltas.iter().any(|delta| matches!(
         &delta.delta,
         crate::models::StateDeltaValue::OperationUpserted(operation)
@@ -672,6 +687,14 @@ async fn maintenance_operation_accepts_a_preregistered_unique_uuid() {
         .await
         .unwrap();
     assert_eq!(operation.id, operation_id);
+    let snapshot = store.snapshot().unwrap();
+    let saved = snapshot
+        .operations
+        .iter()
+        .find(|op| op.id == operation_id)
+        .unwrap();
+    assert_ne!(saved.sequence, 0);
+    assert_eq!(operation.sequence, saved.sequence);
     store
         .finalize_operation(&operation_id, OperationState::Completed, None)
         .await
@@ -969,11 +992,7 @@ async fn cancellation_cannot_regress_or_complete_from_late_progress() {
             error_detail: None,
             filename: None,
         };
-        assert!(store
-            .apply_download_progress(&operation_id, &progress)
-            .await
-            .unwrap()
-            .is_none());
+        assert!(!store.apply_download_progress(&progress).await.unwrap());
         assert_eq!(
             store.operation_state(&operation_id),
             Some(OperationState::Cancelling)
@@ -1155,6 +1174,7 @@ async fn transient_terminal_save_failure_is_retried_before_completion_is_acknowl
         .enqueue(std::slice::from_ref(&item.id), QueuePriority::Normal)
         .await
         .unwrap();
+    store.reset_save_attempts_for_test();
     store.fail_next_persistence_for_test();
 
     let receipt = store
@@ -1165,6 +1185,7 @@ async fn transient_terminal_save_failure_is_retried_before_completion_is_acknowl
         .await
         .unwrap();
 
+    assert_eq!(store.save_attempts_for_test(), 2);
     assert_eq!(receipt.durability, super::FinalizationDurability::Persisted);
     assert_eq!(receipt.progress.status, "completed");
     assert!(!store.snapshot().unwrap().persistence_health.degraded);
@@ -1179,6 +1200,7 @@ async fn exhausted_terminal_save_retries_retain_recovery_intent_until_the_next_c
         .await
         .unwrap();
     let operation_id = work[0].operation_id.clone();
+    store.reset_save_attempts_for_test();
     store.fail_persistence_for_test(3);
 
     let receipt = store
@@ -1191,6 +1213,7 @@ async fn exhausted_terminal_save_retries_retain_recovery_intent_until_the_next_c
         .await
         .unwrap();
 
+    assert_eq!(store.save_attempts_for_test(), 3);
     assert_eq!(receipt.durability, super::FinalizationDurability::Degraded);
     assert_eq!(receipt.progress.status, "error");
     assert_eq!(
@@ -1232,16 +1255,13 @@ async fn exhausted_terminal_save_retries_retain_recovery_intent_until_the_next_c
         Some("C:\\Downloads\\published.mp4")
     );
 
+    // A no-op edit must still flush the outstanding recovery record.
+    store.reset_save_attempts_for_test();
     let deltas = store
-        .update_queue_item(
-            &item.id,
-            UpdateQueueItemInput {
-                quality: Some("1080p".to_string()),
-                ..Default::default()
-            },
-        )
+        .update_queue_item(&item.id, UpdateQueueItemInput::default())
         .await
         .unwrap();
+    assert_eq!(store.save_attempts_for_test(), 1);
     assert!(deltas.iter().any(|delta| matches!(
         &delta.delta,
         crate::models::StateDeltaValue::PersistenceHealthChanged(health)
@@ -1249,7 +1269,7 @@ async fn exhausted_terminal_save_retries_retain_recovery_intent_until_the_next_c
     )));
     let recovered = store.snapshot().unwrap();
     assert!(!recovered.persistence_health.degraded);
-    assert_eq!(recovered.queue[0].quality, "1080p");
+    assert_eq!(recovered.queue[0].quality, item.quality);
     let operation = recovered
         .operations
         .iter()
@@ -1442,7 +1462,6 @@ async fn failure_after_save_advances_compensation_past_the_persisted_candidate_r
                 playlist_admission: None,
                 correlation_id: uuid::Uuid::new_v4().to_string(),
             };
-            state.operation_order.push(id.clone());
             state.operations.insert(id, operation.into());
         }
     }
@@ -1647,7 +1666,7 @@ async fn inspection_display_fields_are_utf8_safely_truncated_and_action_fields_r
         .into_iter()
         .find(|operation| operation.id == display_operation.id)
         .unwrap();
-    let inspection = completed.inspection_result.unwrap();
+    let inspection = completed.inspection_result.as_ref().unwrap();
     let UrlInspection::Video {
         video: inspected_video,
     } = inspection.as_ref()
@@ -1750,6 +1769,68 @@ async fn operation_failure_log_uses_snapshot_correlation_and_redacts_detail() {
     assert!(log.contains("fixture_failed"));
     assert!(!log.contains("should-not-escape"));
     let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn snapshots_share_unchanged_records_and_keep_their_own_revision() {
+    let store = test_store();
+    let (item, _) = add_item(&store, 1).await;
+    let before = store.snapshot().unwrap();
+    let wire = serde_json::to_vec(&before).unwrap();
+    let same = store.snapshot().unwrap();
+    assert!(Arc::ptr_eq(&before.queue[0], &same.queue[0]));
+
+    let (work, updates) = store
+        .enqueue(&[item.id], QueuePriority::Normal)
+        .await
+        .unwrap();
+    let after = store.snapshot().unwrap();
+    assert!(Arc::ptr_eq(&work[0].queue_item, &after.queue[0]));
+    let crate::models::StateDeltaValue::QueueItemUpserted(row) = &updates[0].delta else {
+        panic!("expected a queue update");
+    };
+    assert!(Arc::ptr_eq(row, &after.queue[0]));
+    assert!(after.latest_sequence > before.latest_sequence);
+    assert_eq!(after.queue[0].state, QueueItemState::Queued);
+    assert_eq!(before.queue[0].state, QueueItemState::Inert);
+    assert_eq!(serde_json::to_vec(&before).unwrap(), wire);
+
+    let queued = store.snapshot().unwrap();
+    let op = after.operations.last().unwrap();
+    assert!(Arc::ptr_eq(op, queued.operations.last().unwrap()));
+    let crate::models::StateDeltaValue::OperationUpserted(queued_op) = &updates[1].delta else {
+        panic!("expected a sequenced operation");
+    };
+    assert!(Arc::ptr_eq(queued_op, op));
+    let journal = store.lock().unwrap().persistence_journal();
+    assert!(Arc::ptr_eq(&journal.queue[0].share(), row));
+    assert!(Arc::ptr_eq(&journal.operations.last().unwrap().share(), op));
+    let durable_wire = serde_json::to_value(&journal).unwrap();
+    assert_eq!(durable_wire["queue"][0], serde_json::to_value(row).unwrap());
+    assert_eq!(
+        durable_wire["operations"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap(),
+        &serde_json::to_value(op).unwrap()
+    );
+    assert!(journal
+        .operations
+        .iter()
+        .all(|op| op.inspection_result.is_none()));
+    let event = serde_json::to_value(&updates[1]).unwrap();
+    assert_eq!(event["kind"], "operation_upserted");
+    assert_eq!(event["sequence"], op.sequence);
+    assert_eq!(event["value"], serde_json::to_value(op).unwrap());
+    store
+        .set_operation_state(&op.id, OperationState::Running, None)
+        .await
+        .unwrap();
+    assert_eq!(op.state, OperationState::Queued);
+    assert_eq!(serde_json::to_value(&journal).unwrap(), durable_wire);
+    assert_eq!(serde_json::to_value(&updates[1]).unwrap(), event);
+    assert_eq!(store.operation_state(&op.id), Some(OperationState::Running));
 }
 
 mod direct_outputs;

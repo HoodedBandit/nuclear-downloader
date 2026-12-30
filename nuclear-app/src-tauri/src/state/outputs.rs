@@ -1,9 +1,9 @@
-use super::reducers::{next_delta, validate_actionable_field};
-use super::{StateStore, MAX_QUEUE_ITEMS};
+use super::reducers::{upsert_queue_item, validate_actionable_field};
+use super::{StateData, StateStore, MAX_QUEUE_ITEMS};
 use crate::app_error::AppError;
 use crate::downloader;
 use crate::journal::now_ms;
-use crate::models::{QueueItemRecord, QueueItemState, StateDeltaValue};
+use crate::models::{OperationKind, OperationState, QueueItemRecord, QueueItemState, SharedRecord};
 use std::collections::HashSet;
 
 #[derive(serde::Deserialize)]
@@ -16,6 +16,41 @@ pub(crate) enum OutputEdit {
 }
 
 impl StateStore {
+    /// Resolve a completed output by queue ID without retaining a snapshot
+    /// or checking the disk while the state is locked.
+    pub(crate) fn published_path(&self, item_id: &str) -> Result<std::path::PathBuf, AppError> {
+        let state = self.lock()?;
+        let item = state.queue.get(item_id).ok_or_else(|| {
+            AppError::new("item_missing", "This download is no longer in the queue.")
+        })?;
+        if item.state != QueueItemState::Completed {
+            return Err(AppError::new(
+                "output_unavailable",
+                "This download has no completed output to show.",
+            ));
+        }
+        item.published_output
+            .as_ref()
+            .or_else(|| {
+                // Older journals recorded the path only on the last attempt.
+                let operation = state.operations.get(item.latest_operation_id.as_ref()?)?;
+                if operation.queue_item_id.as_deref() != Some(item_id)
+                    || operation.state != OperationState::Completed
+                    || operation.kind != OperationKind::Download
+                {
+                    return None;
+                }
+                operation.published_output.as_ref()
+            })
+            .map(|output| std::path::PathBuf::from(&output.path))
+            .ok_or_else(|| {
+                AppError::new(
+                    "output_unavailable",
+                    "This download has no recorded output file.",
+                )
+            })
+    }
+
     /// Validate and edit the entire selection under one gate. A stale selection
     /// or a failed journal write must not leave a partially edited queue.
     pub(crate) async fn edit_outputs(
@@ -32,7 +67,13 @@ impl StateStore {
         let change = match change {
             OutputEdit::Folder(path) => {
                 validate_actionable_field("output folder", &path)?;
-                OutputEdit::Folder(downloader::validate_output_directory(&path)?)
+                // Folder validation can create directories. Reject an already
+                // stale selection before touching disk, then recheck below.
+                {
+                    let state = self.lock()?;
+                    editable_outputs(&state, ids, false)?;
+                }
+                OutputEdit::Folder(downloader::validate_output_directory(&path).await?)
             }
             OutputEdit::Quality(ref value) if !downloader::is_allowed_quality(value) => {
                 return Err(AppError::invalid("Unsupported quality selection."));
@@ -45,59 +86,77 @@ impl StateStore {
         let duplicate = matches!(change, OutputEdit::Duplicate);
         let mutation = self.inner.mutation_gate.clone().lock_owned().await;
         let (mut state, mut deltas, retention_now) = self.durable_candidate()?;
-        if duplicate && state.queue.len() + ids.len() > MAX_QUEUE_ITEMS {
-            return Err(AppError::new(
-                "queue_limit",
-                format!("The queue is limited to {MAX_QUEUE_ITEMS} items."),
-            ));
-        }
-        let busy: HashSet<_> = state
-            .operations
-            .values()
-            .filter(|op| !op.state.is_terminal())
-            .filter_map(|op| op.queue_item_id.clone())
-            .collect();
+        let rows = editable_outputs(&state, ids, duplicate)?;
         let now = now_ms();
-        let mut changed = Vec::new();
-        for id in ids {
-            let mut item = state
-                .queue
-                .get(id)
-                .ok_or_else(|| AppError::not_found("queue item"))?
-                .snapshot();
-            if !item.state.is_editable()
-                || busy.contains(id)
-                || item.preparation.is_some()
-                || (!duplicate && item.state == QueueItemState::Completed)
-            {
-                return Err(AppError::new(
-                    "queue_item_active",
-                    "The selection changed. Choose prepared files and try again.",
-                ));
+        // Mutate the isolated candidate. Nothing is visible until every
+        // edit succeeds and the single journal write completes.
+        let mut selected = Vec::with_capacity(rows.len());
+        for mut item in rows {
+            let modified = apply_output(&mut item, &change, now)?;
+            selected.push(item.id.clone());
+            if modified {
+                item.updated_at_ms = now;
+                deltas.push(upsert_queue_item(&mut state, item));
             }
-            apply_output(&mut item, &change, now)?;
-            if duplicate {
-                state.queue_order.push(item.id.clone());
-            }
-            item.updated_at_ms = now;
-            changed.push(item.id.clone());
-            state.queue.insert(item.id.clone(), item.clone().into());
-            deltas.push(next_delta(
-                &mut state,
-                StateDeltaValue::QueueItemUpserted(item),
-            ));
         }
-        self.commit_candidate(state, mutation, retention_now, deltas)
-            .await?;
-        Ok(changed)
+        if !deltas.is_empty() {
+            self.commit_candidate(state, mutation, retention_now, deltas)
+                .await?;
+        }
+        Ok(selected)
     }
 }
 
-fn apply_output(item: &mut QueueItemRecord, change: &OutputEdit, now: u64) -> Result<(), AppError> {
+fn editable_outputs(
+    state: &StateData,
+    ids: &[String],
+    duplicate: bool,
+) -> Result<Vec<SharedRecord<QueueItemRecord>>, AppError> {
+    if duplicate && state.queue.len() + ids.len() > MAX_QUEUE_ITEMS {
+        return Err(AppError::new(
+            "queue_limit",
+            format!("The queue is limited to {MAX_QUEUE_ITEMS} items."),
+        ));
+    }
+    let busy: HashSet<_> = state
+        .operations
+        .values()
+        .filter(|op| !op.state.is_terminal())
+        .filter_map(|op| op.queue_item_id.as_deref())
+        .collect();
+    let mut rows = Vec::with_capacity(ids.len());
+    for id in ids {
+        let item = state
+            .queue
+            .get(id)
+            .ok_or_else(|| AppError::not_found("queue item"))?;
+        if !item.state.is_editable()
+            || busy.contains(id.as_str())
+            || item.preparation.is_some()
+            || (!duplicate && item.state == QueueItemState::Completed)
+        {
+            return Err(AppError::new(
+                "queue_item_active",
+                "The selection changed. Choose prepared files and try again.",
+            ));
+        }
+        rows.push(item.clone());
+    }
+    Ok(rows)
+}
+
+fn apply_output(
+    item: &mut SharedRecord<QueueItemRecord>,
+    change: &OutputEdit,
+    now: u64,
+) -> Result<bool, AppError> {
     match change {
         OutputEdit::Format(format) => {
             if !item.has_audio && downloader::AUDIO_FORMATS.contains(&format.as_str()) {
                 return Err(AppError::invalid("A selected file has no audio track."));
+            }
+            if item.format == *format {
+                return Ok(false);
             }
             item.format.clone_from(format);
         }
@@ -125,8 +184,12 @@ fn apply_output(item: &mut QueueItemRecord, change: &OutputEdit, now: u64) -> Re
                     ));
                 }
             }
+            if item.quality == *quality {
+                return Ok(false);
+            }
             item.quality.clone_from(quality);
         }
+        OutputEdit::Folder(path) if item.output_dir == *path => return Ok(false),
         OutputEdit::Folder(path) => item.output_dir.clone_from(path),
         OutputEdit::Duplicate => {
             // Preserve inspected identity, multi-video selection and access.
@@ -149,5 +212,5 @@ fn apply_output(item: &mut QueueItemRecord, change: &OutputEdit, now: u64) -> Re
             item.created_at_ms = now;
         }
     }
-    Ok(())
+    Ok(true)
 }

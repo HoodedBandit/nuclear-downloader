@@ -23,6 +23,7 @@ const INSPECTION_TIMEOUT_MS = 5 * 60 * 1000;
 export interface InspectionState {
   urlInput: string;
   urlError: string;
+  waitingFor: 'startup' | 'folder' | null;
   readingLink: boolean;
   playlistLoading: boolean;
   activeInspectionId: string | null;
@@ -35,6 +36,7 @@ export function createInspectionState(): InspectionState {
   return {
     urlInput: '',
     urlError: '',
+    waitingFor: null,
     readingLink: false,
     playlistLoading: false,
     activeInspectionId: null,
@@ -45,6 +47,7 @@ export function createInspectionState(): InspectionState {
 }
 
 export interface InspectionSettings {
+  inspectionPhase: 'starting' | 'blocked' | 'ready';
   canStartDownloads: boolean;
   startupState: 'loading' | 'ready' | 'degraded' | 'error';
   runtimeCanDownload: boolean;
@@ -71,7 +74,6 @@ export interface InspectionQueuePort {
 
 export interface InspectionWorkflowDependencies extends OperationWorkflow {
   getSettings: () => InspectionSettings;
-  waitForFolder?: () => Promise<void>;
   readCookie: () => CookieConfig | null;
   readCompat: () => string | null;
   queue: InspectionQueuePort;
@@ -84,6 +86,21 @@ interface CompletedInspection {
 }
 
 export class InspectionWorkflow {
+  private resume: (() => void) | null = null;
+
+  // Wake only the current submission. Recheck the actual snapshot on every wake.
+  readinessChanged(): void {
+    this.resume?.();
+    this.resume = null;
+  }
+
+  private waitForChange(reason: 'startup' | 'folder'): Promise<void> {
+    this.state.waitingFor = reason;
+    return new Promise<void>((resolve) => {
+      this.resume = resolve;
+    });
+  }
+
   private playlistAdmission: {
     inspectionOperationId: string;
     selectionKey: string;
@@ -108,12 +125,13 @@ export class InspectionWorkflow {
   private async inspect(
     url: string,
     cookieConfig: CookieConfig | null,
+    compatConfigPath: string | null,
     selection?: MediaSelection | null
   ): Promise<CompletedInspection> {
     const input = {
       url,
       cookieConfig,
-      compatConfigPath: this.dependencies.readCompat(),
+      compatConfigPath,
       ...(selection ? { selection } : {})
     };
     const result = await this.dependencies.invoke('begin_inspection', {
@@ -137,24 +155,25 @@ export class InspectionWorkflow {
   private async admit(
     info: VideoInfo,
     inspectionOperationId: string,
-    cookieConfig: CookieConfig | null
+    cookieConfig: CookieConfig | null,
+    settings: InspectionSettings,
+    compatConfigPath: string | null
   ): Promise<QueueItemRecord> {
     const discardMetadata = this.dependencies.queue.retainMetadata(
       info.url,
       { duration: info.duration, channel: info.channel, thumbnail: info.thumbnail },
       info.selection
     );
-    const settings = this.dependencies.getSettings();
     try {
       return await this.dependencies.invoke('add_inspection_result_to_queue', {
         input: {
           inspectionOperationId,
           format: resolveAvailableFormat(settings.globalFormat, info.has_audio, 'mp4'),
           quality: settings.globalQuality,
-          outputDir: settings.outputDir,
+          outputDir: this.dependencies.getSettings().outputDir,
           cookieConfig,
           filenameOverride: null,
-          compatConfigPath: this.dependencies.readCompat()
+          compatConfigPath
         }
       });
     } catch (error) {
@@ -167,21 +186,15 @@ export class InspectionWorkflow {
     }
   }
 
-  async addToQueue(): Promise<void> {
-    if (this.state.playlistLoading) return;
-    this.state.urlError = '';
-    const url = this.state.urlInput.trim();
-    if (!url) return;
-
-    const settings = this.dependencies.getSettings();
-    if (!settings.canStartDownloads) {
+  private validateLink(url: string, settings: InspectionSettings): boolean {
+    if (settings.inspectionPhase === 'blocked') {
       this.state.urlError =
         settings.startupState === 'error'
           ? 'Work is disabled because renderer event delivery could not be initialized. Restart the app.'
           : !settings.runtimeCanDownload
             ? 'Downloader runtime is not ready.'
             : (settings.outputDirError ?? 'Choose a validated output folder before adding work.');
-      return;
+      return false;
     }
 
     let parsedUrl: URL;
@@ -189,23 +202,52 @@ export class InspectionWorkflow {
       parsedUrl = new URL(url);
     } catch {
       this.state.urlError = 'Please enter a valid URL (must start with http:// or https://)';
-      return;
+      return false;
     }
     if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
       this.state.urlError = 'Please enter a valid URL (must start with http:// or https://)';
-      return;
+      return false;
     }
-    if (this.queueIdentities().has(mediaIdentityKey({ url }))) {
+    if (
+      settings.inspectionPhase !== 'starting' &&
+      this.queueIdentities().has(mediaIdentityKey({ url }))
+    ) {
       this.state.urlError = 'URL already in queue';
-      return;
+      return false;
     }
 
+    return true;
+  }
+
+  async addToQueue(): Promise<void> {
+    if (this.state.playlistLoading) return;
+    this.state.urlError = '';
+    const url = this.state.urlInput.trim();
+    if (!url) return;
+
+    const settings = this.dependencies.getSettings();
+    if (!this.validateLink(url, settings)) return;
     const cookieConfig = this.dependencies.readCookie();
+    const compatConfigPath = this.dependencies.readCompat();
     this.state.cancelRequested = false;
     this.state.playlistLoading = true;
     this.state.readingLink = true;
     try {
-      const completed = await this.inspect(url, cookieConfig);
+      const deferred = settings.inspectionPhase === 'starting';
+      while (this.dependencies.getSettings().inspectionPhase === 'starting') {
+        await this.waitForChange('startup');
+        if (!this.active() || this.state.cancelRequested) return;
+      }
+      this.state.waitingFor = null;
+      if (this.dependencies.getSettings().inspectionPhase === 'blocked') {
+        this.state.urlError = 'Cannot read links right now. Check Settings and retry.';
+        return;
+      }
+      if (deferred && this.queueIdentities().has(mediaIdentityKey({ url }))) {
+        this.state.urlError = 'URL already in queue';
+        return;
+      }
+      const completed = await this.inspect(url, cookieConfig, compatConfigPath);
       if (!this.active()) return;
       if (this.state.cancelRequested) {
         await this.dependencies.invoke('dismiss_operation', { operationId: completed.operationId });
@@ -213,7 +255,16 @@ export class InspectionWorkflow {
         return;
       }
 
-      if (this.dependencies.waitForFolder) await this.dependencies.waitForFolder();
+      this.state.activeInspectionId = null;
+      while (
+        this.active() &&
+        !this.state.cancelRequested &&
+        !this.dependencies.getSettings().canStartDownloads &&
+        this.dependencies.getSettings().inspectionPhase === 'ready'
+      ) {
+        await this.waitForChange('folder');
+      }
+      this.state.waitingFor = null;
       if (!this.active()) return;
       if (this.state.cancelRequested || !this.dependencies.getSettings().canStartDownloads) {
         await this.dependencies.invoke('dismiss_operation', { operationId: completed.operationId });
@@ -235,7 +286,13 @@ export class InspectionWorkflow {
         };
         return;
       }
-      await this.admit(completed.inspection.video, completed.operationId, cookieConfig);
+      await this.admit(
+        completed.inspection.video,
+        completed.operationId,
+        cookieConfig,
+        settings,
+        compatConfigPath
+      );
       if (this.active()) this.state.urlInput = '';
     } catch (error) {
       if (!this.active()) return;
@@ -247,6 +304,7 @@ export class InspectionWorkflow {
       }
     } finally {
       if (this.active()) {
+        this.state.waitingFor = null;
         this.state.activeInspectionId = null;
         this.state.readingLink = false;
         this.state.playlistLoading = false;
@@ -258,6 +316,7 @@ export class InspectionWorkflow {
   async cancelInspection(): Promise<void> {
     if (!this.state.readingLink || this.state.cancelRequested) return;
     this.state.cancelRequested = true;
+    this.readinessChanged();
     if (this.state.activeInspectionId) await this.sendCancellation(this.state.activeInspectionId);
   }
 
@@ -387,6 +446,7 @@ export class InspectionWorkflow {
       this.state.urlError = 'Could not add the playlist selection. ' + normalizeAppError(error);
     } finally {
       if (this.active()) {
+        this.state.waitingFor = null;
         this.state.activeInspectionId = null;
         this.state.readingLink = false;
         this.state.playlistLoading = false;

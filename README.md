@@ -65,6 +65,25 @@ Five downloads can run concurrently, with one inspection and one explicit WebM
 conversion at a time. Large queues use virtual rows and playlists use pages to
 keep the interface responsive.
 
+## What changed in 0.8.3
+
+Paste a URL and press Enter when the window opens. The app can hold one
+pending link while verifying the tools. If the destination is unavailable,
+choose a writable folder to finish adding the inspected link.
+
+Temporary media stays under local app data when the destination is on that
+volume. On other volumes a temporary directory next to the output allows
+an atomic final move. Cleanup removes the directory only if the app marked
+it and no other files or downloads remain.
+
+Large queues save faster. Repeated clicks on Download or Cancel All now
+share work already in progress. For MP4 and WebM, the app checks the actual
+media streams and reuses compatible tracks to avoid unnecessary conversion.
+
+**Before upgrading**, back up your app data if you might need to go back.
+Version 0.8.3 reads existing queues. Older versions cannot read the compressed
+queue files that 0.8.3 may write for large queues.
+
 ## What changed in 0.8.1
 
 - Keep **Add link** and search focus outlines inside their controls. Keyboard

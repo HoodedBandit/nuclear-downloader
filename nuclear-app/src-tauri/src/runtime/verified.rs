@@ -1,13 +1,15 @@
 use super::cache::{RuntimeCache, RuntimeCacheRead};
 use super::manifest::{
-    discover_managed_runtime_at_with_verifier, ensure_no_reparse_components, is_reparse_or_symlink,
-    tool_exe_name, validate_canonical_sha256, RuntimeSignatureVerifier, REQUIRED_TOOLS,
-    RUNTIME_ENTRY_SIZE_LIMIT,
+    discover_managed_runtime_at_with_verifier, tool_exe_name, validate_canonical_sha256,
+    RuntimeManifest, RuntimeSignatureVerifier, REQUIRED_TOOLS, RUNTIME_ENTRY_SIZE_LIMIT,
 };
 #[cfg(test)]
 use super::{
     record_scoped_hash_bytes, record_scoped_hash_invocation, TEST_RUNTIME_RESOLUTION_CALLS,
     TEST_RUNTIME_SUCCESSFUL_RESOLUTIONS, TEST_TOOL_HASH_BYTES, TEST_TOOL_HASH_INVOCATIONS,
+};
+use crate::file_checks::{
+    ensure_no_reparse_components, is_reparse_metadata, open_for_verification,
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -26,7 +28,10 @@ pub(crate) struct RuntimeToolLease {
     pub(super) path: PathBuf,
     pub(super) source: String,
     pub(super) runtime_version: Option<String>,
-    _read_lease: Option<std::fs::File>,
+    // Only the uncached benchmark opens a per-lookup handle. A normal
+    // reader pins the entire verified snapshot until its permit is released.
+    #[cfg(test)]
+    _uncached_file: Option<File>,
     _cache_read: Option<RuntimeCacheRead<VerifiedRuntimeSnapshot>>,
 }
 
@@ -34,16 +39,17 @@ impl RuntimeToolLease {
     pub(super) fn diagnostic_summary(&self, tool: &str) -> String {
         let release = self
             .runtime_version
-            .clone()
-            .unwrap_or_else(|| format!("bundled with app {}", env!("CARGO_PKG_VERSION")));
+            .as_deref()
+            .unwrap_or(concat!("bundled with app ", env!("CARGO_PKG_VERSION")));
         format!("{tool} (source: {}; runtime: {release})", self.source)
     }
 }
 
 #[derive(Debug)]
 pub(super) struct VerifiedRuntimeTool {
+    pub(super) version: String,
     pub(super) path: PathBuf,
-    pub(super) file: File,
+    pub(super) _file: File,
 }
 
 #[derive(Debug)]
@@ -100,15 +106,10 @@ pub(super) fn resolve_tool_lease_from_cache(
     #[cfg(test)]
     TEST_RUNTIME_RESOLUTION_CALLS.fetch_add(1, Ordering::SeqCst);
     if let Some(snapshot) = cache.get_initialized()? {
-        let (path, file) = {
-            let Some(tool) = snapshot.tools.get(name) else {
-                return Ok(None);
-            };
-            let file = tool.file.try_clone().map_err(|error| {
-                format!("Failed to clone verified runtime executable lease: {error}")
-            })?;
-            (tool.path.clone(), file)
+        let Some(tool) = snapshot.tools.get(name) else {
+            return Ok(None);
         };
+        let path = tool.path.clone();
         let source = snapshot.source.clone();
         let runtime_version = snapshot.runtime_version.clone();
         #[cfg(test)]
@@ -117,39 +118,34 @@ pub(super) fn resolve_tool_lease_from_cache(
             path,
             source,
             runtime_version,
-            _read_lease: Some(file),
+            #[cfg(test)]
+            _uncached_file: None,
             _cache_read: Some(snapshot),
         }));
     }
 
-    resolve_tool_fallback(name, allow_fallback)
+    Ok(resolve_tool_fallback(name, allow_fallback))
 }
 
-fn resolve_tool_fallback(
-    _name: &str,
-    allow_fallback: bool,
-) -> Result<Option<RuntimeToolLease>, String> {
+pub(super) fn debug_tool_path(name: &str) -> Option<&Path> {
+    cfg!(debug_assertions).then(|| Path::new(name))
+}
+
+fn resolve_tool_fallback(name: &str, allow_fallback: bool) -> Option<RuntimeToolLease> {
     if !allow_fallback {
-        return Ok(None);
+        return None;
     }
-
-    #[cfg(debug_assertions)]
-    {
+    let path = debug_tool_path(name)?;
+    #[cfg(test)]
+    TEST_RUNTIME_SUCCESSFUL_RESOLUTIONS.fetch_add(1, Ordering::SeqCst);
+    Some(RuntimeToolLease {
+        path: path.to_owned(),
+        source: "path".into(),
+        runtime_version: None,
         #[cfg(test)]
-        TEST_RUNTIME_SUCCESSFUL_RESOLUTIONS.fetch_add(1, Ordering::SeqCst);
-        Ok(Some(RuntimeToolLease {
-            path: PathBuf::from(_name),
-            source: "path".into(),
-            runtime_version: None,
-            _read_lease: None,
-            _cache_read: None,
-        }))
-    }
-
-    #[cfg(not(debug_assertions))]
-    {
-        Ok(None)
-    }
+        _uncached_file: None,
+        _cache_read: None,
+    })
 }
 
 #[cfg(test)]
@@ -174,7 +170,7 @@ pub(super) fn resolve_tool_lease_uncached_at(
             path,
             source: "managed".into(),
             runtime_version: Some(manifest.runtime_version),
-            _read_lease: Some(file),
+            _uncached_file: Some(file),
             _cache_read: None,
         }));
     }
@@ -227,16 +223,7 @@ pub(super) fn build_verified_runtime_snapshot_at(
     if let Some((runtime_dir, manifest)) =
         discover_managed_runtime_at_with_verifier(managed_root, false, signature_verifier)?
     {
-        let mut tools = HashMap::with_capacity(manifest.tools.len());
-        for tool in &manifest.tools {
-            if cancellation.is_cancelled() {
-                return Err("Runtime verification was cancelled during shutdown.".into());
-            }
-            let path = runtime_dir.join(&tool.path);
-            let file =
-                open_verified_tool_file_cancellable(&path, Some(&tool.sha256), cancellation)?;
-            tools.insert(tool.name.clone(), VerifiedRuntimeTool { path, file });
-        }
+        let tools = verify_manifest_tools(&runtime_dir, &manifest, cancellation)?;
         return Ok(Some(VerifiedRuntimeSnapshot {
             runtime_dir: Some(runtime_dir),
             runtime_version: Some(manifest.runtime_version),
@@ -267,8 +254,8 @@ pub(super) fn build_verified_bundled_snapshot_from_lock_at(
         .map_err(|error| format!("Bundled sidecar lock is invalid: {error}"))?;
     validate_bundled_sidecar_lock(&lock)?;
 
-    let mut tools = HashMap::with_capacity(lock.sidecars.len());
-    for sidecar in lock.sidecars {
+    let mut targets = Vec::with_capacity(lock.sidecars.len());
+    for sidecar in &lock.sidecars {
         if cancellation.is_cancelled() {
             return Err("Runtime verification was cancelled during shutdown.".into());
         }
@@ -283,19 +270,102 @@ pub(super) fn build_verified_bundled_snapshot_from_lock_at(
                 ));
             }
         }
-        let file = open_verified_tool_file_cancellable(&path, Some(&sidecar.sha256), cancellation)?;
-        tools.insert(sidecar.name, VerifiedRuntimeTool { path, file });
+        targets.push(VerificationTarget {
+            name: &sidecar.name,
+            version: &sidecar.version,
+            path,
+            sha256: &sidecar.sha256,
+        });
     }
 
-    if tools.is_empty() {
+    if targets.is_empty() {
         return Ok(None);
     }
     Ok(Some(VerifiedRuntimeSnapshot {
         runtime_dir: Some(bundled_root.to_path_buf()),
         runtime_version: None,
         source: "bundled".into(),
-        tools,
+        tools: verify_runtime_tools(targets, cancellation)?,
     }))
+}
+
+struct VerificationTarget<'a> {
+    version: &'a str,
+    name: &'a str,
+    path: PathBuf,
+    sha256: &'a str,
+}
+
+pub(super) fn verify_manifest_tools(
+    dir: &Path,
+    manifest: &RuntimeManifest,
+    cancellation: &CancellationToken,
+) -> Result<HashMap<String, VerifiedRuntimeTool>, String> {
+    let targets = manifest
+        .tools
+        .iter()
+        .map(|tool| VerificationTarget {
+            name: &tool.name,
+            version: &tool.version,
+            path: dir.join(&tool.path),
+            sha256: &tool.sha256,
+        })
+        .collect();
+    verify_runtime_tools(targets, cancellation)
+}
+
+fn verify_runtime_tools(
+    targets: Vec<VerificationTarget<'_>>,
+    cancellation: &CancellationToken,
+) -> Result<HashMap<String, VerifiedRuntimeTool>, String> {
+    if cancellation.is_cancelled() {
+        return Err("Runtime verification was cancelled during shutdown.".into());
+    }
+    // Both manifest validators cap this list at the four known tool names.
+    // Use the current blocking worker too, with at most three scoped helpers.
+    let helpers = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(targets.len())
+        .saturating_sub(1);
+    let files = std::thread::scope(|scope| {
+        let open = |target: &VerificationTarget<'_>| {
+            open_verified_tool_file_cancellable(&target.path, Some(target.sha256), cancellation)
+        };
+        let (local, parallel) = targets.split_at(targets.len() - helpers);
+        let workers = parallel
+            .iter()
+            .map(|target| std::thread::Builder::new().spawn_scoped(scope, move || open(target)))
+            .collect::<Vec<_>>();
+        // Join every worker before handling any error, retaining all leases
+        // and choosing failures in manifest order even when I/O races.
+        let mut results = Vec::with_capacity(targets.len());
+        results.extend(local.iter().map(open));
+        for (target, worker) in parallel.iter().zip(workers) {
+            results.push(match worker {
+                Ok(handle) => handle.join().unwrap_or_else(|_| {
+                    Err("A runtime verification worker stopped unexpectedly.".into())
+                }),
+                Err(_) => open(target),
+            });
+        }
+        results
+    });
+
+    if cancellation.is_cancelled() {
+        return Err("Runtime verification was cancelled during shutdown.".into());
+    }
+    let mut tools = HashMap::with_capacity(targets.len());
+    for (target, result) in targets.into_iter().zip(files) {
+        tools.insert(
+            target.name.to_owned(),
+            VerifiedRuntimeTool {
+                path: target.path,
+                version: target.version.to_owned(),
+                _file: result?,
+            },
+        );
+    }
+    Ok(tools)
 }
 
 pub(super) fn validate_bundled_sidecar_lock(lock: &BundledSidecarLock) -> Result<(), String> {
@@ -374,26 +444,14 @@ fn open_verified_tool_file_cancellable(
     let path_metadata = std::fs::symlink_metadata(path)
         .map_err(|error| format!("Failed to inspect runtime executable: {error}"))?;
     if !path_metadata.is_file()
-        || is_reparse_or_symlink(path)?
+        || is_reparse_metadata(&path_metadata)
         || path_metadata.len() == 0
         || path_metadata.len() > RUNTIME_ENTRY_SIZE_LIMIT
     {
         return Err("Runtime executable must be a bounded regular non-reparse file.".into());
     }
 
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        const FILE_SHARE_READ: u32 = 0x00000001;
-        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x00200000;
-        options
-            .share_mode(FILE_SHARE_READ)
-            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
-    }
-    let mut file = options
-        .open(path)
+    let mut file = open_for_verification(path)
         .map_err(|error| format!("Failed to acquire runtime executable lease: {error}"))?;
     ensure_no_reparse_components(path)?;
     let opened_metadata = file
@@ -401,7 +459,7 @@ fn open_verified_tool_file_cancellable(
         .map_err(|error| format!("Failed to inspect leased runtime executable: {error}"))?;
     if !opened_metadata.is_file()
         || opened_metadata.len() != path_metadata.len()
-        || metadata_is_reparse(&opened_metadata)
+        || is_reparse_metadata(&opened_metadata)
     {
         return Err("Runtime executable identity changed while acquiring its lease.".into());
     }
@@ -432,28 +490,17 @@ fn open_verified_tool_file_cancellable(
             hasher.update(&buffer[..read]);
         }
         if format!("{:x}", hasher.finalize()) != expected_sha256 {
-            return Err("Runtime executable failed signed integrity validation.".into());
+            return Err(
+                "Runtime executable failed signed integrity validation (checksum mismatch).".into(),
+            );
         }
     }
 
     let final_metadata = file
         .metadata()
         .map_err(|error| format!("Failed to re-inspect leased runtime executable: {error}"))?;
-    if final_metadata.len() != opened_metadata.len() || metadata_is_reparse(&final_metadata) {
+    if final_metadata.len() != opened_metadata.len() || is_reparse_metadata(&final_metadata) {
         return Err("Runtime executable changed during integrity validation.".into());
     }
     Ok(file)
-}
-
-fn metadata_is_reparse(metadata: &std::fs::Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-    }
-    #[cfg(not(windows))]
-    {
-        metadata.file_type().is_symlink()
-    }
 }

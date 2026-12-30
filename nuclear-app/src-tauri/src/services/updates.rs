@@ -16,10 +16,16 @@ use futures_util::FutureExt;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-// Only the paired release lookup may consume the last explicit health check.
-// Never retain a runtime read lease across network I/O or a runtime update.
+// The first renderer request can await the check started at bootstrap.
+// Only the paired release lookup may reuse the reported status. Neither
+// handoff retains a runtime lease or survives a runtime update.
+type TimedHealth = (Instant, DownloaderRuntimeStatus);
+type InitialHealth = oneshot::Receiver<TimedHealth>;
+
 #[derive(Default)]
 pub(crate) struct RecentHealth {
     inner: std::sync::Mutex<HealthState>,
@@ -28,27 +34,76 @@ pub(crate) struct RecentHealth {
 #[derive(Default)]
 struct HealthState {
     generation: u64,
-    result: Option<(std::time::Instant, DownloaderRuntimeStatus)>,
+    initial: Option<InitialHealth>,
+    result: Option<TimedHealth>,
 }
 
 impl RecentHealth {
-    fn reset(&self) -> u64 {
+    pub(crate) fn start_initial_check(
+        &self,
+        manager: &crate::lifecycle::DownloadManager,
+    ) -> Result<(), AppError> {
+        let (send, receive) = oneshot::channel();
+        let shutdown = manager.shutdown_token();
+        manager.spawn_tracked(TrackedTaskKind::Health, async move {
+            if let Ok(status) = runtime::runtime_health(shutdown, true).await {
+                let _ = send.send((Instant::now(), status));
+            }
+        })?;
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).initial = Some(receive);
+        Ok(())
+    }
+
+    fn reset(&self) -> (u64, Option<InitialHealth>) {
         let mut state = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         state.result = None;
         state.generation = state.generation.wrapping_add(1);
-        state.generation
+        (state.generation, state.initial.take())
+    }
+
+    fn fresh((time, status): TimedHealth) -> Option<DownloaderRuntimeStatus> {
+        (time.elapsed() < Duration::from_secs(30)).then_some(status)
+    }
+
+    async fn check(
+        &self,
+        shutdown: &CancellationToken,
+        startup: bool,
+    ) -> Result<(u64, DownloaderRuntimeStatus), AppError> {
+        let (generation, initial) = self.reset();
+        let sample = match initial.filter(|_| startup) {
+            Some(receiver) => receiver.await.ok().and_then(Self::fresh),
+            None => None,
+        };
+        let status = match sample {
+            Some(status)
+                if !shutdown.is_cancelled()
+                    && self
+                        .inner
+                        .lock()
+                        .is_ok_and(|state| state.generation == generation) =>
+            {
+                status
+            }
+            _ => runtime::runtime_health(shutdown.clone(), startup)
+                .await
+                .map_err(|summary| {
+                    runtime_check_error("runtime_check_failed", summary, shutdown)
+                })?,
+        };
+        Ok((generation, status))
     }
 
     fn remember(&self, generation: u64, status: &DownloaderRuntimeStatus) {
         let mut state = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if state.generation == generation {
-            state.result = Some((std::time::Instant::now(), status.clone()));
+            state.result = Some((Instant::now(), status.clone()));
         }
     }
 
     fn take(&self) -> Option<DownloaderRuntimeStatus> {
-        let (time, status) = self.inner.lock().ok()?.result.take()?;
-        (time.elapsed() < std::time::Duration::from_secs(30)).then_some(status)
+        let sample = self.inner.lock().ok()?.result.take()?;
+        Self::fresh(sample)
     }
 }
 
@@ -84,14 +139,12 @@ async fn record_runtime_readiness(
 
 pub(crate) async fn check_downloader_runtime(
     backend: Backend,
+    startup: bool,
 ) -> Result<DownloaderRuntimeStatus, AppError> {
     let manager = backend.download_manager.clone();
     let shutdown = manager.shutdown_token();
     run_tracked_command(&manager, TrackedTaskKind::Health, async move {
-        let generation = backend.recent_health.reset();
-        let status = runtime::check_downloader_runtime_cancellable(shutdown.clone())
-            .await
-            .map_err(|summary| runtime_check_error("runtime_check_failed", summary, &shutdown))?;
+        let (generation, status) = backend.recent_health.check(&shutdown, startup).await?;
         record_runtime_readiness(&backend.state_store, &status).await?;
         backend.recent_health.remember(generation, &status);
         Ok(status)

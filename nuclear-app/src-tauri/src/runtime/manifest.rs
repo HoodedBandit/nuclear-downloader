@@ -1,23 +1,26 @@
 use super::archive::validate_runtime_path_component;
-use super::release::{parse_runtime_descriptor, SignedRuntimeDescriptor};
+use super::release::parse_runtime_descriptor;
+use super::verified::verify_manifest_tools;
 #[cfg(test)]
 use super::{
     record_scoped_hash_bytes, record_scoped_hash_invocation, TEST_MANIFEST_HASH_BYTES,
-    TEST_MANIFEST_HASH_INVOCATIONS, TEST_TOOL_HASH_BYTES, TEST_TOOL_HASH_INVOCATIONS,
+    TEST_MANIFEST_HASH_INVOCATIONS,
 };
 use crate::bounded_read::{read_bounded, BoundedReadError};
+use crate::file_checks::{
+    ensure_no_reparse_components, is_reparse_metadata, metadata_if_present, open_for_verification,
+};
+use crate::updater::network::{SIGNATURE_LIMIT, SIGNED_METADATA_LIMIT};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::fs::File;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 #[cfg(test)]
 use std::sync::atomic::Ordering;
+use tokio_util::sync::CancellationToken;
 
-pub(super) const RUNTIME_DESCRIPTOR_LIMIT: u64 = 64 * 1024;
 pub(super) const RUNTIME_MANIFEST_LIMIT: u64 = 64 * 1024;
-pub(super) const RUNTIME_SIGNATURE_LIMIT: u64 = 8 * 1024;
 pub(super) const RUNTIME_ENTRY_SIZE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 pub(super) const RUNTIME_CURRENT_POINTER: &str = "current.json";
 pub(super) const RUNTIME_UPDATE_OWNER_MARKER: &str = ".nuclear-runtime-update-v1";
@@ -78,8 +81,8 @@ pub(super) struct RuntimeCurrentPointer {
     pub(super) runtime_version: String,
 }
 
-pub(super) fn validate_runtime_version(version: &str) -> Result<(), String> {
-    if version.trim() != version || parse_dotted_numeric_version(version).is_none() {
+pub(crate) fn validate_runtime_version(version: &str) -> Result<(), String> {
+    if parse_dotted_numeric_version(version).is_none() {
         Err("Runtime version must contain exactly three numeric dotted components.".into())
     } else {
         Ok(())
@@ -103,93 +106,86 @@ pub(super) fn discover_managed_runtime_at_with_verifier(
     verify_hashes: bool,
     signature_verifier: RuntimeSignatureVerifier,
 ) -> Result<Option<(PathBuf, RuntimeManifest)>, String> {
-    let root_metadata = match std::fs::symlink_metadata(root) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("Failed to inspect managed runtime root: {error}")),
+    let Some(metadata) = metadata_if_present(root)? else {
+        return Ok(None);
     };
     ensure_no_reparse_components(root)?;
-    if !root_metadata.is_dir() || is_reparse_or_symlink(root)? {
+    if !metadata.is_dir() || is_reparse_metadata(&metadata) {
         return Err("Managed runtime root must be a non-reparse directory.".into());
     }
     let pointer_path = root.join(RUNTIME_CURRENT_POINTER);
-    let pointer_metadata = match std::fs::symlink_metadata(&pointer_path) {
-        Ok(metadata) => Some(metadata),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => {
-            return Err(format!(
-                "Failed to inspect managed runtime pointer: {error}"
-            ))
-        }
-    };
-    if let Some(metadata) = pointer_metadata {
-        ensure_no_reparse_components(&pointer_path)?;
-        if !metadata.is_file() || is_reparse_or_symlink(&pointer_path)? {
-            return Err("Managed runtime pointer must be a regular non-reparse file.".into());
-        }
-        if metadata.len() > RUNTIME_MANIFEST_LIMIT {
-            return Err("Managed runtime pointer exceeds the 64 KiB limit.".into());
-        }
-        let mut pointer_file = File::open(&pointer_path)
-            .map_err(|error| format!("Failed to read managed runtime pointer: {error}"))?;
-        let opened_metadata = pointer_file
-            .metadata()
-            .map_err(|error| format!("Failed to inspect managed runtime pointer: {error}"))?;
-        if !opened_metadata.is_file() || metadata_is_reparse(&opened_metadata) {
-            return Err("Managed runtime pointer must be a regular non-reparse file.".into());
-        }
-        let pointer_bytes = match read_bounded(&mut pointer_file, RUNTIME_MANIFEST_LIMIT) {
-            Ok(bytes) => bytes,
-            Err(BoundedReadError::LimitExceeded | BoundedReadError::InvalidLimit) => {
-                return Err("Managed runtime pointer exceeds the 64 KiB limit.".into())
-            }
-            Err(BoundedReadError::Io(error)) => {
-                return Err(format!("Failed to read managed runtime pointer: {error}"))
-            }
-        };
-        let pointer: RuntimeCurrentPointer = serde_json::from_slice(&pointer_bytes)
-            .map_err(|error| format!("Failed to parse managed runtime pointer: {error}"))?;
-        if pointer.schema_version != 1
-            || validate_runtime_version(&pointer.runtime_version).is_err()
-        {
-            return Err("Managed runtime pointer has an unsupported schema or version.".into());
-        }
-        let runtime_dir = root.join(&pointer.runtime_version);
-        let manifest = validate_installed_runtime_at_with_verifier(
-            &runtime_dir,
-            verify_hashes,
-            signature_verifier,
-        )?;
-        if manifest.runtime_version != pointer.runtime_version {
-            return Err("Managed runtime pointer and manifest versions do not match.".into());
-        }
-        return Ok(Some((runtime_dir, manifest)));
+    if metadata_if_present(&pointer_path)?.is_none() {
+        return discover_legacy_runtime(root, verify_hashes);
     }
 
-    // Compatibility is limited to unmarked pre-0.6 runtime directories. Once
-    // a marker-owned 0.6 runtime exists, current.json is authoritative and its
-    // absence is a repair condition rather than an invitation to scan/select.
-    let mut candidates = Vec::new();
+    let bytes = read_regular_bounded_file(
+        &pointer_path,
+        RUNTIME_MANIFEST_LIMIT,
+        "managed runtime pointer",
+    )?;
+    let pointer: RuntimeCurrentPointer = serde_json::from_slice(&bytes)
+        .map_err(|error| format!("Failed to parse managed runtime pointer: {error}"))?;
+    if pointer.schema_version != 1 || validate_runtime_version(&pointer.runtime_version).is_err() {
+        return Err("Managed runtime pointer has an unsupported schema or version.".into());
+    }
+    let dir = root.join(&pointer.runtime_version);
+    ensure_no_reparse_components(&dir)?;
+    let manifest = if has_install_records(&dir)? {
+        validate_authenticated_runtime_at(
+            &dir,
+            &pointer.runtime_version,
+            signature_verifier,
+            verify_hashes,
+        )?
+    } else {
+        validate_manifest_at(&dir, verify_hashes)?
+    };
+    if manifest.runtime_version != pointer.runtime_version {
+        return Err("Managed runtime pointer and manifest versions do not match.".into());
+    }
+    Ok(Some((dir, manifest)))
+}
+
+// Pre-0.6 installs have none of these files. A malformed marker or a
+// partially missing auth contract is a repair condition, never legacy data.
+fn has_install_records(dir: &Path) -> Result<bool, String> {
+    for name in [
+        RUNTIME_INSTALL_OWNER_MARKER,
+        RUNTIME_AUTH_DESCRIPTOR,
+        RUNTIME_AUTH_SIGNATURE,
+    ] {
+        if metadata_if_present(&dir.join(name))?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn discover_legacy_runtime(
+    root: &Path,
+    verify_hashes: bool,
+) -> Result<Option<(PathBuf, RuntimeManifest)>, String> {
+    // Validate every candidate but keep only the highest numeric version.
+    let mut best: Option<(Version, PathBuf, RuntimeManifest)> = None;
     let entries = std::fs::read_dir(root)
         .map_err(|error| format!("Failed to inspect managed runtime root: {error}"))?;
     for entry in entries {
         let entry =
             entry.map_err(|error| format!("Failed to enumerate managed runtime root: {error}"))?;
-        let path = entry.path();
-        let name = entry
-            .file_name()
+        let file_name = entry.file_name();
+        let name = file_name
             .to_str()
-            .ok_or_else(|| "Managed runtime contains a non-UTF-8 entry name.".to_string())?
-            .to_string();
-        if name.starts_with('.') || validate_runtime_version(&name).is_err() {
+            .ok_or("Managed runtime contains a non-UTF-8 entry name.")?;
+        let Some(version) = parse_dotted_numeric_version(name) else {
             continue;
-        }
+        };
+        let path = entry.path();
         let metadata = std::fs::symlink_metadata(&path)
             .map_err(|error| format!("Failed to inspect managed runtime entry: {error}"))?;
-        if !metadata.is_dir() || is_reparse_or_symlink(&path)? {
+        if !metadata.is_dir() || is_reparse_metadata(&metadata) {
             return Err("Managed runtime version entry must be a non-reparse directory.".into());
         }
-        if installed_runtime_is_owned(&path, &name)? {
+        if has_install_records(&path)? {
             return Err(
                 "Managed runtime current.json is missing for a marker-owned runtime.".into(),
             );
@@ -200,13 +196,14 @@ pub(super) fn discover_managed_runtime_at_with_verifier(
                 "Legacy managed runtime directory and manifest versions do not match.".into(),
             );
         }
-        candidates.push((path, manifest));
+        if best
+            .as_ref()
+            .is_none_or(|(current, _, _)| version >= *current)
+        {
+            best = Some((version, path, manifest));
+        }
     }
-
-    candidates.sort_by(|(_, left), (_, right)| {
-        version_sort_key(&left.runtime_version).cmp(&version_sort_key(&right.runtime_version))
-    });
-    Ok(candidates.pop())
+    Ok(best.map(|(_, path, manifest)| (path, manifest)))
 }
 
 pub(super) fn bundled_executable_root() -> Option<PathBuf> {
@@ -231,47 +228,51 @@ pub(super) fn validate_manifest_at(
     dir: &Path,
     verify_hashes: bool,
 ) -> Result<RuntimeManifest, String> {
+    let manifest = read_manifest(dir, None)?;
+    if verify_hashes {
+        verify_manifest_tools(dir, &manifest, &CancellationToken::new())?;
+    }
+    Ok(manifest)
+}
+
+pub(super) fn read_release_manifest(
+    dir: &Path,
+    version: &str,
+    manifest_sha256: &str,
+) -> Result<RuntimeManifest, String> {
+    let manifest = read_manifest(dir, Some(manifest_sha256))?;
+    if manifest.runtime_version != version {
+        return Err("Runtime descriptor and manifest versions do not match.".into());
+    }
+    Ok(manifest)
+}
+
+fn read_manifest(dir: &Path, expected_sha256: Option<&str>) -> Result<RuntimeManifest, String> {
     ensure_no_reparse_components(dir)?;
     let root_metadata = std::fs::symlink_metadata(dir)
         .map_err(|error| format!("Failed to inspect runtime root: {error}"))?;
-    if !root_metadata.is_dir() || is_reparse_or_symlink(dir)? {
+    if !root_metadata.is_dir() || is_reparse_metadata(&root_metadata) {
         return Err("Runtime root must be a regular non-reparse directory.".into());
     }
     let canonical_root = std::fs::canonicalize(dir)
         .map_err(|error| format!("Failed to canonicalize runtime root: {error}"))?;
-    let manifest_path = dir.join("runtime-manifest.json");
-    ensure_no_reparse_components(&manifest_path)?;
-    let metadata = std::fs::symlink_metadata(&manifest_path)
-        .map_err(|error| format!("Failed to inspect runtime manifest: {error}"))?;
-    if !metadata.is_file()
-        || is_reparse_or_symlink(&manifest_path)?
-        || metadata.len() > RUNTIME_MANIFEST_LIMIT
-    {
-        return Err(
-            "Runtime manifest must be a regular non-reparse file no larger than 64 KiB.".into(),
-        );
-    }
-    let mut manifest_file = File::open(&manifest_path)
-        .map_err(|error| format!("Failed to read runtime manifest: {error}"))?;
-    let opened_metadata = manifest_file
-        .metadata()
-        .map_err(|error| format!("Failed to inspect runtime manifest: {error}"))?;
-    if !opened_metadata.is_file() || metadata_is_reparse(&opened_metadata) {
-        return Err(
-            "Runtime manifest must be a regular non-reparse file no larger than 64 KiB.".into(),
-        );
-    }
-    let manifest_bytes = match read_bounded(&mut manifest_file, RUNTIME_MANIFEST_LIMIT) {
-        Ok(bytes) => bytes,
-        Err(BoundedReadError::LimitExceeded | BoundedReadError::InvalidLimit) => {
-            return Err(
-                "Runtime manifest must be a regular non-reparse file no larger than 64 KiB.".into(),
-            )
+    let path = dir.join("runtime-manifest.json");
+    let manifest_bytes =
+        read_regular_bounded_file(&path, RUNTIME_MANIFEST_LIMIT, "runtime manifest")?;
+    // Authenticate the very bytes we parse. Never reopen a path to check
+    // a potentially different file, or hash tools from an invalid manifest.
+    if let Some(expected) = expected_sha256 {
+        #[cfg(test)]
+        {
+            TEST_MANIFEST_HASH_INVOCATIONS.fetch_add(1, Ordering::SeqCst);
+            TEST_MANIFEST_HASH_BYTES.fetch_add(manifest_bytes.len() as u64, Ordering::SeqCst);
+            record_scoped_hash_invocation(&path, false);
+            record_scoped_hash_bytes(&path, false, manifest_bytes.len() as u64);
         }
-        Err(BoundedReadError::Io(error)) => {
-            return Err(format!("Failed to read runtime manifest: {error}"))
+        if format!("{:x}", Sha256::digest(&manifest_bytes)) != expected {
+            return Err("Runtime manifest failed signed integrity validation.".into());
         }
-    };
+    }
     let manifest = serde_json::from_slice::<RuntimeManifest>(&manifest_bytes)
         .map_err(|error| format!("Failed to parse runtime manifest: {error}"))?;
 
@@ -314,12 +315,15 @@ pub(super) fn validate_manifest_at(
         validate_canonical_sha256(&tool.sha256)?;
         let path = dir.join(&tool.path);
         ensure_no_reparse_components(&path)?;
-        if !path.is_file() {
-            return Err(format!("Runtime tool {} was not found.", tool.name));
-        }
-        if is_reparse_or_symlink(&path)? {
+        let metadata = std::fs::symlink_metadata(&path)
+            .map_err(|error| format!("Failed to inspect runtime tool {}: {error}", tool.name))?;
+        if !metadata.is_file()
+            || is_reparse_metadata(&metadata)
+            || metadata.len() == 0
+            || metadata.len() > RUNTIME_ENTRY_SIZE_LIMIT
+        {
             return Err(format!(
-                "Runtime tool {} is a symbolic link or reparse point.",
+                "Runtime tool {} must be a nonempty bounded regular file.",
                 tool.name
             ));
         }
@@ -338,70 +342,41 @@ pub(super) fn validate_manifest_at(
                 tool.name
             ));
         }
-        if verify_hashes {
-            let actual = sha256_runtime_tool_file_sync(&path)?;
-            if !actual.eq_ignore_ascii_case(&tool.sha256) {
-                return Err(format!(
-                    "Runtime tool {} checksum mismatch: expected {}, got {}.",
-                    tool.name, tool.sha256, actual
-                ));
-            }
-        }
     }
-
     Ok(manifest)
 }
 
-pub(super) fn validate_installed_runtime_at_with_verifier(
+pub(super) fn validate_authenticated_runtime_at(
     dir: &Path,
+    version: &str,
+    signature_verifier: RuntimeSignatureVerifier,
     verify_hashes: bool,
-    signature_verifier: RuntimeSignatureVerifier,
 ) -> Result<RuntimeManifest, String> {
-    let manifest = validate_manifest_at(dir, verify_hashes)?;
-    if installed_runtime_is_owned(dir, &manifest.runtime_version)? {
-        validate_runtime_auth_contract_with_verifier(dir, &manifest, signature_verifier)?;
+    if !installed_runtime_is_owned(dir, version)? {
+        return Err("The managed runtime ownership marker is missing or invalid. Repair the downloader runtime.".into());
     }
-    Ok(manifest)
-}
-
-pub(super) fn validate_runtime_auth_contract(
-    dir: &Path,
-    manifest: &RuntimeManifest,
-) -> Result<SignedRuntimeDescriptor, String> {
-    validate_runtime_auth_contract_with_verifier(
-        dir,
-        manifest,
-        crate::updater::verify_release_signature_for_key,
-    )
-}
-
-pub(super) fn validate_runtime_auth_contract_with_verifier(
-    dir: &Path,
-    manifest: &RuntimeManifest,
-    signature_verifier: RuntimeSignatureVerifier,
-) -> Result<SignedRuntimeDescriptor, String> {
     let descriptor_path = dir.join(RUNTIME_AUTH_DESCRIPTOR);
     let signature_path = dir.join(RUNTIME_AUTH_SIGNATURE);
     let descriptor_bytes = read_regular_bounded_file(
         &descriptor_path,
-        RUNTIME_DESCRIPTOR_LIMIT,
+        SIGNED_METADATA_LIMIT,
         "installed runtime descriptor",
     )?;
     let signature_bytes = read_regular_bounded_file(
         &signature_path,
-        RUNTIME_SIGNATURE_LIMIT,
+        SIGNATURE_LIMIT,
         "installed runtime descriptor signature",
     )?;
     let descriptor = parse_runtime_descriptor(&descriptor_bytes)?;
     signature_verifier(&descriptor.key_id, &descriptor_bytes, &signature_bytes)?;
-    if descriptor.runtime_version != manifest.runtime_version {
-        return Err("Installed runtime descriptor and manifest versions do not match.".into());
+    if descriptor.runtime_version != version {
+        return Err("Installed runtime descriptor and directory versions do not match.".into());
     }
-    let actual_manifest_hash = sha256_file_sync(&dir.join("runtime-manifest.json"))?;
-    if actual_manifest_hash != descriptor.manifest_sha256 {
-        return Err("Installed runtime manifest failed signed integrity validation.".into());
+    let manifest = read_release_manifest(dir, version, &descriptor.manifest_sha256)?;
+    if verify_hashes {
+        verify_manifest_tools(dir, &manifest, &CancellationToken::new())?;
     }
-    Ok(descriptor)
+    Ok(manifest)
 }
 
 pub(super) fn read_regular_bounded_file(
@@ -410,41 +385,33 @@ pub(super) fn read_regular_bounded_file(
     label: &str,
 ) -> Result<Vec<u8>, String> {
     ensure_no_reparse_components(path)?;
-    let metadata = std::fs::symlink_metadata(path)
+    let invalid_file = || {
+        let size = if limit.is_multiple_of(1024) && limit != 0 {
+            format!("{} KiB", limit / 1024)
+        } else {
+            format!("{limit} bytes")
+        };
+        format!("The {label} must be a regular non-reparse file no larger than {size}.")
+    };
+    let initial = std::fs::symlink_metadata(path)
         .map_err(|error| format!("Failed to inspect {label}: {error}"))?;
-    if !metadata.is_file() || is_reparse_or_symlink(path)? || metadata.len() > limit {
-        return Err(format!(
-            "{label} must be a regular non-reparse file no larger than {limit} bytes."
-        ));
+    if !initial.is_file() || is_reparse_metadata(&initial) || initial.len() > limit {
+        return Err(invalid_file());
     }
-    let mut file = File::open(path).map_err(|error| format!("Failed to read {label}: {error}"))?;
-    let opened_metadata = file
+    let mut file =
+        open_for_verification(path).map_err(|error| format!("Failed to read {label}: {error}"))?;
+    let metadata = file
         .metadata()
         .map_err(|error| format!("Failed to inspect {label}: {error}"))?;
-    if !opened_metadata.is_file() || metadata_is_reparse(&opened_metadata) {
-        return Err(format!(
-            "{label} must be a regular non-reparse file no larger than {limit} bytes."
-        ));
+    if !metadata.is_file() || is_reparse_metadata(&metadata) || metadata.len() != initial.len() {
+        return Err(invalid_file());
     }
     match read_bounded(&mut file, limit) {
         Ok(bytes) => Ok(bytes),
-        Err(BoundedReadError::LimitExceeded | BoundedReadError::InvalidLimit) => Err(format!(
-            "{label} must be a regular non-reparse file no larger than {limit} bytes."
-        )),
+        Err(BoundedReadError::LimitExceeded | BoundedReadError::InvalidLimit) => {
+            Err(invalid_file())
+        }
         Err(BoundedReadError::Io(error)) => Err(format!("Failed to read {label}: {error}")),
-    }
-}
-
-fn metadata_is_reparse(metadata: &std::fs::Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-    }
-    #[cfg(not(windows))]
-    {
-        metadata.file_type().is_symlink()
     }
 }
 
@@ -461,39 +428,6 @@ pub(super) fn validate_relative_manifest_path(path: &str) -> Result<(), String> 
             return Err("Runtime manifest tool paths must be UTF-8.".into());
         };
         validate_runtime_path_component(name)?;
-    }
-    Ok(())
-}
-
-pub(super) fn is_reparse_or_symlink(path: &Path) -> Result<bool, String> {
-    let metadata = std::fs::symlink_metadata(path)
-        .map_err(|error| format!("Failed to inspect {}: {error}", path.display()))?;
-    if metadata.file_type().is_symlink() {
-        return Ok(true);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        Ok(metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
-    }
-    #[cfg(not(windows))]
-    Ok(false)
-}
-
-pub(super) fn ensure_no_reparse_components(path: &Path) -> Result<(), String> {
-    let mut ancestors = path.ancestors().collect::<Vec<_>>();
-    ancestors.reverse();
-    for component_path in ancestors {
-        if !component_path.exists() {
-            continue;
-        }
-        if is_reparse_or_symlink(component_path)? {
-            return Err(format!(
-                "Path traverses a symbolic link or reparse point: {}",
-                component_path.display()
-            ));
-        }
     }
     Ok(())
 }
@@ -532,21 +466,20 @@ pub(super) fn version_sort_key(raw: &str) -> Version {
 }
 
 pub(super) fn parse_dotted_numeric_version(raw: &str) -> Option<Version> {
-    let parts = raw.split('.').collect::<Vec<_>>();
-    if parts.len() != 3
-        || parts.iter().any(|part| part.is_empty())
-        || !parts
-            .iter()
-            .all(|part| part.chars().all(|ch| ch.is_ascii_digit()))
-    {
-        return None;
+    let mut parts = raw.split('.');
+    let mut values = [0; 3];
+    for value in &mut values {
+        let part = parts.next()?;
+        if !part.as_bytes().first()?.is_ascii_digit() {
+            return None;
+        }
+        *value = part.parse().ok()?;
     }
-
-    Some(Version::new(
-        parts[0].parse::<u64>().ok()?,
-        parts[1].parse::<u64>().ok()?,
-        parts[2].parse::<u64>().ok()?,
-    ))
+    let [major, minor, patch] = values;
+    parts
+        .next()
+        .is_none()
+        .then_some(Version::new(major, minor, patch))
 }
 
 pub(super) fn validate_canonical_sha256(value: &str) -> Result<(), String> {
@@ -556,128 +489,57 @@ pub(super) fn validate_canonical_sha256(value: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn sha256_file_sync(path: &Path) -> Result<String, String> {
-    sha256_file_sync_with_kind(path, false)
-}
-
-pub(super) fn sha256_runtime_tool_file_sync(path: &Path) -> Result<String, String> {
-    sha256_file_sync_with_kind(path, true)
-}
-
-pub(super) fn sha256_file_sync_with_kind(
-    path: &Path,
-    is_runtime_tool: bool,
-) -> Result<String, String> {
-    #[cfg(not(test))]
-    let _ = is_runtime_tool;
-    let mut file =
-        File::open(path).map_err(|error| format!("Failed to open {}: {error}", path.display()))?;
-    #[cfg(test)]
-    if is_runtime_tool {
-        TEST_TOOL_HASH_INVOCATIONS.fetch_add(1, Ordering::SeqCst);
-    } else {
-        TEST_MANIFEST_HASH_INVOCATIONS.fetch_add(1, Ordering::SeqCst);
-    }
-    #[cfg(test)]
-    record_scoped_hash_invocation(path, is_runtime_tool);
-    let mut hasher = Sha256::new();
-    let mut buffer = [0u8; 16 * 1024];
-    loop {
-        let read = file
-            .read(&mut buffer)
-            .map_err(|error| format!("Failed to read {}: {error}", path.display()))?;
-        if read == 0 {
-            break;
-        }
-        #[cfg(test)]
-        if is_runtime_tool {
-            TEST_TOOL_HASH_BYTES.fetch_add(read as u64, Ordering::SeqCst);
-        } else {
-            TEST_MANIFEST_HASH_BYTES.fetch_add(read as u64, Ordering::SeqCst);
-        }
-        #[cfg(test)]
-        record_scoped_hash_bytes(path, is_runtime_tool, read as u64);
-        hasher.update(&buffer[..read]);
-    }
-    Ok(format!("{:x}", hasher.finalize()))
-}
-
 pub(super) fn write_runtime_install_marker(dir: &Path, version: &str) -> Result<(), String> {
     validate_runtime_version(version)?;
-    ensure_no_reparse_components(dir)?;
-    let marker = dir.join(RUNTIME_INSTALL_OWNER_MARKER);
     let contents = format!("schemaVersion=1\nruntimeVersion={version}\n");
+    write_new_record(dir, RUNTIME_INSTALL_OWNER_MARKER, contents.as_bytes())
+}
+
+pub(super) fn write_new_record(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+    ensure_no_reparse_components(dir)?;
+    let path = dir.join(name);
     let mut file = std::fs::OpenOptions::new()
         .create_new(true)
         .write(true)
-        .open(&marker)
-        .map_err(|error| format!("Failed to create runtime ownership marker: {error}"))?;
-    file.write_all(contents.as_bytes())
-        .map_err(|error| format!("Failed to write runtime ownership marker: {error}"))?;
-    file.sync_all()
-        .map_err(|error| format!("Failed to sync runtime ownership marker: {error}"))
+        .open(&path)
+        .map_err(|error| format!("Failed to create {name}: {error}"))?;
+    if let Err(error) = file.write_all(bytes).and_then(|_| file.sync_all()) {
+        drop(file);
+        let _ = std::fs::remove_file(path);
+        return Err(format!("Failed to persist {name}: {error}"));
+    }
+    Ok(())
 }
 
 pub(super) fn write_runtime_auth_contract(
     dir: &Path,
     descriptor_bytes: &[u8],
     signature_bytes: &[u8],
+    signature_verifier: RuntimeSignatureVerifier,
 ) -> Result<(), String> {
     if descriptor_bytes.is_empty()
-        || descriptor_bytes.len() as u64 > RUNTIME_DESCRIPTOR_LIMIT
+        || descriptor_bytes.len() as u64 > SIGNED_METADATA_LIMIT
         || signature_bytes.is_empty()
-        || signature_bytes.len() as u64 > RUNTIME_SIGNATURE_LIMIT
+        || signature_bytes.len() as u64 > SIGNATURE_LIMIT
     {
         return Err("Runtime authentication contract exceeds its size limits.".into());
     }
     let descriptor = parse_runtime_descriptor(descriptor_bytes)?;
-    crate::updater::verify_release_signature_for_key(
-        &descriptor.key_id,
-        descriptor_bytes,
-        signature_bytes,
-    )?;
-    ensure_no_reparse_components(dir)?;
-    for (name, bytes) in [
-        (RUNTIME_AUTH_DESCRIPTOR, descriptor_bytes),
-        (RUNTIME_AUTH_SIGNATURE, signature_bytes),
-    ] {
-        let path = dir.join(name);
-        let mut file = std::fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(&path)
-            .map_err(|error| format!("Failed to create {name}: {error}"))?;
-        file.write_all(bytes)
-            .map_err(|error| format!("Failed to write {name}: {error}"))?;
-        file.sync_all()
-            .map_err(|error| format!("Failed to sync {name}: {error}"))?;
-    }
-    Ok(())
+    signature_verifier(&descriptor.key_id, descriptor_bytes, signature_bytes)?;
+    write_new_record(dir, RUNTIME_AUTH_DESCRIPTOR, descriptor_bytes)?;
+    write_new_record(dir, RUNTIME_AUTH_SIGNATURE, signature_bytes)
 }
 
 pub(super) fn installed_runtime_is_owned(dir: &Path, version: &str) -> Result<bool, String> {
-    if validate_runtime_version(version).is_err()
-        || !dir.is_dir()
-        || ensure_no_reparse_components(dir).is_err()
-    {
+    if validate_runtime_version(version).is_err() || ensure_no_reparse_components(dir).is_err() {
         return Ok(false);
     }
     let marker = dir.join(RUNTIME_INSTALL_OWNER_MARKER);
-    if !marker.is_file() || is_reparse_or_symlink(&marker)? {
+    if metadata_if_present(&marker)?.is_none() {
         return Ok(false);
     }
     let expected = format!("schemaVersion=1\nruntimeVersion={version}\n");
-    let Ok(mut marker_file) = File::open(&marker) else {
-        return Ok(false);
-    };
-    let Ok(opened_metadata) = marker_file.metadata() else {
-        return Ok(false);
-    };
-    if !opened_metadata.is_file() || metadata_is_reparse(&opened_metadata) {
-        return Ok(false);
-    }
-    Ok(read_bounded(&mut marker_file, expected.len() as u64)
-        .ok()
-        .as_deref()
-        == Some(expected.as_bytes()))
+    let contents =
+        read_regular_bounded_file(&marker, expected.len() as u64, "runtime ownership marker");
+    Ok(contents.is_ok_and(|bytes| bytes == expected.as_bytes()))
 }

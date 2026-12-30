@@ -130,18 +130,12 @@ fn journal_growth_after_metadata_is_bounded_and_preserved() {
 #[cfg(windows)]
 #[test]
 fn mutation_lock_rejects_a_reparse_ancestor_without_creating_the_leaf() {
-    use std::os::windows::fs::symlink_dir;
-
     let base = root("runtime-lock-reparse");
     let actual = base.join("actual");
     let linked = base.join("linked");
     let managed = linked.join("managed");
     std::fs::create_dir_all(&actual).unwrap();
-    if symlink_dir(&actual, &linked).is_err() {
-        let _ = std::fs::remove_dir_all(base);
-        return;
-    }
-
+    crate::windows_file::test_directory_link(&actual, &linked);
     assert!(RuntimeMutationLock::acquire(&managed).is_err());
     assert!(!actual.join("managed").exists());
     std::fs::remove_dir(&linked).unwrap();

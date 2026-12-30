@@ -1,6 +1,7 @@
+use super::cookies::Cookies;
 use super::naming::build_output_template;
-use super::validation::is_x_or_twitter_url;
-use crate::models::{CookieConfig, DownloadRequest};
+use super::validation::{height_limit, is_x_or_twitter_url, AUDIO_FORMATS};
+use crate::models::DownloadRequest;
 use crate::runtime::YtdlpCommandConfig;
 use std::path::Path;
 
@@ -35,6 +36,12 @@ pub(super) fn append_ytdlp_runtime_args(
         args.push(path.to_string());
     }
 
+    // Updates go through the app's verified runtime flow. Keep the
+    // extractor's self-update advice out of unrelated failure messages.
+    args.push("--no-update".into());
+    if let Some(cache) = &runtime_config.cache_dir {
+        args.extend(["--cache-dir".into(), cache.to_string_lossy().into_owned()]);
+    }
     args.push("--no-plugin-dirs".to_string());
     if let Some(plugin_dir) = runtime_config.plugin_dir.as_ref() {
         args.push("--plugin-dirs".to_string());
@@ -53,26 +60,6 @@ pub(super) fn append_ytdlp_runtime_args(
     }
 }
 
-pub(super) fn append_cookie_args(args: &mut Vec<String>, config: &CookieConfig) {
-    if !config.enabled {
-        return;
-    }
-
-    match config.mode.as_str() {
-        "file" => {
-            if let Some(path) = config.cookie_file.as_deref() {
-                args.push("--cookies".to_string());
-                args.push(path.to_string());
-            }
-        }
-        "browser" => {
-            args.push("--cookies-from-browser".to_string());
-            args.push(config.browser.clone());
-        }
-        _ => {}
-    }
-}
-
 pub(super) fn append_twitter_syndication_args(args: &mut Vec<String>, url: &str, enabled: bool) {
     if enabled && is_x_or_twitter_url(url) {
         args.push("--extractor-args".to_string());
@@ -80,57 +67,51 @@ pub(super) fn append_twitter_syndication_args(args: &mut Vec<String>, url: &str,
     }
 }
 
-fn format_selector_for_video(request: &DownloadRequest) -> String {
-    let height_limit = (request.quality != "best").then(|| request.quality.replace('p', ""));
-
-    match (request.format.as_str(), height_limit.as_deref()) {
-        ("mp4", None) => {
-            "bestvideo[ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best".to_string()
-        }
-        ("mp4", Some(height)) => format!(
-            "bestvideo[height<={height}][ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]/best[height<={height}][ext=mp4]/best[height<={height}]"
+fn format_selector_for_video(quality: &str) -> String {
+    // bestvideo* compares video-only and combined streams. yt-dlp adds a
+    // separate audio track only when the selected video needs one.
+    match height_limit(quality) {
+        None => "bestvideo*+bestaudio/best".into(),
+        // Try known dimensions first. Direct links with unknown dimensions
+        // still have to pass the staged ffprobe check before publication.
+        Some(h) => format!(
+            "bestvideo*[height<={h}]+bestaudio/best[height<={h}]/\
+             bestvideo*[height<=?{h}]+bestaudio/best[height<=?{h}]"
         ),
-        ("mkv", None) => "bestvideo+bestaudio/best".to_string(),
-        ("mkv", Some(height)) => {
-            format!("bestvideo[height<={height}]+bestaudio/best[height<={height}]")
-        }
-        ("webm", None) => {
-            "bestvideo[ext=webm]+bestaudio[ext=webm]/best[ext=webm]/bestvideo+bestaudio/best"
-                .to_string()
-        }
-        ("webm", Some(height)) => format!(
-            "bestvideo[height<={height}][ext=webm]+bestaudio[ext=webm]/best[height<={height}][ext=webm]/bestvideo[height<={height}]+bestaudio/best[height<={height}]"
-        ),
-        _ => "bestvideo+bestaudio/best".to_string(),
     }
 }
 
-fn append_video_postprocess_args(args: &mut Vec<String>, format: &str) {
+fn append_video_args(args: &mut Vec<String>, request: &DownloadRequest) {
+    // Respect extractor and language preferences. Prefer a native container
+    // and compatible codecs at equal height, without trading away resolution.
+    let format = request.format.as_str();
+    let order = match format {
+        "mp4" => "lang,height,ext:mp4:m4a,vcodec:h264",
+        "webm" => "lang,height,ext:webm:webm",
+        _ => "lang,height",
+    };
+    args.extend([
+        "-f".into(),
+        format_selector_for_video(&request.quality),
+        "--format-sort".into(),
+        order.into(),
+        "--merge-output-format".into(),
+    ]);
+    // Merge compatible pairs once into the requested container. Matroska
+    // preserves incompatible pairs for the supervised conversion step.
     match format {
-        "mp4" => {
-            args.push("--merge-output-format".to_string());
-            args.push("mp4".to_string());
-            args.push("--remux-video".to_string());
-            args.push("mp4".to_string());
-        }
-        "mkv" => {
-            args.push("--merge-output-format".to_string());
-            args.push("mkv".to_string());
-            args.push("--remux-video".to_string());
-            args.push("mkv".to_string());
-        }
-        "webm" => {
-            args.push("--merge-output-format".to_string());
-            args.push("mkv".to_string());
-        }
-        _ => {}
+        "mp4" => args.push("mp4/mkv".into()),
+        "webm" => args.push("webm/mkv".into()),
+        _ => args.extend(["mkv".into(), "--remux-video".into(), "mkv".into()]),
     }
 }
 
 pub(super) fn build_download_args_with_runtime(
     request: &DownloadRequest,
+    staging_dir: &Path,
     use_twitter_syndication: bool,
     runtime_config: &YtdlpCommandConfig,
+    cookies: &Cookies<'_>,
 ) -> Vec<String> {
     let mut args: Vec<String> = Vec::new();
     append_ytdlp_runtime_args(
@@ -139,43 +120,60 @@ pub(super) fn build_download_args_with_runtime(
         request.compat_config_path.as_deref(),
     );
 
-    let is_audio_only = matches!(
-        request.format.as_str(),
-        "mp3" | "flac" | "wav" | "aac" | "opus"
-    );
-
-    if is_audio_only {
+    if request.format == "opus" {
+        // The Opus encoder needs a layout filter for some surround sources.
+        // Decide between copy and encoding after probing the selected track.
+        args.extend(["-f".into(), "bestaudio/best".into()]);
+    } else if AUDIO_FORMATS.contains(&request.format.as_str()) {
         args.push("-x".to_string());
         args.push("--audio-format".to_string());
         args.push(request.format.clone());
         args.push("--audio-quality".to_string());
         args.push("0".to_string());
     } else {
-        args.push("-f".to_string());
-        args.push(format_selector_for_video(request));
-        append_video_postprocess_args(&mut args, &request.format);
+        append_video_args(&mut args, request);
     }
 
+    // Overlap one extra request on segmented streams. Keep the five job
+    // limit, and let an explicit compatibility config control concurrency.
+    if request
+        .compat_config_path
+        .as_deref()
+        .is_none_or(|path| path.trim().is_empty())
+    {
+        args.extend(["--concurrent-fragments".into(), "2".into()]);
+    }
+    // A skipped VOD fragment leaves a gap even if the container duration
+    // and exit status look correct. Preserve normal retries, then fail closed.
+    args.push("--abort-on-unavailable-fragments".to_string());
     args.push("--newline".to_string());
     args.push("--progress".to_string());
+    // Keep processor messages and actual downloads enabled while asking
+    // for just the IDs and size hints of the selected streams.
+    args.extend([
+        "--no-quiet".into(),
+        "--no-simulate".into(),
+        "--print".into(),
+        "before_dl:nd_formats=%(requested_formats.:.{format_id,filesize,filesize_approx})j".into(),
+        "--progress-template".into(),
+        "download:[download] %(progress._default_template)s\t%(info.format_id)j".into(),
+    ]);
     args.push("--progress-delta".to_string());
     args.push("0.5".to_string());
     if let Some(selection) = request.selection.as_ref() {
         args.push("--yes-playlist".to_string());
         args.push("--playlist-items".to_string());
         args.push(selection.playlist_index.to_string());
+        super::embedded::append_source_check(&mut args, selection);
     } else {
         args.push("--no-playlist".to_string());
     }
     append_twitter_syndication_args(&mut args, &request.url, use_twitter_syndication);
     args.push("-o".to_string());
-    args.push(build_output_template(request));
-    append_final_output_record_args(&mut args, Path::new(&request.output_dir));
+    args.push(build_output_template(staging_dir));
+    append_final_output_record_args(&mut args, staging_dir);
 
-    if let Some(config) = request.cookie_config.as_ref() {
-        append_cookie_args(&mut args, config);
-    }
-
+    cookies.append_to(&mut args);
     args.push(request.url.clone());
     args
 }
@@ -186,8 +184,15 @@ fn build_download_args(request: &DownloadRequest, use_twitter_syndication: bool)
         ffmpeg_dir: None,
         deno_path: None,
         plugin_dir: None,
+        cache_dir: None,
     };
-    build_download_args_with_runtime(request, use_twitter_syndication, &runtime_config)
+    build_download_args_with_runtime(
+        request,
+        Path::new(&request.output_dir),
+        use_twitter_syndication,
+        &runtime_config,
+        &Cookies::Disabled,
+    )
 }
 
 #[cfg(test)]
@@ -198,7 +203,7 @@ mod tests {
     };
     use crate::models::DownloadRequest;
     use crate::runtime::YtdlpCommandConfig;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     fn arg_value_after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
         args.windows(2)
@@ -225,6 +230,7 @@ mod tests {
             ffmpeg_dir: Some(PathBuf::from("C:\\NuclearRuntime")),
             deno_path: Some(PathBuf::from("C:\\NuclearRuntime\\deno.exe")),
             plugin_dir: Some(PathBuf::from("C:\\NuclearRuntime\\plugins")),
+            cache_dir: Some(PathBuf::from(r"C:\NuclearRuntime\cache path")),
         }
     }
 
@@ -237,51 +243,79 @@ mod tests {
 
         assert!(args.contains(&"--no-playlist".into()));
         assert!(!args.contains(&"--playlist-items".into()));
+        assert_eq!(arg_value_after(&args, "--concurrent-fragments"), Some("2"));
     }
 
     #[test]
-    fn mp4_download_uses_compatible_selector_and_remuxes_final_video() {
-        let request = download_request("mp4", "best");
-        let args = build_download_args(&request, false);
-
-        assert_eq!(
-            arg_value_after(&args, "-f"),
-            Some("bestvideo[ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best")
-        );
-        assert_eq!(arg_value_after(&args, "--merge-output-format"), Some("mp4"));
-        assert_eq!(arg_value_after(&args, "--remux-video"), Some("mp4"));
-        assert!(arg_value_after(&args, "--recode-video").is_none());
-    }
-
-    #[test]
-    fn mp4_quality_download_keeps_requested_height_before_remux() {
-        let request = download_request("mp4", "720p");
-
-        let args = build_download_args(&request, false);
-
-        assert_eq!(
-            arg_value_after(&args, "-f"),
-            Some("bestvideo[height<=720][ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]")
-        );
-        assert_eq!(arg_value_after(&args, "--merge-output-format"), Some("mp4"));
-        assert_eq!(arg_value_after(&args, "--remux-video"), Some("mp4"));
-        assert!(arg_value_after(&args, "--recode-video").is_none());
+    fn video_outputs_rank_resolution_before_container_and_keep_conversion_ownership() {
+        for (format, order, merge, remux) in [
+            (
+                "mp4",
+                "lang,height,ext:mp4:m4a,vcodec:h264",
+                "mp4/mkv",
+                None,
+            ),
+            ("mkv", "lang,height", "mkv", Some("mkv")),
+            ("webm", "lang,height,ext:webm:webm", "webm/mkv", None),
+        ] {
+            for quality in ["best", "720p"] {
+                let args = build_download_args(&download_request(format, quality), false);
+                assert_eq!(arg_value_after(&args, "--format-sort"), Some(order));
+                if quality == "best" {
+                    assert_eq!(
+                        arg_value_after(&args, "-f"),
+                        Some("bestvideo*+bestaudio/best")
+                    );
+                }
+                assert_eq!(arg_value_after(&args, "--merge-output-format"), Some(merge));
+                assert_eq!(arg_value_after(&args, "--remux-video"), remux);
+                assert!(arg_value_after(&args, "--recode-video").is_none());
+            }
+        }
     }
 
     #[test]
     fn download_args_include_deterministic_runtime_flags() {
         let mut request = download_request("mp4", "best");
-        request.compat_config_path = Some("C:\\Users\\Mr.W\\yt-dlp-compat.conf".into());
+        request.compat_config_path = Some(r"  C:\Users\Mr.W\yt-dlp-compat.conf  ".into());
+        let cookies = super::Cookies::Browser("firefox");
         let runtime_config = deterministic_runtime_config();
 
-        let args = build_download_args_with_runtime(&request, false, &runtime_config);
+        let stage = PathBuf::from(r"C:\Users\Mr.W\Downloads\stage 100%");
+        let args =
+            build_download_args_with_runtime(&request, &stage, false, &runtime_config, &cookies);
+        assert_eq!(
+            arg_value_after(&args, "-o"),
+            Some("C:/Users/Mr.W/Downloads/stage 100%%/media.%(ext)s")
+        );
 
+        assert_eq!(
+            arg_value_after(&args, "--cookies-from-browser"),
+            Some("firefox")
+        );
+        assert!(arg_value_after(&args, "--cookies").is_none());
         assert!(args.iter().any(|arg| arg == "--ignore-config"));
         assert_eq!(
             arg_value_after(&args, "--config-locations"),
             Some("C:\\Users\\Mr.W\\yt-dlp-compat.conf")
         );
         assert!(args.iter().any(|arg| arg == "--no-plugin-dirs"));
+        assert!(args.iter().any(|arg| arg == "--no-update"));
+        assert_eq!(
+            arg_value_after(&args, "--cache-dir"),
+            Some(r"C:\NuclearRuntime\cache path")
+        );
+        let config = YtdlpCommandConfig::new(Path::new("ffmpeg.exe"), None);
+        assert_eq!(config.cache_dir.is_some(), cfg!(feature = "local-preview"));
+        if let Some(path) = config.cache_dir {
+            assert!(
+                path.ends_with(Path::new(crate::app_paths::TOOL_DATA_FOLDER).join("yt-dlp-cache"))
+            );
+        }
+        assert!(!args.iter().any(|arg| arg == "--concurrent-fragments"));
+        assert!(args
+            .iter()
+            .any(|arg| arg == "--abort-on-unavailable-fragments"));
         assert_eq!(
             arg_value_after(&args, "--plugin-dirs"),
             Some("C:\\NuclearRuntime\\plugins")
@@ -303,74 +337,25 @@ mod tests {
         );
         assert!(args.iter().any(|argument| {
             argument.ends_with("/.nuclear-final-output-v1.jsonl")
-                && argument.starts_with("C:/Users/Mr.W/Downloads")
+                && argument.starts_with("C:/Users/Mr.W/Downloads/stage 100%%/")
         }));
     }
 
     #[test]
-    fn mkv_download_remuxes_final_video_to_mkv() {
-        let request = download_request("mkv", "best");
-
-        let args = build_download_args(&request, false);
-
-        assert_eq!(
-            arg_value_after(&args, "-f"),
-            Some("bestvideo+bestaudio/best")
-        );
-        assert_eq!(arg_value_after(&args, "--merge-output-format"), Some("mkv"));
-        assert_eq!(arg_value_after(&args, "--remux-video"), Some("mkv"));
-        assert!(arg_value_after(&args, "--recode-video").is_none());
-    }
-
-    #[test]
-    fn mkv_quality_download_keeps_requested_height_before_remux() {
-        let request = download_request("mkv", "720p");
-        let args = build_download_args(&request, false);
-
-        assert_eq!(
-            arg_value_after(&args, "-f"),
-            Some("bestvideo[height<=720]+bestaudio/best[height<=720]")
-        );
-        assert_eq!(arg_value_after(&args, "--merge-output-format"), Some("mkv"));
-        assert_eq!(arg_value_after(&args, "--remux-video"), Some("mkv"));
-    }
-
-    #[test]
-    fn webm_download_prefers_webm_streams_and_leaves_conversion_to_ffmpeg() {
-        let request = download_request("webm", "best");
-        let args = build_download_args(&request, false);
-
-        assert_eq!(
-            arg_value_after(&args, "-f"),
-            Some("bestvideo[ext=webm]+bestaudio[ext=webm]/best[ext=webm]/bestvideo+bestaudio/best")
-        );
-        assert_eq!(arg_value_after(&args, "--merge-output-format"), Some("mkv"));
-        assert!(arg_value_after(&args, "--recode-video").is_none());
-        assert!(arg_value_after(&args, "--remux-video").is_none());
-    }
-
-    #[test]
-    fn webm_quality_download_keeps_requested_height_before_ffmpeg_conversion() {
-        let request = download_request("webm", "720p");
-        let args = build_download_args(&request, false);
-
-        assert_eq!(
-            arg_value_after(&args, "-f"),
-            Some("bestvideo[height<=720][ext=webm]+bestaudio[ext=webm]/best[height<=720][ext=webm]/bestvideo[height<=720]+bestaudio/best[height<=720]")
-        );
-        assert_eq!(arg_value_after(&args, "--merge-output-format"), Some("mkv"));
-        assert!(arg_value_after(&args, "--recode-video").is_none());
-    }
-
-    #[test]
-    fn every_audio_output_uses_extract_audio_conversion() {
+    fn audio_outputs_select_a_track_without_a_video_merge() {
         for format in ["mp3", "flac", "wav", "aac", "opus"] {
             let request = download_request(format, "best");
             let args = build_download_args(&request, false);
 
-            assert!(args.iter().any(|arg| arg == "-x"));
-            assert_eq!(arg_value_after(&args, "--audio-format"), Some(format));
-            assert_eq!(arg_value_after(&args, "--audio-quality"), Some("0"));
+            if format == "opus" {
+                assert_eq!(arg_value_after(&args, "-f"), Some("bestaudio/best"));
+                assert!(!args.iter().any(|arg| arg == "-x"));
+            } else {
+                assert!(args.iter().any(|arg| arg == "-x"));
+                assert_eq!(arg_value_after(&args, "--audio-format"), Some(format));
+                assert_eq!(arg_value_after(&args, "--audio-quality"), Some("0"));
+            }
+            assert!(arg_value_after(&args, "--format-sort").is_none());
             assert!(arg_value_after(&args, "--merge-output-format").is_none());
             assert!(arg_value_after(&args, "--recode-video").is_none());
             assert!(arg_value_after(&args, "--remux-video").is_none());
@@ -384,9 +369,7 @@ mod tests {
             let args = build_download_args(&request, false);
             let selector = arg_value_after(&args, "-f").unwrap();
 
-            assert!(selector
-                .split('/')
-                .all(|branch| branch.contains("height<=720")));
+            assert_eq!(selector, "bestvideo*[height<=720]+bestaudio/best[height<=720]/bestvideo*[height<=?720]+bestaudio/best[height<=?720]");
         }
     }
 

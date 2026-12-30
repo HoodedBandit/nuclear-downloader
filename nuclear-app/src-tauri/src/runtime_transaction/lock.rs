@@ -1,6 +1,5 @@
-use super::filesystem::{
-    ensure_no_reparse_components, ensure_regular_path, is_reparse, verify_opened_lock_identity,
-};
+use super::filesystem::{ensure_regular_path, verify_opened_lock_identity};
+use crate::file_checks::{ensure_no_reparse_components, is_reparse_metadata, metadata_if_present};
 use std::fs::{File, OpenOptions};
 use std::path::Path;
 
@@ -12,27 +11,25 @@ pub(crate) struct RuntimeMutationLock {
 
 impl RuntimeMutationLock {
     pub(crate) fn acquire(root: &Path) -> Result<Self, String> {
-        let existing_parent = root
-            .ancestors()
-            .find(|path| path.exists())
-            .ok_or_else(|| "Managed runtime root has no existing ancestor.".to_string())?;
-        ensure_no_reparse_components(existing_parent)?;
+        ensure_no_reparse_components(root)?;
         std::fs::create_dir_all(root)
             .map_err(|error| format!("Failed to create managed runtime root: {error}"))?;
         ensure_no_reparse_components(root)?;
         ensure_regular_path(root, true, "managed runtime root")?;
         let path = root.join(LOCK_FILE);
-        if path.exists() {
-            ensure_regular_path(&path, false, "runtime mutation lock")?;
+        if let Some(metadata) = metadata_if_present(&path)? {
+            if !metadata.is_file() || is_reparse_metadata(&metadata) {
+                return Err("The runtime mutation lock must be a regular non-reparse file.".into());
+            }
         }
         let mut options = OpenOptions::new();
         options.create(true).read(true).write(true);
         #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
-            const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
-            const FILE_SHARE_READ: u32 = 0x0000_0001;
-            const FILE_SHARE_WRITE: u32 = 0x0000_0002;
+            use windows_sys::Win32::Storage::FileSystem::{
+                FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, FILE_SHARE_WRITE,
+            };
             options
                 .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
                 .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
@@ -44,7 +41,7 @@ impl RuntimeMutationLock {
         let opened_metadata = file
             .metadata()
             .map_err(|error| format!("Failed to inspect opened runtime mutation lock: {error}"))?;
-        if !opened_metadata.is_file() || is_reparse(&opened_metadata) {
+        if !opened_metadata.is_file() || is_reparse_metadata(&opened_metadata) {
             return Err("The opened runtime mutation lock is not a regular file.".into());
         }
         file.try_lock()

@@ -7,7 +7,9 @@ use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
 #[cfg(windows)]
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+#[cfg(windows)]
+use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
 #[cfg(windows)]
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
@@ -50,30 +52,27 @@ mod output;
 #[cfg(test)]
 use output::wait_with_bounded_output_and_drain;
 pub(super) use output::{wait_with_bounded_output, wait_with_streamed_stdout};
-#[derive(Clone)]
+
+#[derive(Clone, Default)]
 pub(crate) struct DownloadJob {
     supervisor: Arc<ProcessSupervisor>,
+    cancellation: CancellationToken,
 }
 
+#[derive(Default)]
 struct ProcessSupervisor {
-    cancellation: CancellationToken,
     runtime_tools: std::sync::Mutex<HashMap<String, runtime::RuntimeToolLease>>,
     // Cancellation must not terminate a suspended child during thread resumption.
     #[cfg(windows)]
     attachment: std::sync::Mutex<()>,
     #[cfg(windows)]
-    process_job: Arc<WindowsProcessJob>,
+    process_job: std::sync::OnceLock<Result<WindowsProcessJob, String>>,
 }
 
 #[cfg(windows)]
 struct WindowsProcessJob {
-    handle: HANDLE,
+    handle: OwnedHandle,
 }
-
-#[cfg(windows)]
-unsafe impl Send for WindowsProcessJob {}
-#[cfg(windows)]
-unsafe impl Sync for WindowsProcessJob {}
 
 #[cfg(windows)]
 impl WindowsProcessJob {
@@ -86,11 +85,13 @@ impl WindowsProcessJob {
             ));
         }
 
+        // SAFETY: CreateJobObjectW returned a new non-null handle for this caller.
+        let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
         let mut information = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         information.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         let configured = unsafe {
             SetInformationJobObject(
-                handle,
+                handle.as_raw_handle(),
                 JobObjectExtendedLimitInformation,
                 &information as *const _ as *const core::ffi::c_void,
                 std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
@@ -98,11 +99,10 @@ impl WindowsProcessJob {
         };
 
         if configured == 0 {
-            let error = std::io::Error::last_os_error();
-            unsafe {
-                CloseHandle(handle);
-            }
-            return Err(format!("Failed to configure Windows process job: {error}"));
+            return Err(format!(
+                "Failed to configure Windows process job: {}",
+                std::io::Error::last_os_error()
+            ));
         }
 
         Ok(Self { handle })
@@ -112,7 +112,8 @@ impl WindowsProcessJob {
         let process_handle = child
             .raw_handle()
             .ok_or_else(|| "Downloader process did not expose a Windows handle.".to_string())?;
-        let assigned = unsafe { AssignProcessToJobObject(self.handle, process_handle as HANDLE) };
+        let assigned =
+            unsafe { AssignProcessToJobObject(self.handle.as_raw_handle(), process_handle) };
         if assigned == 0 {
             Err(format!(
                 "Failed to attach downloader process to its Windows job: {}",
@@ -134,36 +135,36 @@ impl WindowsProcessJob {
                 std::io::Error::last_os_error()
             ));
         }
+        // SAFETY: the snapshot was checked against INVALID_HANDLE_VALUE above.
+        let snapshot = unsafe { OwnedHandle::from_raw_handle(snapshot) };
         let mut entry = THREADENTRY32 {
             dwSize: std::mem::size_of::<THREADENTRY32>() as u32,
             ..Default::default()
         };
         let mut found = false;
-        let mut next = unsafe { Thread32First(snapshot, &mut entry) };
+        let mut next = unsafe { Thread32First(snapshot.as_raw_handle(), &mut entry) };
         while next != 0 {
             if entry.th32OwnerProcessID == process_id {
                 found = true;
                 let thread = unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID) };
                 if thread.is_null() {
-                    unsafe { CloseHandle(snapshot) };
                     return Err(format!(
                         "Failed to open the suspended downloader thread: {}",
                         std::io::Error::last_os_error()
                     ));
                 }
-                let previous_count = unsafe { ResumeThread(thread) };
-                unsafe { CloseHandle(thread) };
-                if previous_count == u32::MAX {
-                    unsafe { CloseHandle(snapshot) };
+                // SAFETY: OpenThread transferred a non-null handle. Keep it
+                // alive until any resume error has been read.
+                let thread = unsafe { OwnedHandle::from_raw_handle(thread) };
+                if unsafe { ResumeThread(thread.as_raw_handle()) } == u32::MAX {
                     return Err(format!(
                         "Failed to resume the supervised downloader process: {}",
                         std::io::Error::last_os_error()
                     ));
                 }
             }
-            next = unsafe { Thread32Next(snapshot, &mut entry) };
+            next = unsafe { Thread32Next(snapshot.as_raw_handle(), &mut entry) };
         }
-        unsafe { CloseHandle(snapshot) };
         if found {
             Ok(())
         } else {
@@ -173,63 +174,48 @@ impl WindowsProcessJob {
 
     fn terminate(&self) {
         unsafe {
-            TerminateJobObject(self.handle, 1);
-        }
-    }
-}
-
-#[cfg(windows)]
-impl Drop for WindowsProcessJob {
-    fn drop(&mut self) {
-        unsafe {
-            CloseHandle(self.handle);
+            TerminateJobObject(self.handle.as_raw_handle(), 1);
         }
     }
 }
 
 impl DownloadJob {
-    pub(crate) fn new() -> Result<Self, String> {
-        Ok(Self {
-            supervisor: Arc::new(ProcessSupervisor {
-                cancellation: CancellationToken::new(),
-                runtime_tools: std::sync::Mutex::new(HashMap::new()),
-                #[cfg(windows)]
-                attachment: std::sync::Mutex::new(()),
-                #[cfg(windows)]
-                process_job: Arc::new(WindowsProcessJob::new()?),
-            }),
-        })
+    // An inspection has one worker. A deadline stops that worker and its
+    // child processes without recording a user cancellation on the parent.
+    pub(crate) fn inspection_worker(&self) -> Self {
+        Self {
+            supervisor: self.supervisor.clone(),
+            cancellation: self.cancellation.child_token(),
+        }
     }
 
     pub(crate) fn is_cancelled(&self) -> bool {
-        self.supervisor.cancellation.is_cancelled()
+        self.cancellation.is_cancelled()
     }
 
     pub(crate) async fn cancelled(&self) {
-        self.supervisor.cancellation.cancelled().await;
+        self.cancellation.cancelled().await;
     }
 
     pub(crate) fn cancel(&self) {
         #[cfg(windows)]
-        {
-            let _attachment = self
-                .supervisor
-                .attachment
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            self.supervisor.cancellation.cancel();
-            self.supervisor.process_job.terminate();
-        }
-        #[cfg(not(windows))]
-        self.supervisor.cancellation.cancel();
+        let _attachment = self
+            .supervisor
+            .attachment
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.cancellation.cancel();
+        self.terminate_processes();
     }
 
     pub(crate) fn terminate_processes(&self) {
         #[cfg(windows)]
-        self.supervisor.process_job.terminate();
+        if let Some(Ok(job)) = self.supervisor.process_job.get() {
+            job.terminate();
+        }
     }
 
-    fn runtime_tool(&self, name: &str, required: bool) -> Result<Option<PathBuf>, String> {
+    fn runtime_tool(&self, name: &str) -> Result<Option<PathBuf>, String> {
         let mut leases = self
             .supervisor
             .runtime_tools
@@ -238,47 +224,41 @@ impl DownloadJob {
         if let Some(lease) = leases.get(name) {
             return Ok(Some(lease.path().to_path_buf()));
         }
-        match runtime::resolve_tool_lease(name)? {
-            Some(lease) => {
-                let path = lease.path().to_path_buf();
-                leases.insert(name.to_string(), lease);
-                Ok(Some(path))
-            }
-            None if required => Err(format!("Required runtime executable {name} was not found.")),
-            None => Ok(None),
-        }
+        let Some(lease) = runtime::resolve_tool_lease(name)? else {
+            return Ok(None);
+        };
+        let path = lease.path().to_path_buf();
+        leases.insert(name.to_string(), lease);
+        Ok(Some(path))
     }
 
     pub(super) fn required_runtime_tool(&self, name: &str) -> Result<PathBuf, String> {
-        self.runtime_tool(name, true)?
+        self.runtime_tool(name)?
             .ok_or_else(|| format!("Required runtime executable {name} was not found."))
     }
 
     pub(super) fn ytdlp_runtime_config(&self) -> Result<YtdlpCommandConfig, String> {
-        let ffmpeg = self.runtime_tool("ffmpeg", true)?;
-        let deno = self.runtime_tool("deno", false)?;
-        Ok(YtdlpCommandConfig {
-            ffmpeg_dir: ffmpeg.and_then(|path| path.parent().map(Path::to_path_buf)),
-            deno_path: deno,
-            plugin_dir: runtime::plugin_dir(),
-        })
+        let ffmpeg = self.required_runtime_tool("ffmpeg")?;
+        Ok(YtdlpCommandConfig::new(&ffmpeg, self.runtime_tool("deno")?))
     }
 
-    fn attach_process(&self, child: &tokio::process::Child) -> Result<bool, String> {
-        #[cfg(windows)]
-        {
-            let _attachment = self
-                .supervisor
-                .attachment
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            self.supervisor.process_job.assign(child)?;
-            if self.is_cancelled() {
-                return Ok(false);
-            }
-            self.supervisor.process_job.resume(child)?;
+    #[cfg(windows)]
+    fn attach_process(
+        &self,
+        job: &WindowsProcessJob,
+        child: &tokio::process::Child,
+    ) -> Result<bool, String> {
+        let _attachment = self
+            .supervisor
+            .attachment
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        job.assign(child)?;
+        if self.is_cancelled() {
+            return Ok(false);
         }
-        Ok(!self.is_cancelled())
+        job.resume(child)?;
+        Ok(true)
     }
 
     pub(super) async fn spawn(
@@ -290,14 +270,28 @@ impl DownloadJob {
         if self.is_cancelled() {
             return Err(ProcessSpawnError::Cancelled);
         }
+        // Pending entries need cancellation tokens, but no kernel handles.
+        // Establish kill-on-close containment before creating the first child
+        // and share that same job across subsequent probes and conversions.
         #[cfg(windows)]
-        command.creation_flags(supervised_process_flags(below_normal_priority));
+        let process_job = {
+            command.creation_flags(supervised_process_flags(below_normal_priority));
+            self.supervisor
+                .process_job
+                .get_or_init(WindowsProcessJob::new)
+                .as_ref()
+                .map_err(|message| ProcessSpawnError::Failed(message.clone()))?
+        };
         #[cfg(not(windows))]
         let _ = below_normal_priority;
         let mut child = command.spawn().map_err(|error| {
             ProcessSpawnError::Failed(format!("Failed to start {process_name}: {error}"))
         })?;
-        match self.attach_process(&child) {
+        #[cfg(windows)]
+        let attached = self.attach_process(process_job, &child);
+        #[cfg(not(windows))]
+        let attached = Ok(!self.is_cancelled());
+        match attached {
             Ok(true) => Ok(child),
             Ok(false) => {
                 let _ = terminate_and_reap_child(&mut child, self, process_name).await;
@@ -318,7 +312,7 @@ pub(crate) async fn run_supervised_probe(
     stdout_limit: usize,
     stderr_limit: usize,
 ) -> Result<std::process::Output, String> {
-    let job = DownloadJob::new()?;
+    let job = DownloadJob::default();
     let mut command = Command::new(binary);
     command
         .kill_on_drop(true)

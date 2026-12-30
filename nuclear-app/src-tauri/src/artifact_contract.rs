@@ -1,5 +1,6 @@
 // Shared by build-time packaging validation and runtime authentication so an
 // accepted artifact contract cannot become unusable after installation.
+use base64::prelude::{Engine as _, BASE64_STANDARD};
 use minisign_verify::PublicKey;
 
 #[cfg(test)]
@@ -39,78 +40,47 @@ pub(crate) fn decode_tauri_base64_wrapper(
         .strip_suffix(b"\r\n")
         .or_else(|| input.strip_suffix(b"\n"))
         .unwrap_or(input);
-    if input.is_empty()
-        || !input.len().is_multiple_of(4)
-        || input.iter().any(u8::is_ascii_whitespace)
-    {
+    if input.is_empty() || !input.len().is_multiple_of(4) {
         return Err(());
     }
-    let padding = input.iter().rev().take_while(|byte| **byte == b'=').count();
-    if padding > 2 || input[..input.len() - padding].contains(&b'=') {
+    // Every complete quartet contributes three bytes, less up to two
+    // padding bytes at the end. Bound the allocation before decoding.
+    let padding = usize::from(input.ends_with(b"=")) + usize::from(input.ends_with(b"=="));
+    let size = input.len() / 4 * 3 - padding;
+    if size > decoded_limit {
         return Err(());
     }
-    let decoded_length = input
-        .len()
-        .checked_div(4)
-        .and_then(|groups| groups.checked_mul(3))
-        .and_then(|length| length.checked_sub(padding))
-        .ok_or(())?;
-    if decoded_length > decoded_limit {
-        return Err(());
-    }
-    let mut output = Vec::with_capacity(decoded_length);
-    for (group_index, group) in input.chunks_exact(4).enumerate() {
-        let last = group_index + 1 == input.len() / 4;
-        let a = decode_base64_digit(group[0]).ok_or(())? as u32;
-        let b = decode_base64_digit(group[1]).ok_or(())? as u32;
-        let c = if group[2] == b'=' {
-            if !last || group[3] != b'=' {
-                return Err(());
-            }
-            if b & 0x0f != 0 {
-                return Err(());
-            }
-            0
-        } else {
-            decode_base64_digit(group[2]).ok_or(())? as u32
-        };
-        let d = if group[3] == b'=' {
-            if !last {
-                return Err(());
-            }
-            if c & 0x03 != 0 {
-                return Err(());
-            }
-            0
-        } else {
-            decode_base64_digit(group[3]).ok_or(())? as u32
-        };
-        let value = (a << 18) | (b << 12) | (c << 6) | d;
-        output.push((value >> 16) as u8);
-        if group[2] != b'=' {
-            output.push((value >> 8) as u8);
-        }
-        if group[3] != b'=' {
-            output.push(value as u8);
-        }
-    }
-    (output.len() == decoded_length).then_some(output).ok_or(())
-}
-
-fn decode_base64_digit(byte: u8) -> Option<u8> {
-    match byte {
-        b'A'..=b'Z' => Some(byte - b'A'),
-        b'a'..=b'z' => Some(byte - b'a' + 26),
-        b'0'..=b'9' => Some(byte - b'0' + 52),
-        b'+' => Some(62),
-        b'/' => Some(63),
-        _ => None,
-    }
+    // STANDARD requires canonical padding and rejects nonzero trailing bits.
+    let mut output = vec![0; size];
+    let written = BASE64_STANDARD
+        .decode_slice(input, &mut output)
+        .map_err(|_| ())?;
+    (written == size).then_some(output).ok_or(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::is_canonical_sha256;
+    use super::{decode_tauri_base64_wrapper as decode, is_canonical_sha256};
+
+    #[test]
+    fn tauri_wrapper_requires_canonical_padding_and_bounded_output() {
+        for (encoded, raw) in [("Zg==", "f"), ("Zm8=", "fo"), ("Zm9v", "foo")] {
+            for ending in ["", "\n", "\r\n"] {
+                let wrapped = format!("{encoded}{ending}");
+                assert_eq!(
+                    decode(wrapped.as_bytes(), raw.len()).unwrap(),
+                    raw.as_bytes()
+                );
+                assert!(decode(wrapped.as_bytes(), raw.len() - 1).is_err());
+            }
+        }
+        for invalid in [
+            "", "\n", "Zg", "Zg=", "Zg===", "Zh==", "Zm9=", "Zg==\n\n", "Zg==\r", "Zm 8",
+            "Zg==Zg==", "____",
+        ] {
+            assert!(decode(invalid.as_bytes(), 100).is_err(), "{invalid:?}");
+        }
+    }
 
     #[test]
     fn sidecar_digest_policy_rejects_noncanonical_case() {

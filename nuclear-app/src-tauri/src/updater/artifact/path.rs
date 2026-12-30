@@ -1,4 +1,5 @@
 use super::ownership::owner_record_path;
+use crate::file_checks::{ensure_no_reparse_components, is_reparse_metadata, metadata_if_present};
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use tokio::fs;
@@ -9,28 +10,23 @@ pub(in crate::updater) const UPDATE_LOCK_FILE_NAME: &str = "update.lock";
 /// Holds an open, non-shareable file on Windows. A crashed process releases the
 /// OS handle, so a stale marker cannot permanently wedge the updater.
 pub(in crate::updater) struct UpdateDirectoryLock {
-    file: Option<std::fs::File>,
+    _file: std::fs::File,
 }
 
 impl UpdateDirectoryLock {
     pub(in crate::updater) fn acquire(directory: &Path) -> Result<Self, String> {
-        if let Some(parent) = directory.parent() {
-            ensure_no_reparse_components(parent)?;
-        }
+        ensure_no_reparse_components(directory)?;
         std::fs::create_dir_all(directory)
             .map_err(|error| format!("Failed to create update temp folder: {error}"))?;
         ensure_no_reparse_components(directory)?;
         let directory_metadata = std::fs::symlink_metadata(directory)
             .map_err(|error| format!("Failed to inspect update temp folder: {error}"))?;
-        if !directory_metadata.is_dir() || is_reparse_or_symlink(directory)? {
+        if !directory_metadata.is_dir() || is_reparse_metadata(&directory_metadata) {
             return Err("The updater directory must be a regular non-reparse directory.".into());
         }
         let path = directory.join(UPDATE_LOCK_FILE_NAME);
-        if path.exists() {
-            ensure_no_reparse_components(&path)?;
-            let metadata = std::fs::symlink_metadata(&path)
-                .map_err(|error| format!("Failed to inspect updater lock: {error}"))?;
-            if !metadata.is_file() || is_reparse_or_symlink(&path)? {
+        if let Some(metadata) = metadata_if_present(&path)? {
+            if !metadata.is_file() || is_reparse_metadata(&metadata) {
                 return Err("The updater lock must be a regular non-reparse file.".into());
             }
         }
@@ -39,35 +35,22 @@ impl UpdateDirectoryLock {
         #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
-            options.share_mode(0);
+            use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+            options
+                .share_mode(0)
+                .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
         }
         let file = options.open(&path).map_err(|error| {
             format!("Another updater process owns the update directory: {error}")
         })?;
         ensure_no_reparse_components(&path)?;
-        if is_reparse_or_symlink(&path)? {
-            return Err("The updater lock became a reparse point.".into());
+        let metadata = file
+            .metadata()
+            .map_err(|error| format!("Failed to inspect updater lock: {error}"))?;
+        if !metadata.is_file() || is_reparse_metadata(&metadata) {
+            return Err("The opened updater lock must be a regular non-reparse file.".into());
         }
-        Ok(Self { file: Some(file) })
-    }
-}
-
-impl Drop for UpdateDirectoryLock {
-    fn drop(&mut self) {
-        drop(self.file.take());
-    }
-}
-
-pub(super) fn opened_file_is_reparse(metadata: &std::fs::Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-    }
-    #[cfg(not(windows))]
-    {
-        metadata.file_type().is_symlink()
+        Ok(Self { _file: file })
     }
 }
 
@@ -78,40 +61,10 @@ pub(in crate::updater) fn updater_directory() -> PathBuf {
         .join(UPDATE_DIRECTORY_NAME)
 }
 
-pub(in crate::updater) fn is_reparse_or_symlink(path: &Path) -> Result<bool, String> {
-    let metadata = std::fs::symlink_metadata(path)
-        .map_err(|error| format!("Failed to inspect {}: {error}", path.display()))?;
-    if metadata.file_type().is_symlink() {
-        return Ok(true);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        Ok(metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
-    }
-    #[cfg(not(windows))]
-    Ok(false)
-}
-
-pub(in crate::updater) fn ensure_no_reparse_components(path: &Path) -> Result<(), String> {
-    let mut ancestors = path.ancestors().collect::<Vec<_>>();
-    ancestors.reverse();
-    for component_path in ancestors {
-        if component_path.exists() && is_reparse_or_symlink(component_path)? {
-            return Err(format!(
-                "Updater path traverses a symbolic link or reparse point: {}",
-                component_path.display()
-            ));
-        }
-    }
-    Ok(())
-}
-
 pub(in crate::updater) async fn cleanup_file_if_exists(path: &Path) {
     if let Ok(metadata) = fs::symlink_metadata(path).await {
         if metadata.is_file()
-            && is_reparse_or_symlink(path).ok() == Some(false)
+            && !is_reparse_metadata(&metadata)
             && ensure_no_reparse_components(path).is_ok()
         {
             let _ = fs::remove_file(path).await;

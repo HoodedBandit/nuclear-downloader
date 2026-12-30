@@ -8,12 +8,12 @@ on:
         required: true
         type: string
       release_version:
-        description: Exact application version (this workflow is pinned to 0.8.1)
+        description: Exact application version (this workflow is pinned to 0.8.3)
         required: true
-        default: 0.8.1
+        default: 0.8.3
         type: string
       confirmation:
-        description: Type PUBLISH v0.8.1, or PUBLISH v0.8.1 WITH MANUAL CHECKS PENDING for pending qualification
+        description: Type PUBLISH v0.8.3, or PUBLISH v0.8.3 WITH MANUAL CHECKS PENDING for pending qualification
         required: true
         type: string
       manual_qualification:
@@ -60,16 +60,16 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          if ($env:INPUT_RELEASE_VERSION -cne '0.8.1') {
-            throw 'This workflow is pinned to application version 0.8.1.'
+          if ($env:INPUT_RELEASE_VERSION -cne '0.8.3') {
+            throw 'This workflow is pinned to application version 0.8.3.'
           }
           if ($env:INPUT_MANUAL_QUALIFICATION -cnotin @('complete', 'pending')) {
             throw 'Select complete or pending manual qualification explicitly.'
           }
           $expectedConfirmation = if ($env:INPUT_MANUAL_QUALIFICATION -ceq 'pending') {
-            'PUBLISH v0.8.1 WITH MANUAL CHECKS PENDING'
+            'PUBLISH v0.8.3 WITH MANUAL CHECKS PENDING'
           } else {
-            'PUBLISH v0.8.1'
+            'PUBLISH v0.8.3'
           }
           if ($env:INPUT_CONFIRMATION -cne $expectedConfirmation) {
             throw 'The publish confirmation text is not exact.'
@@ -116,7 +116,7 @@ jobs:
       - name: Download the candidate by run ID
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: nuclear-downloader-0.8.1-candidate
+          name: nuclear-downloader-0.8.3-candidate
           path: candidate
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
@@ -125,7 +125,7 @@ jobs:
       - name: Download exact-run acceptance evidence
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: nuclear-downloader-0.8.1-acceptance
+          name: nuclear-downloader-0.8.3-acceptance
           path: acceptance
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
@@ -216,7 +216,7 @@ jobs:
       - name: Retain private qualification record
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: nuclear-downloader-0.8.1-qualification
+          name: nuclear-downloader-0.8.3-qualification
           path: qualification/*.json
           if-no-files-found: error
           compression-level: 0
@@ -232,7 +232,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $tag = 'v0.8.1'
+          $tag = 'v0.8.3'
           function Get-CandidateDraft {
             # The tag endpoint only finds published releases, not untagged drafts.
             $pages = gh api "repos/$env:GH_REPO/releases?per_page=100" --paginate --slurp | ConvertFrom-Json -DateKind String
@@ -269,17 +269,20 @@ jobs:
           }
 
           $releaseNotes = @(
-            '**Pulse Direct layout fixes.** This patch keeps controls readable and reachable when you resize the window, scroll or navigate with the keyboard.'
+            '**Faster link entry and cleaner downloads.** Paste a link and press Enter as soon as the window appears.'
             ''
             '### Highlights'
             ''
-            '- **Add link and search.** Focus outlines stay inside the controls. Tabbing backward through the queue keeps the focused action below the column headings.'
-            '- **Playlists.** Long titles and channel names leave room for the entry list, output controls and buttons.'
-            '- **Settings.** The header and close button stay in place when you enable sign-in and scroll. Hover over a shortened file name to see the full name.'
-            '- **Compact windows.** Filename errors, video height warnings and folder errors fit without covering nearby controls.'
-            '- **Transfer graph.** High speeds and wide, short windows keep the graph, time labels and filters separate.'
+            '- **Link entry.** One pending link can wait for the tools to finish starting. Cancel keeps the text available.'
+            '- **Startup.** The app verifies tool files concurrently and reads their pinned versions. Settings still supports a full check.'
+            '- **Folders.** If the destination is unavailable, choose another folder without repeating the link inspection.'
+            '- **Temporary files.** Transfers use private app storage on the same volume. Other volumes use a temporary directory that clears after the last job.'
+            '- **Queue.** Large queues save faster. Repeated clicks on Download or Cancel All share work already in progress.'
+            '- **Media.** The app checks the actual streams before saving and avoids re-encoding compatible MP4 and WebM tracks.'
             ''
             '### Get the update'
+            ''
+            '**Before upgrading**, back up your app data if you might need to go back. This version reads existing queues. Older versions cannot read the compressed files that 0.8.3 may write for large queues.'
             ''
             'Open **Settings** to check for updates, or download the **x64 setup executable** below. For a portable installation, extract the entire **x64 portable ZIP** into one folder.'
             ''
@@ -298,7 +301,7 @@ jobs:
             & gh release create $tag @assetPaths `
               --repo $env:GH_REPO `
               --target $env:EXPECTED_COMMIT_SHA `
-              --title 'Nuclear Downloader 0.8.1' `
+              --title 'Nuclear Downloader 0.8.3' `
               --notes-file $releaseNotesPath `
               --draft
             if ($LASTEXITCODE -ne 0) {
@@ -314,7 +317,7 @@ jobs:
           if ($release.draft -ne $true -or $release.prerelease -ne $false -or
               [string]$release.id -cne [string]$draft.id -or
               [string]$release.tag_name -cne $tag -or
-              [string]$release.name -cne 'Nuclear Downloader 0.8.1' -or
+              [string]$release.name -cne 'Nuclear Downloader 0.8.3' -or
               [string]$release.target_commitish -cne $env:EXPECTED_COMMIT_SHA -or
               [string]$release.body -cne $releaseNotes -or
               @($release.assets).Count -ne $assetPaths.Count) {

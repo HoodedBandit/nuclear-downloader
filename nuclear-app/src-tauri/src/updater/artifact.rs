@@ -3,6 +3,9 @@ mod path;
 
 #[cfg(test)]
 use super::release::parse_semver;
+use crate::file_checks::{
+    ensure_no_reparse_components, is_reparse_metadata, is_reparse_or_symlink, open_for_verification,
+};
 #[cfg(test)]
 pub(super) use ownership::read_owner_record_bytes;
 pub(super) use ownership::{
@@ -10,16 +13,12 @@ pub(super) use ownership::{
     write_owner_record,
 };
 use ownership::{read_owner_record, OWNER_RECORD_SUFFIX};
-use path::opened_file_is_reparse;
 #[cfg(test)]
 pub(super) use path::UPDATE_LOCK_FILE_NAME;
 pub(super) use path::{
-    cleanup_current_artifact, cleanup_file_if_exists, ensure_no_reparse_components,
-    is_reparse_or_symlink, updater_directory, UpdateDirectoryLock,
+    cleanup_current_artifact, cleanup_file_if_exists, updater_directory, UpdateDirectoryLock,
 };
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
-use std::fs::OpenOptions;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use tokio::fs;
@@ -29,7 +28,7 @@ use tokio::io::AsyncWriteExt;
 #[cfg(test)]
 use crate::lifecycle::UpdateRunError;
 
-pub(super) const INSTALLER_LIMIT: u64 = 1024 * 1024 * 1024;
+pub(super) use super::transfer::DOWNLOAD_LIMIT as INSTALLER_LIMIT;
 
 /// A cryptographically verified installer whose open file handle prevents
 /// write/delete sharing until Windows has successfully created the process.
@@ -177,7 +176,7 @@ pub(super) async fn cleanup_owned_partial_installers(target_dir: &Path) -> Resul
         let metadata = fs::symlink_metadata(&path)
             .await
             .map_err(|error| format!("Failed to inspect abandoned updater data: {error}"))?;
-        if !metadata.is_file() || is_reparse_or_symlink(&path)? {
+        if !metadata.is_file() || is_reparse_metadata(&metadata) {
             continue;
         }
         ensure_no_reparse_components(&path)?;
@@ -213,7 +212,7 @@ pub(super) async fn cleanup_owned_prepared_directories(target_dir: &Path) -> Res
         let metadata = fs::symlink_metadata(&path)
             .await
             .map_err(|error| format!("Failed to inspect prepared updater data: {error}"))?;
-        if !metadata.is_dir() || is_reparse_or_symlink(&path)? {
+        if !metadata.is_dir() || is_reparse_metadata(&metadata) {
             continue;
         }
         let Ok(Some((directory_record_path, directory_record))) = read_owner_record(&path).await
@@ -221,63 +220,9 @@ pub(super) async fn cleanup_owned_prepared_directories(target_dir: &Path) -> Res
             continue;
         };
 
-        let mut children = fs::read_dir(&path)
-            .await
-            .map_err(|error| format!("Failed to inspect prepared updater contents: {error}"))?;
-        let mut child_paths = Vec::new();
-        let mut artifact_names = HashSet::new();
-        let mut marker_names = HashSet::new();
-        let mut safe_to_remove = true;
-        while let Some(child) = children
-            .next_entry()
-            .await
-            .map_err(|error| format!("Failed to enumerate prepared updater contents: {error}"))?
-        {
-            let child_path = child.path();
-            let child_name = child.file_name().to_string_lossy().into_owned();
-            let child_metadata = fs::symlink_metadata(&child_path).await.map_err(|error| {
-                format!("Failed to inspect a prepared updater artifact: {error}")
-            })?;
-            if !child_metadata.is_file() || is_reparse_or_symlink(&child_path)? {
-                safe_to_remove = false;
-                break;
-            }
-            if child_name.ends_with(OWNER_RECORD_SUFFIX) {
-                if let Some(artifact_name) = child_name.strip_suffix(OWNER_RECORD_SUFFIX) {
-                    marker_names.insert(artifact_name.to_string());
-                }
-                child_paths.push(child_path);
-                continue;
-            }
-            if !is_exact_owned_installer_name(&child_name)
-                && !is_owned_partial_installer_name(&child_name)
-            {
-                safe_to_remove = false;
-                break;
-            }
-            let Ok(Some((_record_path, record))) = read_owner_record(&child_path).await else {
-                safe_to_remove = false;
-                break;
-            };
-            if record.installer_size != directory_record.installer_size
-                || record.installer_sha256 != directory_record.installer_sha256
-            {
-                safe_to_remove = false;
-                break;
-            }
-            artifact_names.insert(child_name);
-            child_paths.push(child_path);
-        }
-        drop(children);
-        if !safe_to_remove || artifact_names != marker_names {
+        let Some(child_paths) = verified_prepared_files(&path, &directory_record).await? else {
             continue;
-        }
-        child_paths.sort_by_key(|child_path| {
-            child_path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.ends_with(OWNER_RECORD_SUFFIX))
-        });
+        };
         for child_path in child_paths {
             fs::remove_file(&child_path)
                 .await
@@ -289,6 +234,82 @@ pub(super) async fn cleanup_owned_prepared_directories(target_dir: &Path) -> Res
         cleanup_file_if_exists(&directory_record_path).await;
     }
     Ok(())
+}
+
+// A prepared directory belongs to one transfer. It can contain the
+// partial, the published installer and their two adjacent owner records.
+// Validate the complete set before removing any member.
+async fn verified_prepared_files(
+    directory: &Path,
+    owner: &ownership::OwnedArtifactRecord,
+) -> Result<Option<Vec<PathBuf>>, String> {
+    let mut entries = fs::read_dir(directory)
+        .await
+        .map_err(|error| format!("Failed to inspect prepared updater contents: {error}"))?;
+    let mut installer = None;
+    let mut partial = None;
+    let mut markers = Vec::with_capacity(2);
+    while let Some(entry) = entries
+        .next_entry()
+        .await
+        .map_err(|error| format!("Failed to enumerate prepared updater contents: {error}"))?
+    {
+        let filename = entry.file_name();
+        let Some(name) = filename.to_str() else {
+            return Ok(None);
+        };
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path)
+            .await
+            .map_err(|error| format!("Failed to inspect a prepared updater artifact: {error}"))?;
+        if !metadata.is_file() || is_reparse_metadata(&metadata) {
+            return Ok(None);
+        }
+        if markers.len() < 2 && name.ends_with(OWNER_RECORD_SUFFIX) {
+            markers.push(path);
+        } else if installer.is_none() && is_exact_owned_installer_name(name) {
+            installer = Some(path);
+        } else if partial.is_none()
+            && metadata.len() <= owner.installer_size
+            && is_owned_partial_installer_name(name)
+        {
+            partial = Some(path);
+        } else {
+            return Ok(None);
+        }
+    }
+
+    let count = usize::from(partial.is_some()) + usize::from(installer.is_some());
+    if markers.len() != count {
+        return Ok(None);
+    }
+    for path in partial.iter().chain(&installer) {
+        let Ok(Some((record_path, record))) = read_owner_record(path).await else {
+            return Ok(None);
+        };
+        if !markers.contains(&record_path)
+            || record.installer_size != owner.installer_size
+            || record.installer_sha256 != owner.installer_sha256
+        {
+            return Ok(None);
+        }
+    }
+    // A valid marker alone cannot establish that a completed installer
+    // has not since been replaced. Partial data has no final digest yet.
+    if let Some(path) = &installer {
+        let Ok(Some(_verified)) =
+            open_verified_installer(path, owner.installer_size, &owner.installer_sha256).await
+        else {
+            return Ok(None);
+        };
+    }
+    Ok(Some(
+        partial
+            .into_iter()
+            .chain(installer)
+            .chain(markers)
+            .collect(),
+    ))
 }
 
 pub(super) async fn cleanup_owned_old_installers(
@@ -474,26 +495,14 @@ pub(super) fn open_verified_installer_sync(
     let path_metadata = std::fs::symlink_metadata(path)
         .map_err(|error| format!("Failed to inspect an existing updater artifact: {error}"))?;
     if !path_metadata.is_file()
-        || is_reparse_or_symlink(path)?
+        || is_reparse_metadata(&path_metadata)
         || path_metadata.len() != expected_size
         || path_metadata.len() > INSTALLER_LIMIT
     {
         return Ok(None);
     }
 
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        const FILE_SHARE_READ: u32 = 0x00000001;
-        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x00200000;
-        options
-            .share_mode(FILE_SHARE_READ)
-            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
-    }
-    let mut file = options
-        .open(path)
+    let mut file = open_for_verification(path)
         .map_err(|error| format!("Failed to open an existing updater artifact: {error}"))?;
 
     ensure_no_reparse_components(path)?;
@@ -503,7 +512,7 @@ pub(super) fn open_verified_installer_sync(
     if !opened_metadata.is_file()
         || opened_metadata.len() != expected_size
         || opened_metadata.len() > INSTALLER_LIMIT
-        || opened_file_is_reparse(&opened_metadata)
+        || is_reparse_metadata(&opened_metadata)
     {
         return Ok(None);
     }
@@ -523,7 +532,7 @@ pub(super) fn open_verified_installer_sync(
         .metadata()
         .map_err(|error| format!("Failed to re-inspect the opened updater artifact: {error}"))?;
     if final_metadata.len() != expected_size
-        || opened_file_is_reparse(&final_metadata)
+        || is_reparse_metadata(&final_metadata)
         || format!("{:x}", hasher.finalize()) != expected_sha256
     {
         return Ok(None);

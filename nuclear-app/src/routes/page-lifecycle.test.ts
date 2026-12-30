@@ -105,7 +105,9 @@ describe('page lifecycle ownership', () => {
       return commandResult(command);
     });
     const view = render(Page);
-    await waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith('check_downloader_runtime'));
+    await waitFor(() =>
+      expect(ipc.invoke).toHaveBeenCalledWith('check_downloader_runtime', { startup: true })
+    );
     const add = view.getByRole('button', { name: 'Add link' }) as HTMLButtonElement;
     expect(add.disabled).toBe(true);
     handlers.get('app-state-resync-required')!({ payload: { latestSequence: 0 } });
@@ -119,11 +121,13 @@ describe('page lifecycle ownership', () => {
       return vi.fn();
     });
     const view = render(Page);
-    await waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith('check_downloader_runtime'));
+    await waitFor(() =>
+      expect(ipc.invoke).toHaveBeenCalledWith('check_downloader_runtime', { startup: true })
+    );
     expect((view.getByRole('button', { name: 'Add link' }) as HTMLButtonElement).disabled).toBe(
       true
     );
-    expect(view.container.querySelector('.notification-dot')).not.toBeNull();
+    await waitFor(() => expect(view.container.querySelector('.notification-dot')).not.toBeNull());
     view.unmount();
   });
 
@@ -138,7 +142,7 @@ describe('page lifecycle ownership', () => {
         false
       )
     );
-    expect(view.container.querySelector('.notification-dot')).not.toBeNull();
+    await waitFor(() => expect(view.container.querySelector('.notification-dot')).not.toBeNull());
     view.unmount();
   });
 
@@ -151,6 +155,9 @@ describe('page lifecycle ownership', () => {
     const view = render(Page);
     const add = view.getByRole('button', { name: 'Add link' }) as HTMLButtonElement;
     await waitFor(() => expect(add.disabled).toBe(false));
+    await waitFor(() =>
+      expect(ipc.invoke).toHaveBeenCalledWith('check_downloader_runtime', { startup: true })
+    );
     let fail = true;
     ipc.invoke.mockImplementation(async (command) => {
       if (command === 'get_app_snapshot' && fail) throw new Error('temporary state failure');
@@ -193,14 +200,15 @@ describe('page lifecycle ownership', () => {
       for (const event of eventNames) {
         const callIndex = eventNames.indexOf(event);
         const heldIndex = eventNames.indexOf(heldEvent);
-        expect(ipc.listen.mock.calls.some(([name]) => name === event)).toBe(callIndex <= heldIndex);
-        expect(unlisteners.get(event)).toHaveBeenCalledTimes(callIndex <= heldIndex ? 1 : 0);
+        const installed = heldIndex >= 2 || callIndex <= heldIndex;
+        expect(ipc.listen.mock.calls.some(([name]) => name === event)).toBe(installed);
+        expect(unlisteners.get(event)).toHaveBeenCalledTimes(installed ? 1 : 0);
       }
       expect(
         ipc.invoke.mock.calls.some(([command]) =>
           ['default_download_dir', 'check_downloader_runtime', 'check_app_update'].includes(command)
         )
-      ).toBe(false);
+      ).toBe(eventNames.indexOf(heldEvent) >= 2);
       expect(ipc.invoke.mock.calls.some(([command]) => command === 'cancel_operation')).toBe(false);
       expect(ipc.invoke.mock.calls.some(([command]) => command === 'dismiss_operation')).toBe(
         false
@@ -278,6 +286,47 @@ describe('page lifecycle ownership', () => {
       expect(ipc.invoke.mock.calls.some(([command]) => command === 'dismiss_operation')).toBe(
         false
       );
+    }
+  );
+
+  it.each(['resume', 'cancel', 'failure', 'close'])(
+    'accepts a first link while tools are starting: %s',
+    async (action) => {
+      let release!: (result: unknown) => void;
+      const gate = new Promise((resolve) => {
+        release = resolve;
+      });
+      ipc.invoke.mockImplementation(async (command) => {
+        if (command === 'check_downloader_runtime') return gate;
+        if (command === 'begin_inspection') return { operationId: 'first' };
+        return commandResult(command);
+      });
+      const view = render(Page);
+      const input = view.getByLabelText('Video or playlist URL') as HTMLInputElement;
+      expect(document.activeElement).toBe(input);
+      expect(input.disabled).toBe(false);
+      await fireEvent.input(input, { target: { value: 'https://example.com/first' } });
+      await fireEvent.submit(input.form!);
+      await fireEvent.submit(input.form!);
+      await waitFor(() => expect(view.getByText('Starting…')).toBeTruthy());
+      const starts = () => ipc.invoke.mock.calls.filter(([name]) => name === 'begin_inspection');
+      expect(starts()).toHaveLength(0);
+      if (action === 'cancel') await fireEvent.click(view.getByText('Cancel'));
+      if (action === 'close') view.unmount();
+      release(
+        action === 'failure'
+          ? { state: 'repair_required' }
+          : commandResult('check_downloader_runtime')
+      );
+      if (action === 'resume') await waitFor(() => expect(starts()).toHaveLength(1));
+      if (action === 'failure' || action === 'cancel')
+        await waitFor(() => expect(input.disabled).toBe(false));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(starts()).toHaveLength(action === 'resume' ? 1 : 0);
+      if (action !== 'close') {
+        expect(input.value).toBe('https://example.com/first');
+        view.unmount();
+      }
     }
   );
 

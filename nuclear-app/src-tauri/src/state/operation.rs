@@ -1,22 +1,23 @@
-use super::data::SharedRecord;
 use super::reducers::{
-    apply_operation_transition, ensure_operation_capacity, next_delta, next_operation_delta,
-    queue_state_for_operation, truncate_display_field,
+    ensure_operation_capacity, next_delta, next_operation_delta, next_queue_item_delta,
+    queue_operation, truncate_display_field,
 };
+use super::transition::{queue_state_for_operation, Transition};
 use super::{StateStore, MAX_ACTIVE_OPERATIONS};
 use crate::app_error::AppError;
 use crate::journal::now_ms;
 use crate::models::{
     DownloadProgress, OperationKind, OperationSnapshot, OperationState, RuntimeReadiness,
-    StateDelta, StateDeltaValue, APP_SCHEMA_VERSION,
+    StateDelta, StateDeltaValue,
 };
+use crate::outbox::DeltaBatch;
 
 impl StateStore {
     pub async fn begin_operation(
         &self,
         kind: OperationKind,
         queue_item_id: Option<String>,
-    ) -> Result<(OperationSnapshot, Vec<StateDelta>), AppError> {
+    ) -> Result<(OperationSnapshot, DeltaBatch), AppError> {
         self.begin_operation_with_limit(kind, queue_item_id, MAX_ACTIVE_OPERATIONS)
             .await
     }
@@ -26,7 +27,7 @@ impl StateStore {
         kind: OperationKind,
         queue_item_id: Option<String>,
         limit: usize,
-    ) -> Result<(OperationSnapshot, Vec<StateDelta>), AppError> {
+    ) -> Result<(OperationSnapshot, DeltaBatch), AppError> {
         let mutation = self.inner.mutation_gate.clone().lock_owned().await;
         let now = now_ms();
         let (mut state, mut deltas, retention_now) = self.durable_candidate()?;
@@ -35,32 +36,11 @@ impl StateStore {
         }
         ensure_operation_capacity(&state, 1, limit)?;
         let id = uuid::Uuid::new_v4().to_string();
-        let operation = OperationSnapshot {
-            schema_version: APP_SCHEMA_VERSION,
-            id: id.clone(),
-            queue_item_id,
-            kind,
-            state: OperationState::Queued,
-            progress: 0.0,
-            phase: None,
-            sequence: 0,
-            created_at_ms: now,
-            updated_at_ms: now,
-            finished_at_ms: None,
-            error: None,
-            inspection_result: None,
-            published_output: None,
-            intended_terminal_outcome: None,
-            playlist_admission: None,
-            correlation_id: uuid::Uuid::new_v4().to_string(),
-        };
-        state.operation_order.push(id.clone());
-        state.operations.insert(id, operation.clone().into());
-        let delta = next_operation_delta(&mut state, operation.clone());
-        deltas.push(delta);
-        self.commit_candidate(state, mutation, retention_now, deltas.clone())
+        let operation = queue_operation(&mut state, &mut deltas, id, kind, queue_item_id, now);
+        let deltas = self
+            .commit_candidate(state, mutation, retention_now, deltas)
             .await?;
-        Ok((operation, deltas))
+        Ok((operation.as_ref().clone(), deltas))
     }
 
     pub async fn set_operation_state(
@@ -68,24 +48,17 @@ impl StateStore {
         id: &str,
         operation_state: OperationState,
         error: Option<AppError>,
-    ) -> Result<Vec<StateDelta>, AppError> {
+    ) -> Result<DeltaBatch, AppError> {
         if operation_state.is_terminal() {
             return self.finalize_operation(id, operation_state, error).await;
         }
         let _mutation = self.inner.mutation_gate.lock().await;
         let mut state = self.lock()?;
-        let deltas = apply_operation_transition(
-            &mut state,
-            id,
-            operation_state,
-            error,
-            None,
-            None,
-            now_ms(),
-        )?;
+        let mut deltas = Vec::with_capacity(2);
+        Transition::new(operation_state, error).apply(&mut state, &mut deltas, id, now_ms())?;
         let latest_sequence = state.sequence;
         drop(state);
-        self.inner.outbox.enqueue(deltas.clone(), latest_sequence);
+        let deltas = self.inner.outbox.enqueue(deltas, latest_sequence);
         self.inner.operation_notify.notify_waiters();
         Ok(deltas)
     }
@@ -104,7 +77,8 @@ impl StateStore {
         take_pending: bool,
     ) -> Result<(StateDelta, bool), AppError> {
         let _mutation = self.inner.mutation_gate.lock().await;
-        let mut state = self.lock()?;
+        let mut guard = self.lock()?;
+        let state = &mut *guard;
         let operation = state
             .operations
             .get_mut(id)
@@ -118,80 +92,95 @@ impl StateStore {
         operation.state = OperationState::Cancelling;
         operation.updated_at_ms = now_ms();
         operation.error = None;
-        let operation = operation.snapshot();
-        let pending = take_pending && super::pending::remove_operation(&mut state, id);
-        let delta = next_operation_delta(&mut state, operation);
+        let delta = next_operation_delta(&mut state.sequence, operation);
+        // An active drain owns the whole pending list, including any row
+        // a concurrent single cancellation also wants to finalize.
+        let pending =
+            take_pending && !state.draining && super::pending::remove_operation(state, id);
         let latest_sequence = state.sequence;
-        drop(state);
+        drop(guard);
         self.inner
             .outbox
             .enqueue(vec![delta.clone()], latest_sequence);
         Ok((delta, pending))
     }
 
+    /// Returns true only after the accepted report is visible to snapshot
+    /// readers and its authoritative deltas have entered the outbox.
     pub async fn apply_download_progress(
         &self,
-        operation_id: &str,
         progress: &DownloadProgress,
-    ) -> Result<Option<Vec<StateDelta>>, AppError> {
-        if matches!(
-            progress.status.as_str(),
-            "completed" | "cancelled" | "error"
-        ) {
-            return Err(AppError::new(
-                "terminal_progress_requires_finalization",
-                "Terminal download progress must use the durable finalization path.",
-            ));
-        }
-        let operation_state = if progress.status == "queued" {
-            OperationState::Queued
-        } else {
-            OperationState::Running
-        };
-        let _mutation = self.inner.mutation_gate.lock().await;
-        let now = now_ms();
-        let mut state = self.lock()?;
-        let queue_item_id = {
-            let Some(operation) = state.operations.get_mut(operation_id) else {
-                return Ok(None);
-            };
-            if operation.state.is_terminal() || operation.state == OperationState::Cancelling {
-                return Ok(None);
-            }
-            operation.state = operation_state;
-            operation.progress = progress.progress.clamp(0.0, 100.0);
-            operation.phase = progress.phase.clone();
-            if let Some(phase) = &mut operation.phase {
-                truncate_display_field(phase);
-            }
-            operation.error = None;
-            operation.updated_at_ms = now;
-            operation.queue_item_id.clone()
-        };
-        let operation = state
-            .operations
-            .get(operation_id)
-            .map(SharedRecord::snapshot)
-            .unwrap();
-        let mut deltas = vec![next_operation_delta(&mut state, operation)];
-        if let Some(queue_item_id) = queue_item_id {
-            if let Some(item) = state.queue.get_mut(&queue_item_id) {
-                item.state = queue_state_for_operation(operation_state);
-                item.updated_at_ms = now;
-                let item = item.snapshot();
-                deltas.push(next_delta(
-                    &mut state,
-                    StateDeltaValue::QueueItemUpserted(item),
+    ) -> Result<bool, AppError> {
+        let operation_state = match progress.status.as_str() {
+            "queued" => OperationState::Queued,
+            "downloading" | "postprocessing" => OperationState::Running,
+            "completed" | "cancelled" | "error" => {
+                return Err(AppError::new(
+                    "terminal_progress_requires_finalization",
+                    "Terminal download progress must use the durable finalization path.",
                 ));
             }
+            _ => return Ok(false),
+        };
+        if [
+            Some(progress.progress),
+            progress.download_progress,
+            progress.conversion_progress,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|percent| !(0.0..=100.0).contains(&percent))
+        {
+            return Ok(false);
+        }
+        let _mutation = self.inner.mutation_gate.lock().await;
+        let mut guard = self.lock()?;
+        let state = &mut *guard;
+        let Some(operation) = state.operations.get_mut(&progress.download_id) else {
+            return Ok(false);
+        };
+        if operation.kind != OperationKind::Download
+            || operation.state.is_terminal()
+            || operation.state == OperationState::Cancelling
+            || (operation_state == OperationState::Queued
+                && operation.state != OperationState::Queued)
+        {
+            return Ok(false);
+        }
+        let item = match operation.queue_item_id.as_deref() {
+            Some(id) => match state.queue.get_mut(id) {
+                Some(item) if item.latest_operation_id.as_ref() == Some(&progress.download_id) => {
+                    Some(item)
+                }
+                _ => return Ok(false),
+            },
+            None => None,
+        };
+        let now = now_ms();
+        operation.state = operation_state;
+        operation.progress = progress.progress;
+        operation.phase.clone_from(&progress.phase);
+        if let Some(phase) = &mut operation.phase {
+            truncate_display_field(phase);
+        }
+        operation.error = None;
+        operation.updated_at_ms = now;
+        let mut deltas = vec![next_operation_delta(&mut state.sequence, operation)];
+        // Progress and phase belong to the operation. A running queue row
+        // stays immutable across ticks until its actual state changes.
+        let row_state = queue_state_for_operation(operation_state);
+        if let Some(item) = item.filter(|item| item.state != row_state) {
+            item.state = row_state;
+            item.updated_at_ms = now;
+            deltas.push(next_queue_item_delta(&mut state.sequence, item));
         }
         let latest_sequence = state.sequence;
-        drop(state);
-        self.inner.outbox.enqueue(deltas.clone(), latest_sequence);
-        Ok(Some(deltas))
+        drop(guard);
+        self.inner.outbox.enqueue(deltas, latest_sequence);
+        Ok(true)
     }
 
-    pub async fn dismiss_operation(&self, id: &str) -> Result<Vec<StateDelta>, AppError> {
+    pub async fn dismiss_operation(&self, id: &str) -> Result<DeltaBatch, AppError> {
         let mutation = self.inner.mutation_gate.clone().lock_owned().await;
         let (mut state, mut deltas, retention_now) = self.durable_candidate()?;
         let operation = state
@@ -204,33 +193,20 @@ impl StateStore {
                 "An active operation cannot be dismissed.",
             ));
         }
-        state.operations.remove(id);
-        state.operation_order.retain(|candidate| candidate != id);
+        state.operations.shift_remove(id);
         deltas.push(next_delta(
             &mut state,
             StateDeltaValue::OperationRemoved(id.to_string()),
         ));
-        let affected_items = state
-            .queue
-            .iter()
-            .filter_map(|(item_id, item)| {
-                (item.latest_operation_id.as_deref() == Some(id)).then_some(item_id.clone())
-            })
-            .collect::<Vec<_>>();
-        for item_id in affected_items {
-            if let Some(item) = state.queue.get_mut(&item_id) {
+        for item in state.queue.values_mut() {
+            if item.latest_operation_id.as_deref() == Some(id) {
                 item.latest_operation_id = None;
                 item.updated_at_ms = now_ms();
-                let item = item.snapshot();
-                deltas.push(next_delta(
-                    &mut state,
-                    StateDeltaValue::QueueItemUpserted(item),
-                ));
+                deltas.push(next_queue_item_delta(&mut state.sequence, item));
             }
         }
-        self.commit_candidate(state, mutation, retention_now, deltas.clone())
-            .await?;
-        Ok(deltas)
+        self.commit_candidate(state, mutation, retention_now, deltas)
+            .await
     }
 
     pub async fn wait_for_terminal(
@@ -241,14 +217,15 @@ impl StateStore {
         let deadline = tokio::time::Instant::now() + timeout;
         loop {
             let notified = self.inner.operation_notify.notified();
-            let operation = self
-                .lock()?
-                .operations
-                .get(operation_id)
-                .map(SharedRecord::snapshot)
-                .ok_or_else(|| AppError::not_found("operation"))?;
-            if operation.state.is_terminal() {
-                return Ok(operation);
+            {
+                let state = self.lock()?;
+                let operation = state
+                    .operations
+                    .get(operation_id)
+                    .ok_or_else(|| AppError::not_found("operation"))?;
+                if operation.state.is_terminal() {
+                    return Ok(operation.snapshot());
+                }
             }
             let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
             if remaining.is_zero() || tokio::time::timeout(remaining, notified).await.is_err() {
@@ -280,19 +257,26 @@ impl StateStore {
         Ok(delta)
     }
 
-    pub fn operation_state(&self, operation_id: &str) -> Option<OperationState> {
-        self.lock()
-            .ok()?
+    pub(crate) fn operation_status(
+        &self,
+        id: &str,
+    ) -> Result<Option<(OperationKind, OperationState)>, AppError> {
+        Ok(self
+            .lock()?
             .operations
-            .get(operation_id)
-            .map(|operation| operation.state)
+            .get(id)
+            .map(|op| (op.kind, op.state)))
+    }
+
+    pub fn operation_state(&self, operation_id: &str) -> Option<OperationState> {
+        self.operation_status(operation_id)
+            .ok()?
+            .map(|(_, state)| state)
     }
 
     pub fn operation_kind(&self, operation_id: &str) -> Option<OperationKind> {
-        self.lock()
+        self.operation_status(operation_id)
             .ok()?
-            .operations
-            .get(operation_id)
-            .map(|operation| operation.kind)
+            .map(|(kind, _)| kind)
     }
 }

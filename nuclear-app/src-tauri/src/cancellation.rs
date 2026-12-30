@@ -5,7 +5,9 @@ use crate::notifications::DownloadProgressSink;
 use crate::state::StateStore;
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
+use std::sync::Mutex;
 use std::time::Duration;
+use tokio::sync::watch;
 
 pub(crate) const CANCELLATION_WAIT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -78,7 +80,13 @@ async fn complete_drain(cleanup: &DrainCleanup) -> Result<CancelAllResult, AppEr
         });
     }
     store.set_maintenance(true, true).await?;
+    let pending_ids = store.pending_operation_ids();
+    let pending: std::collections::HashSet<_> = pending_ids.iter().collect();
     for operation_id in manager.active_ids().await {
+        // Unclaimed work goes straight to the durable cancellation batch.
+        if pending.contains(&operation_id) {
+            continue;
+        }
         match store.request_cancellation(&operation_id).await {
             Ok(_) => {}
             Err(_)
@@ -96,24 +104,26 @@ async fn complete_drain(cleanup: &DrainCleanup) -> Result<CancelAllResult, AppEr
     // Admission and worker claims are closed for this drain generation. Keep
     // each pending ID until both finalization and deregistration have completed,
     // so an unwind can repeat cleanup without losing ownership of a pending job.
-    let pending_ids = store.pending_operation_ids();
     crate::services::preparation::finalize_pending_cancellations(
         store,
         &pending_ids,
         publish_progress,
     )
     .await?;
-    for operation_id in pending_ids {
-        manager.finish(&operation_id).await;
-        store.cancel_pending(&operation_id).await;
-    }
+    crate::lifecycle_cleanup::release_pending_jobs(store, manager, &pending_ids).await?;
     match manager.wait_for_drain(*ticket).await {
         DrainCompletion::Idle => {
             store.set_maintenance(false, false).await?;
             let resumed = manager.resume_after_drain(*ticket).await;
             Ok(CancelAllResult {
                 idle: resumed,
-                remaining_operation_ids: manager.active_ids().await,
+                // A successful resume atomically observed an empty generation.
+                // Work admitted after that point belongs to a new request.
+                remaining_operation_ids: if resumed {
+                    Vec::new()
+                } else {
+                    manager.active_ids().await
+                },
             })
         }
         DrainCompletion::SupersededByShutdown => Ok(CancelAllResult {
@@ -123,51 +133,83 @@ async fn complete_drain(cleanup: &DrainCleanup) -> Result<CancelAllResult, AppEr
     }
 }
 
-pub(crate) async fn cancel_all(
-    store: StateStore,
-    manager: DownloadManager,
-    publish_progress: DownloadProgressSink,
-) -> Result<CancelAllResult, AppError> {
-    let (sender, receiver) = tokio::sync::oneshot::channel();
-    let task_manager = manager.clone();
-    manager.spawn_tracked(TrackedTaskKind::Drain, async move {
-        let result = AssertUnwindSafe(async {
-            task_manager.wait_for_startup().await?;
-            let ticket = task_manager.begin_cancel_all().await?;
-            DrainGuard(Some(DrainCleanup {
-                manager: task_manager,
-                store: store.clone(),
-                publish_progress,
-                ticket,
-            }))
-            .finish()
+type DrainResult = Result<CancelAllResult, AppError>;
+type DrainResponse = watch::Receiver<Option<DrainResult>>;
+
+#[derive(Default)]
+pub(crate) struct CancellationRequests {
+    active: Mutex<Option<DrainResponse>>,
+}
+
+impl CancellationRequests {
+    pub(crate) async fn cancel_all(
+        &self,
+        store: StateStore,
+        manager: DownloadManager,
+        publish_progress: DownloadProgressSink,
+    ) -> DrainResult {
+        let mut response = self.subscribe(store, &manager, publish_progress)?;
+        match tokio::time::timeout(CANCELLATION_WAIT_TIMEOUT, response.changed()).await {
+            Ok(_) => response.borrow().clone().unwrap_or_else(|| {
+                Err(AppError::internal(
+                    "The cancellation result was unavailable.",
+                ))
+            }),
+            Err(_) => Ok(CancelAllResult {
+                idle: false,
+                remaining_operation_ids: manager.active_ids().await,
+            }),
+        }
+    }
+
+    fn subscribe(
+        &self,
+        store: StateStore,
+        manager: &DownloadManager,
+        publish_progress: DownloadProgressSink,
+    ) -> Result<DrainResponse, AppError> {
+        // Share only the result, never the drain ticket. The retained receiver
+        // stays at version zero. A sent value or a closed channel is finished.
+        let mut active = self.active.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(response) = active.as_ref() {
+            if matches!(response.has_changed(), Ok(false)) {
+                return Ok(response.clone());
+            }
+        }
+        let (sender, response) = watch::channel(None);
+        let task_manager = manager.clone();
+        manager.spawn_tracked(TrackedTaskKind::Drain, async move {
+            let result = AssertUnwindSafe(async {
+                task_manager.wait_for_startup().await?;
+                let ticket = task_manager.begin_cancel_all().await?;
+                DrainGuard(Some(DrainCleanup {
+                    manager: task_manager,
+                    store: store.clone(),
+                    publish_progress,
+                    ticket,
+                }))
+                .finish()
+                .await
+            })
+            .catch_unwind()
             .await
-        })
-        .catch_unwind()
-        .await
-        .unwrap_or_else(|_| {
-            Err(AppError::internal(
-                "The cancellation task stopped unexpectedly; cleanup continues.",
-            ))
-        });
-        if let Err(error) = &result {
-            store.diagnostics().log(
-                "error",
-                "cancel_all_drain_failed",
-                &error.correlation_id,
-                &error.summary,
-            );
-        }
-        let _ = sender.send(result);
-    })?;
-    match tokio::time::timeout(CANCELLATION_WAIT_TIMEOUT, receiver).await {
-        Ok(result) => {
-            result.map_err(|_| AppError::internal("The cancellation result was unavailable."))?
-        }
-        Err(_) => Ok(CancelAllResult {
-            idle: false,
-            remaining_operation_ids: manager.active_ids().await,
-        }),
+            .unwrap_or_else(|_| {
+                Err(AppError::internal(
+                    "The cancellation task stopped unexpectedly; cleanup continues.",
+                ))
+            });
+            if let Err(error) = &result {
+                store.diagnostics().log(
+                    "error",
+                    "cancel_all_drain_failed",
+                    &error.correlation_id,
+                    &error.summary,
+                );
+            }
+            let _ = sender.send(Some(result));
+        })?;
+        *active = Some(response.clone());
+        Ok(response)
     }
 }
 

@@ -6,13 +6,13 @@ use std::sync::Arc;
 use ts_rs::TS;
 
 mod playlist;
-#[cfg(test)]
-pub use playlist::PlaylistAdmissionInput;
+mod shared_record;
 pub use playlist::{
     inspection_settings_fingerprint, AddQueueItemInput, AddQueueItemResult, MediaSelection,
-    PlaylistAdmissionKind, PlaylistAdmissionReceipt, PlaylistAdmissionResult, PlaylistEntry,
-    PlaylistInfo, QueuePreparation, UrlInspection,
+    PlaylistAdmissionInput, PlaylistAdmissionKind, PlaylistAdmissionReceipt,
+    PlaylistAdmissionResult, PlaylistEntry, PlaylistInfo, QueuePreparation, UrlInspection,
 };
+pub(crate) use shared_record::SharedRecord;
 
 pub const APP_SCHEMA_VERSION: u32 = 1;
 
@@ -380,8 +380,8 @@ pub struct OperationSnapshot {
 #[ts(export, export_to = "../../src/lib/bindings/")]
 pub struct AppSnapshot {
     pub schema_version: u32,
-    pub queue: Vec<QueueItemRecord>,
-    pub operations: Vec<OperationSnapshot>,
+    pub queue: Vec<Arc<QueueItemRecord>>,
+    pub operations: Vec<Arc<OperationSnapshot>>,
     pub runtime_readiness: RuntimeReadiness,
     pub maintenance_active: bool,
     pub draining: bool,
@@ -403,9 +403,9 @@ pub struct AppStateResyncRequired {
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 #[ts(export, export_to = "../../src/lib/bindings/")]
 pub enum StateDeltaValue {
-    QueueItemUpserted(QueueItemRecord),
+    QueueItemUpserted(Arc<QueueItemRecord>),
     QueueItemsRemoved(Vec<String>),
-    OperationUpserted(OperationSnapshot),
+    OperationUpserted(Arc<OperationSnapshot>),
     OperationRemoved(String),
     RuntimeReadinessChanged(RuntimeReadiness),
     MaintenanceChanged { active: bool, draining: bool },

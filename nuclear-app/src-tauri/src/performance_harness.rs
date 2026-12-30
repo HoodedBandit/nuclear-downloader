@@ -383,7 +383,7 @@ fn seed_journal(path: &Path, queue: Vec<QueueItemRecord>) {
         .save(&PersistentJournal {
             schema_version: APP_SCHEMA_VERSION,
             revision: 1,
-            queue,
+            queue: queue.into_iter().map(Into::into).collect(),
             operations: Vec::new(),
             pending_app_update: None,
         })
@@ -449,7 +449,7 @@ fn measure_journal_saves(path: &Path, queue: Vec<QueueItemRecord>) -> Vec<std::t
     let (store, mut journal, quarantine) =
         JournalStore::open(path.to_path_buf()).expect("open isolated journal benchmark");
     assert!(quarantine.is_none());
-    journal.queue = queue;
+    journal.queue = queue.into_iter().map(Into::into).collect();
     let mut latencies = Vec::with_capacity(JOURNAL_SAMPLES);
     for sample in 0..(WARMUP_SAMPLES + JOURNAL_SAMPLES) {
         journal.revision = journal.revision.saturating_add(1);

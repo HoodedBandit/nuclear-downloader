@@ -16,6 +16,27 @@ pub(crate) fn focus_primary_window(app: &AppHandle) {
     }
 }
 
+pub(crate) fn reveal_file(path: &std::path::Path) -> Result<(), AppError> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // The destination comes from an authoritative completed operation, never a renderer path.
+        std::process::Command::new("explorer.exe")
+            .arg(format!("/select,{}", path.display()))
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|_| AppError::internal("Could not show the downloaded file in Explorer."))?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Err(AppError::internal(
+            "Showing downloaded files is available on Windows.",
+        ))
+    }
+}
+
 fn record_event_delivery_failure(diagnostics: &Diagnostics, event: &str, error: &str) {
     diagnostics.log(
         "error",
@@ -97,7 +118,9 @@ pub(crate) fn spawn_state_events(
             match publication {
                 // One authoritative snapshot for large atomic edits avoids many
                 // IPC round trips and transient half-applied playlist states.
-                StatePublication::Deltas(deltas) if deltas.len() >= 64 => {
+                StatePublication::Deltas(deltas)
+                    if deltas.len() >= crate::notifications::SNAPSHOT_THRESHOLD_DELTAS =>
+                {
                     let required = crate::models::AppStateResyncRequired {
                         latest_sequence: deltas.last().expect("large batch").sequence,
                     };

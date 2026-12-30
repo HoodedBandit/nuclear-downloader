@@ -1,8 +1,8 @@
-use super::staging::is_reparse_metadata;
+use crate::bounded_read::{read_bounded, BoundedReadError};
 use crate::downloader::command_args::FINAL_OUTPUT_RECORD_NAME;
+use crate::file_checks::is_reparse_metadata;
 use crate::models::MediaSelection;
 use serde::Deserialize;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 pub(super) const MAX_FINAL_OUTPUT_RECORD_BYTES: u64 = 64 * 1024;
@@ -33,20 +33,33 @@ pub(super) fn final_output_record_path(staging_dir: &Path) -> PathBuf {
     staging_dir.join(FINAL_OUTPUT_RECORD_NAME)
 }
 
-fn validate_staged_file(path: &Path, staging_dir: &Path) -> Result<PathBuf, String> {
-    let reported_metadata = std::fs::symlink_metadata(path)
-        .map_err(|error| format!("Failed to inspect reported output: {error}"))?;
-    if !reported_metadata.file_type().is_file() || reported_metadata.file_type().is_symlink() {
-        return Err("Downloader output was not a regular non-reparse file.".to_string());
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        if reported_metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return Err("Downloader output was a reparse point.".to_string());
+impl StagedOutputError {
+    fn invalid_record(message: impl Into<String>) -> Self {
+        Self {
+            code: "staging_output_record_invalid",
+            message: message.into(),
         }
     }
+
+    fn invalid_path(message: String) -> Self {
+        Self {
+            code: "path_escape",
+            message,
+        }
+    }
+}
+
+fn require_regular_media(path: &Path, label: &str) -> Result<(), String> {
+    let metadata = std::fs::symlink_metadata(path)
+        .map_err(|error| format!("Failed to inspect {label} output: {error}"))?;
+    if !metadata.is_file() || is_reparse_metadata(&metadata) {
+        return Err("Downloader output was not a regular non-reparse file.".into());
+    }
+    Ok(())
+}
+
+fn validate_staged_file(path: &Path, staging_dir: &Path) -> Result<PathBuf, String> {
+    require_regular_media(path, "reported")?;
     let canonical_stage = staging_dir
         .canonicalize()
         .map_err(|error| format!("Failed to resolve staging folder: {error}"))?;
@@ -54,21 +67,9 @@ fn validate_staged_file(path: &Path, staging_dir: &Path) -> Result<PathBuf, Stri
         .canonicalize()
         .map_err(|error| format!("Failed to resolve staged output: {error}"))?;
     if canonical_path == canonical_stage || !canonical_path.starts_with(&canonical_stage) {
-        return Err("Downloader reported a path outside its staging folder.".to_string());
+        return Err("Downloader reported a path outside its staging folder.".into());
     }
-    let metadata = std::fs::symlink_metadata(&canonical_path)
-        .map_err(|error| format!("Failed to inspect staged output: {error}"))?;
-    if !metadata.file_type().is_file() || metadata.file_type().is_symlink() {
-        return Err("Downloader output was not a regular non-reparse file.".to_string());
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return Err("Downloader output was a reparse point.".to_string());
-        }
-    }
+    require_regular_media(&canonical_path, "staged")?;
     Ok(canonical_path)
 }
 
@@ -88,18 +89,16 @@ pub(in crate::downloader) fn resolve_staged_output(
         ),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             if selection.is_some() || expected_media_id.is_some() {
-                Err(StagedOutputError {
-                    code: "staging_output_record_invalid",
-                    message: "Media completed without an output identity record.".to_string(),
-                })
+                Err(StagedOutputError::invalid_record(
+                    "Media completed without an output identity record.",
+                ))
             } else {
                 resolve_unambiguous_fallback(staging_dir)
             }
         }
-        Err(error) => Err(StagedOutputError {
-            code: "staging_output_record_invalid",
-            message: format!("Failed to inspect downloader output record: {error}"),
-        }),
+        Err(error) => Err(StagedOutputError::invalid_record(format!(
+            "Failed to inspect downloader output record: {error}"
+        ))),
     }
 }
 
@@ -110,117 +109,82 @@ pub(super) fn resolve_recorded_output(
     selection: Option<&MediaSelection>,
     expected_media_id: Option<&str>,
 ) -> Result<PathBuf, StagedOutputError> {
-    if !metadata.file_type().is_file()
-        || metadata.file_type().is_symlink()
-        || is_reparse_metadata(metadata)
-    {
-        return Err(StagedOutputError {
-            code: "staging_output_record_invalid",
-            message: "Downloader output record was not a regular non-reparse file.".to_string(),
-        });
+    let bytes =
+        read_output_record(record_path, metadata).map_err(StagedOutputError::invalid_record)?;
+    let record = parse_output_record(&bytes).map_err(StagedOutputError::invalid_record)?;
+    validate_output_identity(&record, selection, expected_media_id)?;
+    validate_staged_file(Path::new(&record.filepath), staging_dir)
+        .map_err(StagedOutputError::invalid_path)
+}
+
+fn validate_record_metadata(metadata: &std::fs::Metadata) -> Result<(), String> {
+    if !metadata.is_file() || is_reparse_metadata(metadata) {
+        return Err("Downloader output record was not a regular non-reparse file.".into());
     }
     if metadata.len() > MAX_FINAL_OUTPUT_RECORD_BYTES {
-        return Err(StagedOutputError {
-            code: "staging_output_record_invalid",
-            message: format!(
-                "Downloader output record exceeded the {MAX_FINAL_OUTPUT_RECORD_BYTES}-byte limit."
-            ),
-        });
+        return Err(record_size_error());
     }
+    Ok(())
+}
 
+fn record_size_error() -> String {
+    format!("Downloader output record exceeded the {MAX_FINAL_OUTPUT_RECORD_BYTES}-byte limit.")
+}
+
+fn read_output_record(path: &Path, metadata: &std::fs::Metadata) -> Result<Vec<u8>, String> {
+    validate_record_metadata(metadata)?;
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
-        const FILE_SHARE_READ: u32 = 0x0000_0001;
-        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ,
+        };
         options
             .share_mode(FILE_SHARE_READ)
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
-    let mut record_file = options
-        .open(record_path)
-        .map_err(|error| StagedOutputError {
-            code: "staging_output_record_invalid",
-            message: format!("Failed to read downloader output record: {error}"),
-        })?;
-    let opened_metadata = record_file.metadata().map_err(|error| StagedOutputError {
-        code: "staging_output_record_invalid",
-        message: format!("Failed to inspect opened downloader output record: {error}"),
-    })?;
-    if !opened_metadata.is_file()
-        || is_reparse_metadata(&opened_metadata)
-        || opened_metadata.len() > MAX_FINAL_OUTPUT_RECORD_BYTES
-    {
-        return Err(StagedOutputError {
-            code: "staging_output_record_invalid",
-            message: format!(
-                "Downloader output record was not a regular non-reparse file within the {MAX_FINAL_OUTPUT_RECORD_BYTES}-byte limit."
-            ),
-        });
-    }
-    let mut contents = Vec::with_capacity(opened_metadata.len() as usize);
-    (&mut record_file)
-        .take(MAX_FINAL_OUTPUT_RECORD_BYTES + 1)
-        .read_to_end(&mut contents)
-        .map_err(|error| StagedOutputError {
-            code: "staging_output_record_invalid",
-            message: format!("Failed to read downloader output record: {error}"),
-        })?;
+    let mut file = options
+        .open(path)
+        .map_err(|error| format!("Failed to read downloader output record: {error}"))?;
+    let opened = file
+        .metadata()
+        .map_err(|error| format!("Failed to inspect opened downloader output record: {error}"))?;
+    validate_record_metadata(&opened)?;
+    let result = read_bounded(&mut file, MAX_FINAL_OUTPUT_RECORD_BYTES);
     #[cfg(test)]
-    TEST_FINAL_OUTPUT_RECORD_READ_BYTES.with(|bytes| bytes.set(contents.len()));
-    if contents.len() as u64 > MAX_FINAL_OUTPUT_RECORD_BYTES {
-        return Err(StagedOutputError {
-            code: "staging_output_record_invalid",
-            message: format!(
-                "Downloader output record exceeded the {MAX_FINAL_OUTPUT_RECORD_BYTES}-byte limit."
-            ),
-        });
-    }
-    let text = std::str::from_utf8(&contents).map_err(|_| StagedOutputError {
-        code: "staging_output_record_invalid",
-        message: "Downloader output record was not valid UTF-8.".to_string(),
-    })?;
+    TEST_FINAL_OUTPUT_RECORD_READ_BYTES.with(|bytes| {
+        bytes.set(std::io::Seek::stream_position(&mut file).unwrap() as usize);
+    });
+    result.map_err(|error| match error {
+        BoundedReadError::LimitExceeded => record_size_error(),
+        _ => format!("Failed to read downloader output record: {error}"),
+    })
+}
+
+fn parse_output_record(bytes: &[u8]) -> Result<FinalOutputRecord, String> {
+    let text =
+        std::str::from_utf8(bytes).map_err(|_| "Downloader output record was not valid UTF-8.")?;
     let mut records = text.lines().filter(|line| !line.trim().is_empty());
-    let line = records.next().ok_or_else(|| StagedOutputError {
-        code: "staging_output_record_invalid",
-        message: "Downloader output record was empty.".to_string(),
-    })?;
+    let line = records
+        .next()
+        .ok_or("Downloader output record was empty.")?;
     if records.next().is_some() {
-        return Err(StagedOutputError {
-            code: "staging_output_record_invalid",
-            message: "Downloader output record contained multiple entries.".to_string(),
-        });
+        return Err("Downloader output record contained multiple entries.".into());
     }
-    let record: FinalOutputRecord =
-        serde_json::from_str(line).map_err(|error| StagedOutputError {
-            code: "staging_output_record_invalid",
-            message: format!("Downloader output record was malformed: {error}"),
-        })?;
+    let record: FinalOutputRecord = serde_json::from_str(line)
+        .map_err(|error| format!("Downloader output record was malformed: {error}"))?;
     if record.schema_version != 1 {
-        return Err(StagedOutputError {
-            code: "staging_output_record_invalid",
-            message: format!(
-                "Downloader output record used unsupported schema version {}.",
-                record.schema_version
-            ),
-        });
+        return Err(format!(
+            "Downloader output record used unsupported schema version {}.",
+            record.schema_version
+        ));
     }
     if record.filepath.trim().is_empty() {
-        return Err(StagedOutputError {
-            code: "staging_output_record_invalid",
-            message: "Downloader output record did not contain a filepath.".to_string(),
-        });
+        return Err("Downloader output record did not contain a filepath.".into());
     }
-    validate_output_identity(&record, selection, expected_media_id)?;
-
-    validate_staged_file(Path::new(&record.filepath), staging_dir).map_err(|message| {
-        StagedOutputError {
-            code: "path_escape",
-            message,
-        }
-    })
+    Ok(record)
 }
 
 fn validate_output_identity(
@@ -235,7 +199,7 @@ fn validate_output_identity(
         });
     }
     if selection.is_some_and(|selection| {
-        record.id.as_deref() != Some(selection.entry_id.as_str())
+        record.id.as_deref() != Some(crate::downloader::embedded::media_id(selection))
             || record.extractor_key.as_deref() != Some(selection.extractor_key.as_str())
     }) {
         return Err(StagedOutputError {
@@ -251,59 +215,45 @@ fn resolve_unambiguous_fallback(staging_dir: &Path) -> Result<PathBuf, StagedOut
         code: "staging_failed",
         message: format!("Failed to inspect staged downloader output: {error}"),
     })?;
-    let mut candidates = Vec::new();
+    let mut first = None;
+    let mut count = 0usize;
     for entry in entries {
         let entry = entry.map_err(|error| StagedOutputError {
             code: "staging_failed",
             message: format!("Failed to inspect a staged downloader entry: {error}"),
         })?;
         let path = entry.path();
-        let extension = path
-            .extension()
-            .and_then(|extension| extension.to_str())
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        if !matches!(
-            extension.as_str(),
-            "mp4"
-                | "mkv"
-                | "webm"
-                | "mov"
-                | "m4a"
-                | "mp3"
-                | "flac"
-                | "wav"
-                | "aac"
-                | "opus"
-                | "ogg"
-                | "ts"
-        ) {
+        const MEDIA_EXTENSIONS: &[&str] = &[
+            "mp4", "mkv", "webm", "mov", "m4a", "mp3", "flac", "wav", "aac", "opus", "ogg", "ts",
+        ];
+        let Some(extension) = path.extension() else {
+            continue;
+        };
+        if !MEDIA_EXTENSIONS
+            .iter()
+            .any(|ext| extension.eq_ignore_ascii_case(ext))
+        {
             continue;
         }
-        let metadata = std::fs::symlink_metadata(&path).map_err(|error| StagedOutputError {
+        let metadata = entry.metadata().map_err(|error| StagedOutputError {
             code: "staging_failed",
             message: format!("Failed to inspect staged media candidate: {error}"),
         })?;
-        if metadata.file_type().is_file()
-            && !metadata.file_type().is_symlink()
-            && !is_reparse_metadata(&metadata)
-        {
-            candidates.push(path);
+        if metadata.is_file() && !is_reparse_metadata(&metadata) {
+            first.get_or_insert(path);
+            count += 1;
         }
     }
 
-    match candidates.len() {
-        0 => Err(StagedOutputError {
+    match first {
+        None => Err(StagedOutputError {
             code: "staging_failed",
             message: "Download completed but no staged media file was found.".to_string(),
         }),
-        1 => {
-            validate_staged_file(&candidates[0], staging_dir).map_err(|message| StagedOutputError {
-                code: "path_escape",
-                message,
-            })
+        Some(path) if count == 1 => {
+            validate_staged_file(&path, staging_dir).map_err(StagedOutputError::invalid_path)
         }
-        count => Err(StagedOutputError {
+        Some(_) => Err(StagedOutputError {
             code: "staging_output_ambiguous",
             message: format!(
                 "Download completed without an output record and left {count} staged media files."

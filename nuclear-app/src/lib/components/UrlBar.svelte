@@ -7,7 +7,10 @@
     readingLink,
     playlistLoading,
     maintenanceActive,
-    canStartDownloads,
+    canAcceptLink,
+    waitingFor,
+    chooseFolder,
+    folderError,
     urlError,
     runtimeState,
     handleUrlSubmit,
@@ -17,7 +20,10 @@
     readingLink: boolean;
     playlistLoading: boolean;
     maintenanceActive: boolean;
-    canStartDownloads: boolean;
+    canAcceptLink: boolean;
+    waitingFor: 'startup' | 'folder' | null;
+    chooseFolder: () => Promise<void>;
+    folderError: boolean;
     urlError: string;
     runtimeState: RuntimeWorkflowState;
     handleUrlSubmit: (event: SubmitEvent) => void;
@@ -29,7 +35,10 @@
   <label class="sr-only" for="video-url">Video or playlist URL</label>
   <div class="url-input-wrap">
     <Icon name="link" size={22} />
+    <!-- The sole primary entry on launch must retain focus through SvelteKit navigation. -->
+    <!-- svelte-ignore a11y_autofocus -->
     <input
+      autofocus
       id="video-url"
       type="text"
       name="nuclear-source-url"
@@ -45,13 +54,27 @@
       aria-describedby={urlError ? 'url-error' : undefined}
     />
   </div>
-  <button type="submit" class="primary" disabled={!canStartDownloads || playlistLoading}>
-    {#if !readingLink && !playlistLoading}<Icon name="plus" size={17} />{/if}{readingLink
-      ? 'Reading link…'
-      : playlistLoading
-        ? 'Adding…'
-        : 'Add link'}
-  </button>
+  {#if waitingFor === 'folder' && folderError}
+    <button type="button" class="primary" onclick={chooseFolder}>Choose folder</button>
+  {:else}
+    <button
+      type="submit"
+      class="primary"
+      aria-live="polite"
+      disabled={!canAcceptLink || playlistLoading}
+    >
+      {#if !readingLink && !playlistLoading}<Icon name="plus" size={17} />{/if}{waitingFor ===
+      'startup'
+        ? 'Starting…'
+        : waitingFor === 'folder'
+          ? 'Waiting…'
+          : readingLink
+            ? 'Reading link…'
+            : playlistLoading
+              ? 'Adding…'
+              : 'Add link'}
+    </button>
+  {/if}
   {#if readingLink}
     <button type="button" onclick={cancelInspection}>Cancel</button>
   {/if}

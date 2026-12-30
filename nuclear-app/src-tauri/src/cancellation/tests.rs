@@ -88,3 +88,47 @@ async fn abandoned_drain_finalizes_pending_work_before_reopening() {
 async fn abandoned_drain_releases_already_finalized_pending_registration() {
     unwind_drain(true, true).await;
 }
+
+#[tokio::test]
+async fn overlapping_requests_share_one_drain_even_if_the_first_caller_leaves() {
+    let (backend, root) = crate::services::test_support::started_backend("shared-drain").await;
+    let manager = &backend.download_manager;
+    let subscribe = || {
+        backend
+            .cancellations
+            .subscribe(backend.state_store.clone(), manager, Arc::new(|_| {}))
+            .unwrap()
+    };
+    // Pin admission while the first cancellation waits to claim its ticket.
+    let admission = manager.begin_job_admission(1).await.unwrap();
+    let first = subscribe();
+    let mut second = subscribe();
+    assert!(first.same_channel(&second));
+    drop(first);
+    let mut third = subscribe();
+    assert!(second.same_channel(&third));
+    drop(admission);
+    for response in [&mut second, &mut third] {
+        tokio::time::timeout(Duration::from_secs(3), response.changed())
+            .await
+            .unwrap()
+            .unwrap();
+        let value = response.borrow();
+        let result = value.as_ref().unwrap().as_ref().unwrap();
+        assert!(result.idle && result.remaining_operation_ids.is_empty());
+    }
+    let mut next = subscribe();
+    assert!(!next.same_channel(&second));
+    tokio::time::timeout(Duration::from_secs(3), next.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(next.borrow().as_ref().unwrap().as_ref().unwrap().idle);
+    manager.begin_shutdown().await;
+    manager
+        .wait_for_shutdown_tasks(Duration::from_secs(3))
+        .await
+        .unwrap();
+    drop(backend);
+    std::fs::remove_dir_all(root).unwrap();
+}

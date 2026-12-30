@@ -1,113 +1,26 @@
-use super::data::{SharedRecord, StateData};
-use super::preparation::{apply_prepared_video, validated_preparation_video};
+use super::data::StateData;
 use crate::app_error::AppError;
-use crate::journal::{now_ms, retained_operation_ids, OperationRetentionMetadata};
+use crate::journal::{now_ms, operation_ids_to_prune};
+use crate::models::SharedRecord;
 use crate::models::{
-    CookieConfig, OperationKind, OperationSnapshot, OperationState, PublishedOutput,
-    QueueItemState, StateDelta, StateDeltaValue, UrlInspection, VideoInfo, APP_SCHEMA_VERSION,
+    CookieConfig, MediaSelection, OperationKind, OperationSnapshot, OperationState,
+    PersistenceHealth, QueueItemRecord, StateDelta, StateDeltaValue, UrlInspection, VideoInfo,
+    APP_SCHEMA_VERSION,
 };
-use std::collections::HashSet;
+use std::ops::Deref;
 use std::sync::Arc;
 
 pub(super) const MAX_UI_FIELD_BYTES: usize = 4 * 1024;
 
-pub(super) fn apply_operation_transition(
-    state: &mut StateData,
-    id: &str,
-    operation_state: OperationState,
-    error: Option<AppError>,
-    inspection_result: Option<Arc<UrlInspection>>,
-    published_output: Option<PublishedOutput>,
-    now: u64,
-) -> Result<Vec<StateDelta>, AppError> {
-    let preparation_video = validated_preparation_video(state, id, inspection_result.as_deref())?;
-    let queue_item_id = {
-        let operation = state
-            .operations
-            .get_mut(id)
-            .ok_or_else(|| AppError::not_found("operation"))?;
-        if operation.state.is_terminal() && operation.state != operation_state {
-            return Err(AppError::new(
-                "invalid_transition",
-                "A terminal operation cannot change state.",
-            ));
-        }
-        let published_completion = operation_state == OperationState::Completed
-            && published_output.is_some()
-            && operation.kind == OperationKind::Download;
-        if operation.state == OperationState::Cancelling
-            && !matches!(
-                operation_state,
-                OperationState::Cancelling | OperationState::Cancelled | OperationState::Failed
-            )
-            && !published_completion
-        {
-            return Err(AppError::new(
-                "invalid_transition",
-                "A cancelling operation cannot be started again.",
-            ));
-        }
-        if inspection_result.is_some() && operation.kind != OperationKind::Inspection {
-            return Err(AppError::new(
-                "invalid_inspection_operation",
-                "Only an inspection operation may store an inspection result.",
-            ));
-        }
-        operation.state = operation_state;
-        operation.updated_at_ms = now;
-        operation.error = error;
-        if let Some(inspection_result) = inspection_result {
-            operation.inspection_result = Some(inspection_result);
-        }
-        if let Some(published_output) = published_output.clone() {
-            operation.published_output = Some(published_output);
-        }
-        if operation_state.is_terminal() {
-            operation.finished_at_ms = Some(now);
-            operation.phase = None;
-            if operation_state == OperationState::Completed {
-                operation.progress = 100.0;
-            }
-        }
-        operation.queue_item_id.clone()
+// Failed terminal writes and their next successful recovery use the same
+// health value in the live snapshot and the published sequence.
+pub(super) fn set_persistence_error(state: &mut StateData, error: Option<AppError>) -> StateDelta {
+    let health = PersistenceHealth {
+        degraded: error.is_some(),
+        error,
     };
-
-    let operation = state
-        .operations
-        .get(id)
-        .map(SharedRecord::snapshot)
-        .unwrap();
-    let mut deltas = vec![next_operation_delta(state, operation)];
-    if let Some(queue_item_id) = queue_item_id {
-        if let Some(item) = state.queue.get_mut(&queue_item_id) {
-            if item.latest_operation_id.as_deref() != Some(id) {
-                return Ok(deltas);
-            }
-            if let Some(output) = published_output {
-                item.published_output = Some(output);
-            }
-            if let Some(video) = preparation_video {
-                apply_prepared_video(item, video);
-            } else {
-                item.state = queue_state_for_operation(operation_state);
-            }
-            item.updated_at_ms = now;
-            let item = item.snapshot();
-            deltas.push(next_delta(state, StateDeltaValue::QueueItemUpserted(item)));
-        }
-    }
-    Ok(deltas)
-}
-
-pub(super) fn queue_state_for_operation(state: OperationState) -> QueueItemState {
-    match state {
-        OperationState::Queued | OperationState::Starting => QueueItemState::Queued,
-        OperationState::Running | OperationState::Cancelling => QueueItemState::Running,
-        OperationState::Completed => QueueItemState::Completed,
-        OperationState::Failed => QueueItemState::Failed,
-        OperationState::Cancelled => QueueItemState::Cancelled,
-        OperationState::Interrupted => QueueItemState::Interrupted,
-    }
+    state.persistence_health = health.clone();
+    next_delta(state, StateDeltaValue::PersistenceHealthChanged(health))
 }
 
 pub(super) fn clear_pending_app_update(
@@ -140,40 +53,51 @@ pub(super) fn canonical_app_version(raw: &str) -> Result<String, AppError> {
     Ok(version.to_string())
 }
 
+fn normalize_source_options(
+    selection: &mut Option<MediaSelection>,
+    thumbnail: &mut Option<String>,
+) -> Result<(), AppError> {
+    if let Some(selection) = selection {
+        selection.validate().map_err(AppError::invalid)?;
+        shrink_string(&mut selection.entry_id);
+        shrink_string(&mut selection.extractor_key);
+    }
+    if let Some(thumbnail) = thumbnail {
+        validate_actionable_field("thumbnail URL", thumbnail)?;
+        shrink_string(thumbnail);
+    }
+    Ok(())
+}
+
+fn normalize_video(video: &mut VideoInfo) -> Result<(), AppError> {
+    validate_actionable_field("video ID", &video.id)?;
+    if video.id.is_empty() || video.id.trim() != video.id || video.id.chars().any(char::is_control)
+    {
+        return Err(AppError::invalid(
+            "Video ID must be non-empty and canonical.",
+        ));
+    }
+    validate_actionable_field("video URL", &video.url)?;
+    shrink_string(&mut video.id);
+    shrink_string(&mut video.url);
+    normalize_source_options(&mut video.selection, &mut video.thumbnail)?;
+    for quality in &mut video.available_qualities {
+        validate_actionable_field("quality label", quality)?;
+        shrink_string(quality);
+    }
+    compact_vec(&mut video.available_qualities);
+    truncate_display_field(&mut video.title);
+    if let Some(channel) = &mut video.channel {
+        truncate_display_field(channel);
+    }
+    Ok(())
+}
+
 pub(super) fn normalize_inspection(
     mut inspection: UrlInspection,
 ) -> Result<UrlInspection, AppError> {
     match &mut inspection {
-        UrlInspection::Video { video } => {
-            validate_actionable_field("video ID", &video.id)?;
-            if video.id.is_empty()
-                || video.id.trim() != video.id
-                || video.id.chars().any(char::is_control)
-            {
-                return Err(AppError::invalid(
-                    "Video ID must be non-empty and canonical.",
-                ));
-            }
-            validate_actionable_field("video URL", &video.url)?;
-            shrink_string(&mut video.id);
-            shrink_string(&mut video.url);
-            if let Some(selection) = &video.selection {
-                selection.validate().map_err(AppError::invalid)?;
-            }
-            if let Some(thumbnail) = &mut video.thumbnail {
-                validate_actionable_field("thumbnail URL", thumbnail)?;
-                shrink_string(thumbnail);
-            }
-            for quality in &mut video.available_qualities {
-                validate_actionable_field("quality label", quality)?;
-                shrink_string(quality);
-            }
-            compact_vec(&mut video.available_qualities);
-            truncate_display_field(&mut video.title);
-            if let Some(channel) = &mut video.channel {
-                truncate_display_field(channel);
-            }
-        }
+        UrlInspection::Video { video } => normalize_video(video)?,
         UrlInspection::Playlist { playlist } => {
             if playlist
                 .inspection_settings_fingerprint
@@ -206,21 +130,12 @@ pub(super) fn normalize_inspection(
                 validate_actionable_field("playlist entry URL", &entry.url)?;
                 shrink_string(&mut entry.id);
                 shrink_string(&mut entry.url);
-                if let Some(selection) = &entry.selection {
-                    selection.validate().map_err(AppError::invalid)?;
-                }
-                if let Some(thumbnail) = &mut entry.thumbnail {
-                    validate_actionable_field("thumbnail URL", thumbnail)?;
-                    shrink_string(thumbnail);
-                }
+                normalize_source_options(&mut entry.selection, &mut entry.thumbnail)?;
                 if let Some(title) = &mut entry.title {
                     truncate_display_field(title);
                 }
-                if let Some(video) = entry.video.take() {
-                    let normalized = normalize_inspection(UrlInspection::Video { video: *video })?;
-                    let UrlInspection::Video { video } = normalized else {
-                        unreachable!("video normalization preserves the inspection kind");
-                    };
+                if let Some(video) = &mut entry.video {
+                    normalize_video(video)?;
                     if (video.id != entry.id && entry.id != entry.url)
                         || video.selection != entry.selection
                     {
@@ -228,7 +143,6 @@ pub(super) fn normalize_inspection(
                             "Playlist entry metadata did not match its entry identity.",
                         ));
                     }
-                    entry.video = Some(Box::new(video));
                 }
             }
             compact_vec(&mut playlist.entries);
@@ -284,6 +198,9 @@ fn compact_vec<T>(value: &mut Vec<T>) {
 }
 
 pub(super) fn pending_download_index(state: &StateData, allow_webm: bool) -> Option<usize> {
+    if state.draining {
+        return None;
+    }
     state.pending_downloads.iter().position(|operation_id| {
         state.operations.get(operation_id).is_some_and(|operation| {
             operation.state == OperationState::Queued
@@ -296,10 +213,16 @@ pub(super) fn pending_download_index(state: &StateData, allow_webm: bool) -> Opt
     })
 }
 
-pub(super) fn authoritative_inspection_video(
-    state: &StateData,
+pub(super) fn authoritative_inspection_video<'a>(
+    state: &'a StateData,
     operation_id: &str,
-) -> Result<VideoInfo, AppError> {
+) -> Result<&'a VideoInfo, AppError> {
+    if state.queue.len() >= super::MAX_QUEUE_ITEMS {
+        return Err(AppError::new(
+            "queue_limit",
+            format!("The queue is limited to {} items.", super::MAX_QUEUE_ITEMS),
+        ));
+    }
     let operation = state
         .operations
         .get(operation_id)
@@ -318,7 +241,7 @@ pub(super) fn authoritative_inspection_video(
         .retryable(true));
     }
     match operation.inspection_result.as_deref() {
-        Some(UrlInspection::Video { video }) => Ok(video.clone()),
+        Some(UrlInspection::Video { video }) => Ok(video),
         Some(UrlInspection::Playlist { .. }) => Err(AppError::new(
             "inspection_result_kind",
             "Playlist entries must be inspected individually before queueing.",
@@ -357,101 +280,116 @@ pub(super) fn prune_live_operations(state: &mut StateData, now: u64) -> Vec<Stat
         .pending_app_update
         .as_ref()
         .map(|pending| pending.operation_id.as_str());
-    let mut retained = retained_operation_ids(
-        state
-            .operations
-            .values()
-            .map(|operation| OperationRetentionMetadata {
-                id: &operation.id,
-                state: operation.state,
-                finished_at_ms: operation.finished_at_ms,
-                updated_at_ms: operation.updated_at_ms,
-            }),
+    let removed = operation_ids_to_prune(
+        state.operations.values().map(Deref::deref),
+        state.queue.values().map(Deref::deref),
         pending_app_update_id,
         now,
     );
-    retained.extend(state.queue.values().filter_map(|item| {
-        (item.preparation == Some(crate::models::QueuePreparation::Pending))
-            .then(|| item.latest_operation_id.clone())
-            .flatten()
-    }));
-    retained.extend(state.operations.values().filter_map(|operation| {
-        operation
-            .playlist_admission
-            .as_ref()
-            .is_some_and(|receipt| {
-                receipt
-                    .item_ids
-                    .iter()
-                    .any(|id| state.queue.contains_key(id))
-            })
-            .then_some(operation.id.clone())
-    }));
-    let removed = state
-        .operations
-        .keys()
-        .filter(|id| !retained.contains(*id))
-        .cloned()
-        .collect::<HashSet<_>>();
     if removed.is_empty() {
         return Vec::new();
     }
 
-    state
-        .operation_order
-        .retain(|operation_id| !removed.contains(operation_id));
-    for operation_id in &removed {
-        state.operations.remove(operation_id);
-    }
-
-    let mut deltas = removed
-        .iter()
-        .cloned()
-        .map(|operation_id| next_delta(state, StateDeltaValue::OperationRemoved(operation_id)))
-        .collect::<Vec<_>>();
-    let queue_items_to_clear = state
-        .queue
-        .iter()
-        .filter_map(|(id, item)| {
-            item.latest_operation_id
-                .as_ref()
-                .is_some_and(|operation_id| removed.contains(operation_id))
-                .then_some(id.clone())
-        })
-        .collect::<Vec<_>>();
-    for item_id in queue_items_to_clear {
-        if let Some(item) = state.queue.get_mut(&item_id) {
+    state.operations.retain(|id, _| !removed.contains(id));
+    let mut cleared = Vec::new();
+    for item in state.queue.values_mut() {
+        if item
+            .latest_operation_id
+            .as_ref()
+            .is_some_and(|id| removed.contains(id))
+        {
             item.latest_operation_id = None;
-            let item = item.snapshot();
-            deltas.push(next_delta(state, StateDeltaValue::QueueItemUpserted(item)));
+            cleared.push(item.share());
         }
     }
+    let mut deltas = Vec::with_capacity(removed.len() + cleared.len());
+    deltas.extend(
+        removed
+            .into_iter()
+            .map(|id| next_delta(state, StateDeltaValue::OperationRemoved(id))),
+    );
+    deltas.extend(
+        cleared
+            .into_iter()
+            .map(|item| next_delta(state, StateDeltaValue::QueueItemUpserted(item))),
+    );
     deltas
 }
 
-pub(super) fn next_delta(state: &mut StateData, delta: StateDeltaValue) -> StateDelta {
-    state.sequence = state.sequence.saturating_add(1);
-    StateDelta {
+pub(super) fn upsert_queue_item(
+    state: &mut StateData,
+    item: impl Into<SharedRecord<QueueItemRecord>>,
+) -> StateDelta {
+    let item = item.into();
+    let delta = next_queue_item_delta(&mut state.sequence, &item);
+    state.queue.insert(item.id.clone(), item);
+    delta
+}
+
+pub(super) fn next_queue_item_delta(
+    sequence: &mut u64,
+    item: &SharedRecord<QueueItemRecord>,
+) -> StateDelta {
+    sequence_delta(sequence, |_| {
+        StateDeltaValue::QueueItemUpserted(item.share())
+    })
+}
+
+pub(super) fn queue_operation(
+    state: &mut StateData,
+    deltas: &mut Vec<StateDelta>,
+    id: String,
+    kind: OperationKind,
+    queue_item_id: Option<String>,
+    now: u64,
+) -> Arc<OperationSnapshot> {
+    let mut operation = SharedRecord::from(OperationSnapshot {
         schema_version: APP_SCHEMA_VERSION,
-        sequence: state.sequence,
-        emitted_at_ms: now_ms(),
-        delta,
-    }
+        id: id.clone(),
+        queue_item_id,
+        kind,
+        state: OperationState::Queued,
+        progress: 0.0,
+        phase: None,
+        sequence: 0,
+        created_at_ms: now,
+        updated_at_ms: now,
+        finished_at_ms: None,
+        error: None,
+        inspection_result: None,
+        published_output: None,
+        intended_terminal_outcome: None,
+        playlist_admission: None,
+        correlation_id: uuid::Uuid::new_v4().to_string(),
+    });
+    deltas.push(next_operation_delta(&mut state.sequence, &mut operation));
+    let revision = operation.share();
+    state.operations.insert(id, operation);
+    revision
+}
+
+pub(super) fn next_delta(state: &mut StateData, delta: StateDeltaValue) -> StateDelta {
+    sequence_delta(&mut state.sequence, |_| delta)
 }
 
 pub(super) fn next_operation_delta(
-    state: &mut StateData,
-    mut operation: OperationSnapshot,
+    sequence: &mut u64,
+    operation: &mut SharedRecord<OperationSnapshot>,
 ) -> StateDelta {
-    state.sequence = state.sequence.saturating_add(1);
-    operation.sequence = state.sequence;
-    state
-        .operations
-        .insert(operation.id.clone(), operation.clone().into());
+    sequence_delta(sequence, |revision| {
+        operation.sequence = revision;
+        StateDeltaValue::OperationUpserted(operation.share())
+    })
+}
+
+// Stamp the envelope and the operation it contains in the same step. The
+// outbox, command response and subsequent snapshots share that revision.
+fn sequence_delta(sequence: &mut u64, value: impl FnOnce(u64) -> StateDeltaValue) -> StateDelta {
+    *sequence = sequence.saturating_add(1);
     StateDelta {
         schema_version: APP_SCHEMA_VERSION,
-        sequence: state.sequence,
+        sequence: *sequence,
         emitted_at_ms: now_ms(),
-        delta: StateDeltaValue::OperationUpserted(operation),
+        delta: value(*sequence),
     }
 }

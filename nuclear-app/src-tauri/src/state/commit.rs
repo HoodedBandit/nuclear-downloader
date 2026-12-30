@@ -1,34 +1,30 @@
-use super::data::{SharedRecord, StateData};
+use super::data::StateData;
 use super::reducers::{
-    apply_operation_transition, clear_pending_app_update, next_delta, normalize_inspection,
-    prune_live_operations,
+    clear_pending_app_update, normalize_inspection, prune_live_operations, set_persistence_error,
 };
+use super::transition::Transition;
 use super::{DownloadTerminalOutcome, FinalizationDurability, FinalizationReceipt, StateStore};
 use crate::app_error::AppError;
 use crate::journal::{now_ms, JournalStore};
 use crate::models::{
     DownloadProgress, IntendedTerminalOutcome, OperationKind, OperationSnapshot, OperationState,
-    PersistenceHealth, PublishedOutput, StateDelta, StateDeltaValue, UrlInspection,
+    PublishedOutput, StateDelta, UrlInspection,
 };
+use crate::outbox::DeltaBatch;
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use tokio::sync::OwnedMutexGuard;
 
 struct AppliedFinalization {
-    deltas: Vec<StateDelta>,
+    deltas: DeltaBatch,
     durability: FinalizationDurability,
     state: OperationState,
     error: Option<AppError>,
     published_output: Option<PublishedOutput>,
 }
 
-struct DegradedFinalizationMetadata<'a> {
-    candidate_sequence: u64,
-    code: &'a str,
-    summary: &'a str,
-    detail: &'a str,
-}
+const FINALIZATION_RETRY_DELAYS_MS: &[u64] = &[250, 1_000];
 
 impl StateStore {
     pub async fn finalize_operation(
@@ -36,7 +32,7 @@ impl StateStore {
         id: &str,
         operation_state: OperationState,
         error: Option<AppError>,
-    ) -> Result<Vec<StateDelta>, AppError> {
+    ) -> Result<DeltaBatch, AppError> {
         if !operation_state.is_terminal() {
             return Err(AppError::invalid(
                 "Operation finalization requires a terminal state.",
@@ -52,7 +48,7 @@ impl StateStore {
         &self,
         id: &str,
         inspection: UrlInspection,
-    ) -> Result<Vec<StateDelta>, AppError> {
+    ) -> Result<DeltaBatch, AppError> {
         let inspection = normalize_inspection(inspection)?;
         let inspection = self
             .inner
@@ -125,145 +121,144 @@ impl StateStore {
             state: operation_state,
             error: error.clone(),
         };
-        let mut transition_deltas = apply_operation_transition(
-            &mut candidate,
-            id,
-            operation_state,
+        Transition {
+            state: operation_state,
             error,
             inspection_result,
-            published_output.clone(),
-            now,
-        )?;
+            published_output: published_output.clone(),
+        }
+        .apply(&mut candidate, &mut deltas, id, now)?;
         clear_pending_app_update(&mut candidate, id, operation_state);
-        let operation = candidate
+        let failure = candidate
             .operations
             .get(id)
-            .map(SharedRecord::snapshot)
-            .ok_or_else(|| AppError::not_found("operation"))?;
-        let failure = failure_diagnostic(&operation);
-        deltas.append(&mut transition_deltas);
+            .and_then(|op| failure_diagnostic(op));
         deltas.extend(prune_live_operations(&mut candidate, now));
 
         let store = self.clone();
-        let operation_id = id.to_string();
-        let compensation_operation_id = operation_id.clone();
-        let compensation_intended_outcome = intended_outcome.clone();
-        let compensation_published_output = published_output.clone();
-        let compensation_sequence = candidate.sequence;
+        let operation_id = id.to_owned();
+        let candidate_sequence = candidate.sequence;
         let finalizer = tokio::spawn(async move {
-            // Keep serialization ownership outside the caught body so panic
-            // compensation remains ordered with every other mutation.
+            // Keep both the gate and the intended outcome outside the caught
+            // future. Even a dropped waiter or a panic after save must leave
+            // recovery ordered after the attempted revision.
             let _mutation = mutation;
-            let result = AssertUnwindSafe(async {
-                #[cfg(test)]
-                store.pause_commit_for_test().await;
-                #[cfg(test)]
-                if store
-                    .inner
-                    .fail_next_finalizer_task
-                    .swap(false, std::sync::atomic::Ordering::SeqCst)
-                {
-                    panic!("injected finalizer task failure");
+            let commit = store.commit_terminal(candidate, retention_now, deltas, failure);
+            let degraded_error = match AssertUnwindSafe(commit).catch_unwind().await {
+                Ok(Ok(deltas)) => {
+                    return Ok(AppliedFinalization {
+                        deltas,
+                        durability: FinalizationDurability::Persisted,
+                        state: intended_outcome.state,
+                        error: intended_outcome.error,
+                        published_output,
+                    })
                 }
-                match store
-                    .persist_candidate_with_retry(&candidate, retention_now)
-                    .await
-                {
-                    Ok(()) => {
-                        #[cfg(test)]
-                        if store
-                            .inner
-                            .fail_next_finalizer_after_save
-                            .swap(false, std::sync::atomic::Ordering::SeqCst)
-                        {
-                            panic!("injected finalizer task failure after save");
-                        }
-                        let latest_sequence = candidate.sequence;
-                        store.install_candidate(candidate)?;
-                        store.inner.outbox.enqueue(deltas.clone(), latest_sequence);
-                        if let Some((correlation_id, message)) = failure {
-                            store.inner.diagnostics.log(
-                                "error",
-                                "operation_failed",
-                                &correlation_id,
-                                &message,
-                            );
-                        }
-                        store.inner.operation_notify.notify_waiters();
-                        Ok(AppliedFinalization {
-                            deltas,
-                            durability: FinalizationDurability::Persisted,
-                            state: operation_state,
-                            error: operation.error,
-                            published_output,
-                        })
-                    }
-                    Err(save_error) => {
-                        let applied = store.install_degraded_finalization(
-                            &operation_id,
-                            intended_outcome,
-                            published_output,
-                            DegradedFinalizationMetadata {
-                                candidate_sequence: candidate.sequence,
-                                code: "state_persistence_failed",
-                                summary:
-                                    "The operation finished, but its final state could not be saved.",
-                                detail: &save_error.summary,
-                            },
-                        )?;
-                        store.inner.diagnostics.log(
-                            "error",
-                            "terminal_state_persistence_failed",
-                            &save_error.correlation_id,
-                            &save_error.summary,
-                        );
-                        Ok(applied)
-                    }
-                }
-            })
-            .catch_unwind()
-            .await;
-            match result {
-                Ok(result) => result,
-                Err(_) => {
-                    store.inner.diagnostics.log(
-                        "error",
-                        "terminal_finalizer_task_failed",
-                        &uuid::Uuid::new_v4().to_string(),
-                        "The terminal finalizer task panicked.",
-                    );
-                    store.install_degraded_finalization(
-                        &compensation_operation_id,
-                        compensation_intended_outcome,
-                        compensation_published_output,
-                        DegradedFinalizationMetadata {
-                            candidate_sequence: compensation_sequence,
-                            code: "state_finalizer_failed",
-                            summary:
-                                "The operation finished, but its final state worker stopped unexpectedly.",
-                            detail: "The final state will be saved by the next durable command.",
-                        },
-                    )
-                }
-            }
+                Ok(Err(error)) => store.terminal_save_error(error),
+                Err(_) => store.terminal_worker_panic(),
+            };
+            store.install_degraded_finalization(
+                &operation_id,
+                intended_outcome,
+                published_output,
+                candidate_sequence,
+                degraded_error,
+            )
         });
-        match finalizer.await {
-            Ok(result) => result,
-            Err(join_error) => {
-                self.inner.diagnostics.log(
-                    "error",
-                    "terminal_finalizer_task_failed",
-                    &uuid::Uuid::new_v4().to_string(),
-                    &join_error.to_string(),
-                );
-                Err(AppError::new(
-                    "state_finalizer_failed",
-                    "The operation finalizer task stopped unexpectedly before it completed.",
-                )
-                .retryable(true)
-                .with_detail(join_error.to_string()))
-            }
+        finalizer.await.map_err(|error| {
+            self.inner.diagnostics.log(
+                "error",
+                "terminal_finalizer_task_failed",
+                &uuid::Uuid::new_v4().to_string(),
+                &error.to_string(),
+            );
+            AppError::new(
+                "state_finalizer_failed",
+                "The operation finalizer task stopped unexpectedly before it completed.",
+            )
+            .retryable(true)
+            .with_detail(error.to_string())
+        })?
+    }
+
+    fn terminal_save_error(&self, error: AppError) -> AppError {
+        self.inner.diagnostics.log(
+            "error",
+            "terminal_state_persistence_failed",
+            &error.correlation_id,
+            &error.summary,
+        );
+        AppError::new(
+            "state_persistence_failed",
+            "The operation finished, but its final state could not be saved.",
+        )
+        .retryable(true)
+        .with_detail(error.summary)
+    }
+
+    fn terminal_worker_panic(&self) -> AppError {
+        let error = AppError::new(
+            "state_finalizer_failed",
+            "The operation finished, but its final state worker stopped unexpectedly.",
+        )
+        .retryable(true)
+        .with_detail("The final state will be saved by the next durable command.");
+        self.inner.diagnostics.log(
+            "error",
+            "terminal_finalizer_task_failed",
+            &error.correlation_id,
+            "The terminal finalizer task panicked.",
+        );
+        error
+    }
+
+    pub(super) async fn commit_terminal(
+        &self,
+        candidate: StateData,
+        retention_now: u64,
+        deltas: Vec<StateDelta>,
+        failure: Option<(String, String)>,
+    ) -> Result<DeltaBatch, AppError> {
+        #[cfg(test)]
+        self.pause_commit_for_test().await;
+        #[cfg(test)]
+        if self
+            .inner
+            .fail_next_finalizer_task
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            panic!("injected finalizer task failure");
         }
+        let candidate = self
+            .persist_candidate(candidate, retention_now, FINALIZATION_RETRY_DELAYS_MS)
+            .await?;
+        #[cfg(test)]
+        if self
+            .inner
+            .fail_next_finalizer_after_save
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            panic!("injected finalizer task failure after save");
+        }
+        self.publish_terminal(candidate, deltas, failure)
+    }
+
+    pub(super) fn publish_terminal(
+        &self,
+        candidate: StateData,
+        deltas: Vec<StateDelta>,
+        failure: Option<(String, String)>,
+    ) -> Result<DeltaBatch, AppError> {
+        let latest_sequence = candidate.sequence;
+        self.install_candidate(candidate)?;
+        let deltas = self.inner.outbox.enqueue(deltas, latest_sequence);
+        if let Some((correlation_id, message)) = failure {
+            self.inner
+                .diagnostics
+                .log("error", "operation_failed", &correlation_id, &message);
+        }
+        self.inner.operation_notify.notify_waiters();
+        Ok(deltas)
     }
 
     fn install_degraded_finalization(
@@ -271,44 +266,31 @@ impl StateStore {
         operation_id: &str,
         intended_outcome: IntendedTerminalOutcome,
         published_output: Option<PublishedOutput>,
-        metadata: DegradedFinalizationMetadata<'_>,
+        candidate_sequence: u64,
+        degraded_error: AppError,
     ) -> Result<AppliedFinalization, AppError> {
         let mut fallback = self.lock()?.clone();
-        fallback.sequence = fallback.sequence.max(metadata.candidate_sequence);
-        let degraded_error = AppError::new(metadata.code, metadata.summary)
-            .retryable(true)
-            .with_detail(metadata.detail);
+        fallback.sequence = fallback.sequence.max(candidate_sequence);
         let operation = fallback
             .operations
             .get_mut(operation_id)
             .ok_or_else(|| AppError::not_found("operation"))?;
         operation.intended_terminal_outcome = Some(Box::new(intended_outcome));
-        let mut deltas = apply_operation_transition(
-            &mut fallback,
-            operation_id,
-            OperationState::Failed,
-            Some(degraded_error.clone()),
-            None,
-            published_output.clone(),
-            now_ms(),
-        )?;
-        clear_pending_app_update(&mut fallback, operation_id, OperationState::Failed);
-        fallback.persistence_dirty = true;
-        fallback.persistence_health = PersistenceHealth {
-            degraded: true,
+        let mut deltas = Vec::with_capacity(3);
+        Transition {
+            state: OperationState::Failed,
             error: Some(degraded_error.clone()),
-        };
-        let health = fallback.persistence_health.clone();
-        deltas.push(next_delta(
+            inspection_result: None,
+            published_output: published_output.clone(),
+        }
+        .apply(&mut fallback, &mut deltas, operation_id, now_ms())?;
+        clear_pending_app_update(&mut fallback, operation_id, OperationState::Failed);
+        deltas.push(set_persistence_error(
             &mut fallback,
-            StateDeltaValue::PersistenceHealthChanged(health),
+            Some(degraded_error.clone()),
         ));
-        let latest_sequence = fallback.sequence;
-        self.install_candidate(fallback)?;
-        self.inner.outbox.enqueue(deltas.clone(), latest_sequence);
-        self.inner.operation_notify.notify_waiters();
         Ok(AppliedFinalization {
-            deltas,
+            deltas: self.publish_terminal(fallback, deltas, None)?,
             durability: FinalizationDurability::Degraded,
             state: OperationState::Failed,
             error: Some(degraded_error),
@@ -320,38 +302,47 @@ impl StateStore {
         let mut candidate = self.lock()?.clone();
         let mut deltas = Vec::new();
         let retention_now = now_ms();
-        if candidate.persistence_dirty || candidate.persistence_health.degraded {
-            candidate.persistence_dirty = false;
-            candidate.persistence_health = PersistenceHealth::default();
-            deltas.push(next_delta(
-                &mut candidate,
-                StateDeltaValue::PersistenceHealthChanged(PersistenceHealth::default()),
-            ));
+        if candidate.persistence_health.degraded {
+            deltas.push(set_persistence_error(&mut candidate, None));
         }
         deltas.extend(prune_live_operations(&mut candidate, retention_now));
         Ok((candidate, deltas, retention_now))
     }
 
-    pub(super) fn install_candidate(&self, candidate: StateData) -> Result<(), AppError> {
-        *self.lock()? = candidate;
+    fn install_candidate(&self, candidate: StateData) -> Result<(), AppError> {
+        // Release the reader lock before dropping the previous revision.
+        let previous = std::mem::replace(&mut *self.lock()?, candidate);
+        drop(previous);
         Ok(())
     }
 
     async fn persist_candidate(
         &self,
-        candidate: Arc<StateData>,
+        candidate: StateData,
         retention_now: u64,
-    ) -> Result<(), AppError> {
-        let store = self.inner.journal.clone();
-        let result = persist_state(store, candidate, retention_now).await;
-        result.inspect_err(|error| {
+        retry_delays_ms: &[u64],
+    ) -> Result<StateData, AppError> {
+        // The blocking writer borrows the same immutable revision on every
+        // attempt. Reclaim it for publication once the writer has returned.
+        let candidate = Arc::new(candidate);
+        let mut retries = retry_delays_ms.iter();
+        loop {
+            let writer = self.inner.journal.clone();
+            let Err(error) = persist_state(writer, Arc::clone(&candidate), retention_now).await
+            else {
+                return Ok(Arc::unwrap_or_clone(candidate));
+            };
             self.inner.diagnostics.log(
                 "error",
                 "journal_write_failed",
                 &error.correlation_id,
                 &error.summary,
             );
-        })
+            let Some(&delay) = retries.next() else {
+                return Err(error);
+            };
+            tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+        }
     }
 
     pub(super) async fn commit_candidate(
@@ -360,47 +351,21 @@ impl StateStore {
         mutation: OwnedMutexGuard<()>,
         retention_now: u64,
         publication: Vec<StateDelta>,
-    ) -> Result<(), AppError> {
+    ) -> Result<DeltaBatch, AppError> {
         let store = self.clone();
         tokio::spawn(async move {
             let _mutation = mutation;
             #[cfg(test)]
             store.pause_commit_for_test().await;
-            let candidate = Arc::new(candidate);
-            store
-                .persist_candidate(candidate.clone(), retention_now)
+            let candidate = store
+                .persist_candidate(candidate, retention_now, &[])
                 .await?;
-            let candidate = Arc::unwrap_or_clone(candidate);
             let latest_sequence = candidate.sequence;
             store.install_candidate(candidate)?;
-            store.inner.outbox.enqueue(publication, latest_sequence);
-            Ok(())
+            Ok(store.inner.outbox.enqueue(publication, latest_sequence))
         })
         .await
         .map_err(|_| AppError::internal("The state commit worker stopped unexpectedly."))?
-    }
-
-    pub(super) async fn persist_candidate_with_retry(
-        &self,
-        candidate: &StateData,
-        retention_now: u64,
-    ) -> Result<(), AppError> {
-        let candidate = Arc::new(candidate.clone());
-        let mut last_error = None;
-        for delay in [None, Some(250u64), Some(1_000u64)] {
-            if let Some(delay_ms) = delay {
-                tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
-            }
-            match self
-                .persist_candidate(candidate.clone(), retention_now)
-                .await
-            {
-                Ok(()) => return Ok(()),
-                Err(error) => last_error = Some(error),
-            }
-        }
-        Err(last_error
-            .unwrap_or_else(|| AppError::internal("The application journal could not be saved.")))
     }
 }
 
@@ -454,9 +419,7 @@ async fn persist_state(
     retention_now: u64,
 ) -> Result<(), AppError> {
     tokio::task::spawn_blocking(move || {
-        let journal = state.persistence_journal();
-        let prepared = journal.prepare_for_persistence(retention_now)?;
-        store.save_prepared(prepared)
+        store.save_owned(state.persistence_journal(), retention_now)
     })
     .await
     .map_err(|_| AppError::internal("The application journal writer stopped unexpectedly."))?

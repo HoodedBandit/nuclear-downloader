@@ -158,6 +158,7 @@ fn download_urls_require_https_without_credentials() {
     assert!(validate_download_url("https://github.com/example/setup.exe").is_ok());
     assert!(validate_download_url("http://github.com/example/setup.exe").is_err());
     assert!(validate_download_url("https://user:pass@example.com/setup.exe").is_err());
+    assert!(validate_download_url("https://example.com/setup\r\n.exe").is_err());
 }
 
 #[test]
@@ -172,7 +173,8 @@ fn minisign_verification_covers_exact_manifest_bytes() {
         Some(""),
     )
     .unwrap();
-    let wrapped_signature = base64_encode(signature);
+    use base64::prelude::{Engine as _, BASE64_STANDARD};
+    let wrapped_signature = BASE64_STANDARD.encode(signature);
     assert!(verify_with_public_key(wrapped_key, b"test", wrapped_signature.as_bytes()).is_ok());
     assert!(verify_with_public_key(wrapped_key, b"Test", wrapped_signature.as_bytes()).is_err());
     assert!(verify_with_public_key(
@@ -389,6 +391,24 @@ async fn prepared_cleanup_requires_complete_owned_non_reparse_contents() {
         .await
         .unwrap();
     let owned_record = owner_record_path(&owned).unwrap();
+    let partial = owned.join(format!(
+        "Nuclear.Downloader_0.6.0_x64-setup.exe.{}.part",
+        uuid::Uuid::new_v4()
+    ));
+    std::fs::write(&partial, b"half").unwrap();
+    write_owner_record(&partial, bytes.len() as u64, &hash)
+        .await
+        .unwrap();
+
+    // A file can have been replaced since the ownership marker was written.
+    let changed = create_prepared_directory(&root, bytes.len() as u64, &hash)
+        .await
+        .unwrap();
+    let changed_installer = changed.join("Nuclear.Downloader_0.6.0_x64-setup.exe");
+    std::fs::write(&changed_installer, b"personal bytes").unwrap();
+    let changed_record = write_owner_record(&changed_installer, bytes.len() as u64, &hash)
+        .await
+        .unwrap();
 
     let unowned = root.join("prepared-550e8400-e29b-41d4-a716-446655440000");
     std::fs::create_dir(&unowned).unwrap();
@@ -402,6 +422,11 @@ async fn prepared_cleanup_requires_complete_owned_non_reparse_contents() {
     cleanup_owned_prepared_directories(&root).await.unwrap();
     assert!(!owned.exists());
     assert!(!owned_record.exists());
+    assert_eq!(
+        std::fs::read(&changed_installer).unwrap(),
+        b"personal bytes"
+    );
+    assert!(changed_record.is_file());
     assert_eq!(std::fs::read(unowned.join("keep.txt")).unwrap(), b"keep");
     assert_eq!(
         std::fs::read(ambiguous.join("unrelated.txt")).unwrap(),
@@ -470,6 +495,79 @@ async fn installer_handoff_retains_verification_and_directory_leases() {
     drop(reacquired);
     std::fs::remove_file(path).unwrap();
     let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn installer_transfer_cleans_failures_and_never_replaces_a_late_collision() {
+    use std::sync::{Arc, Mutex};
+    let root = unique_test_root("updater-transfer");
+    let lock = UpdateDirectoryLock::acquire(&root).unwrap();
+    let lifecycle = crate::lifecycle::LifecycleCoordinator::new(1, 1, 1);
+    let (_tracked, context) = lifecycle
+        .register_update("test".into(), crate::models::OperationKind::AppUpdate)
+        .unwrap();
+    let spec = release::SignedInstaller {
+        file_name: "Nuclear.Downloader_0.6.0_x64-setup.exe".into(),
+        size: 4096,
+        sha256: format!("{:x}", Sha256::digest([7u8; 4096])),
+    };
+    let final_path = root.join(&spec.file_name);
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let capture = events.clone();
+    let report: UpdateProgressSink = Arc::new(move |event| {
+        capture
+            .lock()
+            .unwrap()
+            .push((event.status, event.downloaded_bytes));
+    });
+    let response = |length: usize, byte: u8| {
+        let chunks = futures_util::stream::iter(
+            (0..length).map(move |_| Ok::<_, std::io::Error>(vec![byte])),
+        );
+        let body = reqwest::Body::wrap_stream(chunks);
+        reqwest::Response::from(tauri::http::Response::new(body))
+    };
+    let run =
+        |response| installer::stage_installer(&report, response, &root, &spec, "0.6.0", &context);
+    for (length, byte) in [(4095, 7), (4097, 7), (4096, 8)] {
+        assert!(run(response(length, byte)).await.is_err());
+        assert_eq!(
+            std::fs::read_dir(&root).unwrap().count(),
+            1,
+            "only the updater lock should remain"
+        );
+    }
+    std::fs::write(&final_path, b"keep").unwrap();
+    assert!(run(response(4096, 7)).await.is_err());
+    assert_eq!(std::fs::read(&final_path).unwrap(), b"keep");
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 2);
+    std::fs::remove_file(&final_path).unwrap();
+
+    events.lock().unwrap().clear();
+    let lease = run(response(4096, 7)).await.unwrap();
+    assert_eq!(lease.path(), final_path);
+    assert_eq!(std::fs::read(&final_path).unwrap(), [7u8; 4096]);
+    assert!(owner_record_path(&final_path).unwrap().is_file());
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 3);
+    {
+        let sent = events.lock().unwrap();
+        assert_eq!(sent.first().unwrap(), &("downloading".into(), 0));
+        assert_eq!(sent.last().unwrap(), &("verifying".into(), 4096));
+        assert_eq!(sent[sent.len() - 2], ("downloading".into(), 4096));
+        assert!(sent.len() < 4096 && sent.windows(2).all(|pair| pair[0].1 <= pair[1].1));
+    }
+    drop(lease);
+
+    let cancel: UpdateProgressSink = Arc::new(move |_| {
+        lifecycle.cancel_update("test").unwrap();
+    });
+    let cancelled =
+        installer::stage_installer(&cancel, response(4096, 7), &root, &spec, "0.6.0", &context)
+            .await;
+    assert!(matches!(cancelled, Err(UpdateRunError::Cancelled)));
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 3);
+    drop(lock);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[tokio::test]
@@ -604,26 +702,37 @@ fn updater_lock_is_retained_and_reused_after_release() {
 #[cfg(windows)]
 #[tokio::test]
 async fn updater_rejects_reparse_root_and_preserves_reparse_partial() {
-    use std::os::windows::fs::{symlink_dir, symlink_file};
+    use std::os::windows::fs::symlink_file;
 
     let root = unique_test_root("updater-reparse");
     let actual = root.join("actual");
     let linked = root.join("linked");
     std::fs::create_dir_all(&actual).unwrap();
-    if symlink_dir(&actual, &linked).is_ok() {
-        assert!(UpdateDirectoryLock::acquire(&linked).is_err());
-        std::fs::remove_dir(&linked).unwrap();
-    }
+    crate::windows_file::test_directory_link(&actual, &linked);
+    assert!(UpdateDirectoryLock::acquire(&linked).is_err());
+    std::fs::remove_dir(&linked).unwrap();
 
-    let target = root.join("target.txt");
+    let target_dir = root.join("other");
+    std::fs::create_dir(&target_dir).unwrap();
+    let target = target_dir.join("target.txt");
     std::fs::write(&target, b"keep").unwrap();
     let partial = actual
         .join("Nuclear.Downloader_0.6.0_x64-setup.exe.550e8400-e29b-41d4-a716-446655440000.part");
-    if symlink_file(&target, &partial).is_ok() {
-        cleanup_owned_partial_installers(&actual).await.unwrap();
-        assert!(partial.exists());
-        assert_eq!(std::fs::read(&target).unwrap(), b"keep");
+    let record = write_owner_record(&partial, 4, &"a".repeat(64))
+        .await
+        .unwrap();
+    let file_link = symlink_file(&target, &partial).is_ok();
+    if !file_link {
+        crate::windows_file::test_directory_link(&target_dir, &partial);
+    }
+    cleanup_owned_partial_installers(&actual).await.unwrap();
+    assert!(partial.exists());
+    assert!(record.is_file());
+    assert_eq!(std::fs::read(&target).unwrap(), b"keep");
+    if file_link {
         std::fs::remove_file(&partial).unwrap();
+    } else {
+        std::fs::remove_dir(&partial).unwrap();
     }
     let _ = std::fs::remove_dir_all(root);
 }
@@ -636,28 +745,4 @@ fn unique_test_root(label: &str) -> PathBuf {
             .unwrap()
             .as_nanos()
     ))
-}
-
-fn base64_encode(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut output = String::new();
-    for chunk in bytes.chunks(3) {
-        let a = chunk[0] as u32;
-        let b = chunk.get(1).copied().unwrap_or(0) as u32;
-        let c = chunk.get(2).copied().unwrap_or(0) as u32;
-        let value = (a << 16) | (b << 8) | c;
-        output.push(ALPHABET[((value >> 18) & 0x3f) as usize] as char);
-        output.push(ALPHABET[((value >> 12) & 0x3f) as usize] as char);
-        output.push(if chunk.len() > 1 {
-            ALPHABET[((value >> 6) & 0x3f) as usize] as char
-        } else {
-            '='
-        });
-        output.push(if chunk.len() > 2 {
-            ALPHABET[(value & 0x3f) as usize] as char
-        } else {
-            '='
-        });
-    }
-    output
 }

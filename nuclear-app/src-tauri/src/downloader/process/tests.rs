@@ -72,9 +72,7 @@ pub(crate) async fn spawn_inherited_pipe_fixture(
 ) -> Result<(tokio::process::Child, std::path::PathBuf), String> {
     let root_metadata = std::fs::symlink_metadata(caller_root)
         .map_err(|error| format!("Failed to inspect inherited-pipe fixture root: {error}"))?;
-    use std::os::windows::fs::MetadataExt;
-    let is_reparse = root_metadata.file_attributes() & 0x400 != 0;
-    if !root_metadata.is_dir() || root_metadata.file_type().is_symlink() || is_reparse {
+    if !root_metadata.is_dir() || crate::file_checks::is_reparse_metadata(&root_metadata) {
         return Err(
             "Inherited-pipe fixture root must be a regular non-symlink directory.".to_string(),
         );
@@ -357,8 +355,10 @@ __PARENT_SCRIPT__
 #[cfg(windows)]
 #[tokio::test]
 async fn supervised_process_cancels_and_reaps_promptly() {
-    let job = DownloadJob::new().unwrap();
+    let job = DownloadJob::default();
+    assert!(job.supervisor.process_job.get().is_none());
     let child = spawn_powershell_fixture(&job, "Start-Sleep -Seconds 30").await;
+    assert!(matches!(job.supervisor.process_job.get(), Some(Ok(_))));
     let cancellation = job.clone();
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -384,7 +384,7 @@ async fn supervised_process_cancels_and_reaps_promptly() {
 #[cfg(windows)]
 #[tokio::test]
 async fn cancellation_remains_live_while_progress_callback_is_blocked() {
-    let job = DownloadJob::new().unwrap();
+    let job = DownloadJob::default();
     let child = spawn_powershell_fixture(
         &job,
         "[Console]::Out.WriteLine('callback-ready'); Start-Sleep -Seconds 30",
@@ -426,7 +426,7 @@ async fn cancellation_remains_live_while_progress_callback_is_blocked() {
 #[cfg(windows)]
 #[tokio::test]
 async fn child_exit_starts_drain_deadline_while_progress_callback_is_blocked() {
-    let job = DownloadJob::new().unwrap();
+    let job = DownloadJob::default();
     let (child, fixture_root) = spawn_inherited_pipe_fixture(
         &job,
         &std::env::temp_dir(),
@@ -470,7 +470,7 @@ async fn child_exit_starts_drain_deadline_while_progress_callback_is_blocked() {
 #[cfg(windows)]
 #[tokio::test]
 async fn split_stdout_line_survives_parent_exit_selection() {
-    let job = DownloadJob::new().unwrap();
+    let job = DownloadJob::default();
     let (child, fixture_root) = spawn_inherited_pipe_fixture(
         &job,
         &std::env::temp_dir(),
@@ -515,7 +515,7 @@ async fn cancelled_job_never_runs_suspended_child_first_instruction() {
     let sentinel = root.join("child-ran.txt");
     let escaped = sentinel.to_string_lossy().replace('\'', "''");
     let script = format!("[IO.File]::WriteAllText('{escaped}', 'ran')");
-    let job = DownloadJob::new().unwrap();
+    let job = DownloadJob::default();
     job.cancel();
 
     let mut command = tokio::process::Command::new("powershell.exe");
@@ -536,13 +536,14 @@ async fn cancelled_job_never_runs_suspended_child_first_instruction() {
         .unwrap_err();
 
     assert_eq!(error, ProcessSpawnError::Cancelled);
+    assert!(job.supervisor.process_job.get().is_none());
     assert!(!sentinel.exists());
     let _ = std::fs::remove_dir_all(root);
 }
 
 #[tokio::test]
 async fn missing_executable_is_a_spawn_failure_even_when_cancellation_is_not_requested() {
-    let job = DownloadJob::new().unwrap();
+    let job = DownloadJob::default();
     let mut command = tokio::process::Command::new(format!(
         "nuclear-missing-process-fixture-{}",
         uuid::Uuid::new_v4()
@@ -566,7 +567,7 @@ async fn missing_executable_is_a_spawn_failure_even_when_cancellation_is_not_req
 #[cfg(windows)]
 #[tokio::test]
 async fn supervised_process_stops_oversized_output_without_draining_producer() {
-    let job = DownloadJob::new().unwrap();
+    let job = DownloadJob::default();
     let child = spawn_powershell_fixture(
         &job,
         "[Console]::Out.Write('x' * 131073); Start-Sleep -Seconds 30",
@@ -593,7 +594,7 @@ async fn supervised_process_stops_oversized_output_without_draining_producer() {
 #[cfg(windows)]
 #[tokio::test]
 async fn supervised_process_bounds_inherited_stderr_after_parent_exit() {
-    let job = DownloadJob::new().unwrap();
+    let job = DownloadJob::default();
     let (child, fixture_root) =
         spawn_inherited_pipe_fixture(&job, &std::env::temp_dir(), "", "Start-Sleep -Seconds 30")
             .await
@@ -620,7 +621,7 @@ async fn supervised_process_bounds_inherited_stderr_after_parent_exit() {
 #[cfg(windows)]
 #[tokio::test]
 async fn streamed_process_bounds_inherited_pipes_after_parent_exit() {
-    let job = DownloadJob::new().unwrap();
+    let job = DownloadJob::default();
     let (child, fixture_root) =
         spawn_inherited_pipe_fixture(&job, &std::env::temp_dir(), "", "Start-Sleep -Seconds 30")
             .await

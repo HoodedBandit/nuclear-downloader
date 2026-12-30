@@ -30,6 +30,8 @@
       "src/bounded_read/**/*.rs",
       "src/diagnostics.rs",
       "src/diagnostics/**/*.rs",
+      "src/file_checks.rs",
+      "src/file_move.rs",
       "src/state.rs",
       "src/state/**/*.rs",
       "src/journal.rs",

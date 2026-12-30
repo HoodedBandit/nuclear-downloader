@@ -1,16 +1,14 @@
-use super::command_args::{
-    append_cookie_args, append_twitter_syndication_args, append_ytdlp_runtime_args,
-};
+use super::command_args::{append_twitter_syndication_args, append_ytdlp_runtime_args};
 use super::errors::{error_for_fetch, should_retry_with_twitter_syndication};
 use super::process::{wait_with_bounded_output, DownloadJob, ProcessSpawnError, MAX_STDERR_BYTES};
 use super::validation::validate_fetch_request;
 use crate::app_error::AppError;
 use crate::models::{CookieConfig, MediaSelection, UrlInspection};
-use std::future::Future;
 use std::time::Duration;
 use tokio::process::Command;
 
 mod metadata;
+mod records;
 
 const MAX_INSPECTION_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
 pub(crate) const INSPECTION_TIMEOUT: Duration = Duration::from_secs(120);
@@ -51,9 +49,8 @@ async fn run_fetch_info_command(
     append_ytdlp_runtime_args(&mut args, &runtime_config, compat_config_path);
     append_inspection_args(&mut args, selection);
     append_twitter_syndication_args(&mut args, url, use_twitter_syndication);
-    if let Some(config) = cookie_config {
-        append_cookie_args(&mut args, config);
-    }
+    let cookies = super::cookies::Cookies::prepare(cookie_config).await?;
+    cookies.append_to(&mut args);
     args.push(url.to_string());
 
     let mut cmd = Command::new(&bin);
@@ -75,26 +72,7 @@ async fn run_fetch_info_command(
     .await
 }
 
-async fn with_inspection_timeout<T, F>(
-    job: &DownloadJob,
-    timeout: Duration,
-    operation: F,
-) -> Result<T, AppError>
-where
-    F: Future<Output = Result<T, AppError>>,
-{
-    match tokio::time::timeout(timeout, operation).await {
-        Ok(result) => result,
-        Err(_) => {
-            job.terminate_processes();
-            Err(
-                AppError::new("inspection_timeout", "The link inspection timed out.")
-                    .retryable(true),
-            )
-        }
-    }
-}
-
+// The service owns one deadline covering admission, extraction, retry and decoding.
 pub(crate) async fn inspect_url(
     url: &str,
     cookie_config: Option<&CookieConfig>,
@@ -102,25 +80,12 @@ pub(crate) async fn inspect_url(
     selection: Option<&MediaSelection>,
     job: &DownloadJob,
 ) -> Result<UrlInspection, AppError> {
-    validate_fetch_request(url, cookie_config, compat_config_path).map_err(AppError::invalid)?;
     if let Some(selection) = selection {
         selection.validate().map_err(AppError::invalid)?;
     }
-    with_inspection_timeout(
-        job,
-        INSPECTION_TIMEOUT,
-        inspect_url_inner(url, cookie_config, compat_config_path, selection, job),
-    )
-    .await
-}
-
-async fn inspect_url_inner(
-    url: &str,
-    cookie_config: Option<&CookieConfig>,
-    compat_config_path: Option<&str>,
-    selection: Option<&MediaSelection>,
-    job: &DownloadJob,
-) -> Result<UrlInspection, AppError> {
+    validate_fetch_request(url, cookie_config, compat_config_path)
+        .await
+        .map_err(AppError::invalid)?;
     let mut output = run_fetch_info_command(
         url,
         cookie_config,
@@ -150,7 +115,17 @@ async fn inspect_url_inner(
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(error_for_fetch(&stderr, output.status.code()));
     }
-    metadata::parse_inspection(url, &output.stdout, selection).map_err(inspection_failure)
+    // Several inspections can finish together. Keep the async executor
+    // available for cancellation and pipe draining while decoding each one.
+    let url = url.to_owned();
+    let selection = selection.cloned();
+    let bytes = output.stdout;
+    tokio::task::spawn_blocking(move || {
+        metadata::parse_inspection(&url, &bytes, selection.as_ref())
+    })
+    .await
+    .map_err(|_| AppError::internal("The metadata reader stopped unexpectedly."))?
+    .map_err(inspection_failure)
 }
 
 fn inspection_failure(summary: String) -> AppError {

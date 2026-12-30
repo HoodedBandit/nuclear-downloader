@@ -1,7 +1,8 @@
 mod artifact;
 mod installer;
-mod network;
+pub(crate) mod network;
 mod release;
+pub(crate) mod transfer;
 
 use crate::lifecycle::{UpdateRunError, UpdateTaskContext};
 use crate::models::{UpdateCheckResult, UpdateInstallProgress};
@@ -13,9 +14,8 @@ use release::{
     normalize_optional_text, parse_release_tag, parse_semver, signed_update_minimum,
     verify_release_contract,
 };
+#[cfg(test)]
 use std::time::Duration;
-
-const INSTALLER_OVERALL_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 #[cfg(test)]
 use network::{read_bounded_response, validate_download_url, GitHubRelease, GitHubReleaseAsset};
@@ -152,12 +152,8 @@ async fn prepare_app_update_inner(
         cleanup_owned_prepared_directories(&target_dir).await?;
         cleanup_owned_partial_installers(&target_dir).await?;
         cleanup_owned_old_installers(&target_dir, &verified.manifest.installer.file_name).await?;
-        let installer = tokio::time::timeout(
-            INSTALLER_OVERALL_TIMEOUT,
-            download_installer(progress, &client, &target_dir, &verified, context),
-        )
-        .await
-        .map_err(|_| "Update installer download exceeded the 30-minute limit.".to_string())??;
+        let installer =
+            download_installer(progress, &client, &target_dir, &verified, context).await?;
         context.check_cancelled()?;
         Ok(InstallerHandoff {
             expected_version: latest_semver.to_string(),

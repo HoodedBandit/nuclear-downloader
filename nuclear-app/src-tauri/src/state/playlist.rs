@@ -1,71 +1,86 @@
 use super::data::StateData;
 use super::reducers::{
-    ensure_operation_capacity, next_delta, next_operation_delta, validate_actionable_field,
-    validate_cookie_config, validate_optional_actionable_field,
+    ensure_operation_capacity, next_operation_delta, queue_operation, upsert_queue_item,
+    validate_actionable_field, validate_cookie_config, validate_optional_actionable_field,
 };
 use super::{StateStore, MAX_ACTIVE_OPERATIONS, MAX_QUEUE_ITEMS};
 use crate::app_error::AppError;
+use crate::downloader;
 use crate::journal::now_ms;
 use crate::models::{
-    AddQueueItemInput, DownloadRequest, MediaSelection, OperationKind, OperationSnapshot,
-    OperationState, PlaylistAdmissionKind, PlaylistAdmissionReceipt, PlaylistAdmissionResult,
-    PlaylistEntry, PlaylistInfo, QueueItemRecord, QueueItemState, QueuePreparation, StateDelta,
-    StateDeltaValue, APP_SCHEMA_VERSION,
+    AddQueueItemInput, MediaSelection, OperationKind, OperationSnapshot, OperationState,
+    PlaylistAdmissionInput, PlaylistAdmissionKind, PlaylistAdmissionReceipt,
+    PlaylistAdmissionResult, PlaylistEntry, PlaylistInfo, QueueItemRecord, QueueItemState,
+    QueuePreparation, StateDelta, VideoInfo, APP_SCHEMA_VERSION,
 };
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
-enum ParentPlaylist {
+enum ParentPlaylist<'a> {
     Replay(PlaylistAdmissionResult),
-    Available(PlaylistInfo),
-}
-
-struct PlannedRow {
-    entry: PlaylistEntry,
-    selection: Option<MediaSelection>,
+    Available(&'a PlaylistInfo),
 }
 
 struct AdmissionPlan {
-    rows: Vec<PlannedRow>,
+    rows: Vec<QueueItemRecord>,
+    pending: usize,
     skipped_count: usize,
 }
 
-struct AppliedPlan {
-    receipt: PlaylistAdmissionReceipt,
-    preparation_ids: Vec<String>,
-}
-
 impl StateStore {
-    pub fn playlist_admission_receipt(
+    // Replay must work after an output folder or optional access file has
+    // disappeared. For a fresh request finish all file checks before taking
+    // either the job admission barrier or the durable mutation gate.
+    pub(crate) async fn check_playlist_admission(
         &self,
         input: &AddQueueItemInput,
     ) -> Result<Option<PlaylistAdmissionResult>, AppError> {
-        let requested = input
-            .playlist
-            .as_ref()
-            .ok_or_else(|| AppError::invalid("Playlist admission requires a playlist request."))?;
-        let encoded = serde_json::to_vec(input)
-            .map_err(|_| AppError::internal("Could not fingerprint the playlist request."))?;
-        let fingerprint = format!("{:x}", Sha256::digest(encoded));
-        let state = self.lock()?;
-        let parent = state
-            .operations
-            .get(&input.inspection_operation_id)
-            .ok_or_else(|| AppError::not_found("inspection operation"))?;
-        let Some(receipt) = &parent.playlist_admission else {
-            return Ok(None);
-        };
-        if receipt.request_id != requested.request_id || receipt.fingerprint != fingerprint {
-            return Err(AppError::new(
-                "playlist_request_conflict",
-                "The playlist request ID was already used with different input.",
-            ));
+        let request = validate_playlist_input(input)?;
+        {
+            let parent = self
+                .lock()?
+                .operations
+                .get(&input.inspection_operation_id)
+                .ok_or_else(|| AppError::not_found("inspection operation"))?
+                .share();
+            if let Some(receipt) = &parent.playlist_admission {
+                return replay_receipt(receipt, request, &request_fingerprint(input)?).map(Some);
+            }
+            let playlist = available_playlist(&parent)?;
+            validate_indices(&request.entry_indices, playlist.entries.len())?;
         }
-        Ok(Some(playlist_result(receipt)))
+        downloader::validate_output_settings(
+            Some(&input.format),
+            Some(&input.quality),
+            Some(&input.output_dir),
+            input.filename_override.as_deref(),
+        )
+        .map_err(AppError::invalid)?;
+        downloader::validate_access_settings(
+            input.cookie_config.as_ref(),
+            input.compat_config_path.as_deref(),
+        )
+        .await
+        .map_err(AppError::invalid)?;
+        Ok(None)
     }
 }
 
-fn validate_playlist_input(input: &AddQueueItemInput) -> Result<(), AppError> {
+fn replay_receipt(
+    receipt: &PlaylistAdmissionReceipt,
+    request: &PlaylistAdmissionInput,
+    fingerprint: &str,
+) -> Result<PlaylistAdmissionResult, AppError> {
+    if receipt.request_id != request.request_id || receipt.fingerprint != fingerprint {
+        return Err(AppError::new(
+            "playlist_request_conflict",
+            "The playlist request ID was already used with different input.",
+        ));
+    }
+    Ok(playlist_result(receipt))
+}
+
+fn validate_playlist_input(input: &AddQueueItemInput) -> Result<&PlaylistAdmissionInput, AppError> {
     validate_actionable_field("format", &input.format)?;
     validate_actionable_field("quality", &input.quality)?;
     validate_actionable_field("output folder", &input.output_dir)?;
@@ -84,10 +99,11 @@ fn validate_playlist_input(input: &AddQueueItemInput) -> Result<(), AppError> {
         || playlist.request_id.trim() != playlist.request_id
         || playlist.request_id.chars().any(char::is_control)
         || playlist.entry_indices.is_empty()
+        || playlist.entry_indices.len() > MAX_QUEUE_ITEMS
     {
         return Err(AppError::invalid("The playlist request is malformed."));
     }
-    Ok(())
+    Ok(playlist)
 }
 
 fn request_fingerprint(input: &AddQueueItemInput) -> Result<String, AppError> {
@@ -96,16 +112,23 @@ fn request_fingerprint(input: &AddQueueItemInput) -> Result<String, AppError> {
     Ok(format!("{:x}", Sha256::digest(encoded)))
 }
 
-fn authoritative_playlist(
-    state: &StateData,
+fn authoritative_playlist<'a>(
+    state: &'a StateData,
     input: &AddQueueItemInput,
+    request: &PlaylistAdmissionInput,
     fingerprint: &str,
-) -> Result<ParentPlaylist, AppError> {
-    let request = input.playlist.as_ref().expect("validated playlist input");
+) -> Result<ParentPlaylist<'a>, AppError> {
     let parent = state
         .operations
         .get(&input.inspection_operation_id)
         .ok_or_else(|| AppError::not_found("inspection operation"))?;
+    if let Some(receipt) = &parent.playlist_admission {
+        return replay_receipt(receipt, request, fingerprint).map(ParentPlaylist::Replay);
+    }
+    available_playlist(parent).map(ParentPlaylist::Available)
+}
+
+fn available_playlist(parent: &OperationSnapshot) -> Result<&PlaylistInfo, AppError> {
     if parent.kind != OperationKind::Inspection || parent.state != OperationState::Completed {
         return Err(AppError::new(
             "inspection_not_completed",
@@ -113,19 +136,8 @@ fn authoritative_playlist(
         )
         .retryable(true));
     }
-    if let Some(receipt) = &parent.playlist_admission {
-        if receipt.request_id != request.request_id || receipt.fingerprint != fingerprint {
-            return Err(AppError::new(
-                "playlist_request_conflict",
-                "The playlist request ID was already used with different input.",
-            ));
-        }
-        return Ok(ParentPlaylist::Replay(playlist_result(receipt)));
-    }
     match parent.inspection_result.as_deref() {
-        Some(crate::models::UrlInspection::Playlist { playlist }) => {
-            Ok(ParentPlaylist::Available(playlist.clone()))
-        }
+        Some(crate::models::UrlInspection::Playlist { playlist }) => Ok(playlist),
         Some(_) => Err(AppError::new(
             "inspection_result_kind",
             "The selected inspection is not a playlist.",
@@ -141,37 +153,44 @@ fn authoritative_playlist(
 fn plan_rows(
     state: &StateData,
     input: &AddQueueItemInput,
-    playlist: PlaylistInfo,
+    request: &PlaylistAdmissionInput,
+    playlist: &PlaylistInfo,
+    output_dir: &str,
+    now: u64,
 ) -> Result<AdmissionPlan, AppError> {
-    let request = input.playlist.as_ref().expect("validated playlist input");
-    validate_indices(request.entry_indices.as_slice(), playlist.entries.len())?;
+    validate_indices(&request.entry_indices, playlist.entries.len())?;
     let reuse_fingerprint = crate::models::inspection_settings_fingerprint(
         input.cookie_config.as_ref(),
         input.compat_config_path.as_deref(),
     );
     let reuse =
         playlist.inspection_settings_fingerprint.as_deref() == Some(reuse_fingerprint.as_str());
-    let existing = state
-        .queue
-        .values()
-        .map(|item| {
-            (
-                item.source_url.clone(),
-                item.selection.as_ref().map(|s| s.entry_id.clone()),
-                item.selection.as_ref().map(|s| s.extractor_key.clone()),
-            )
-        })
-        .collect::<HashSet<_>>();
-    let mut identities = HashSet::new();
-    let mut rows = Vec::new();
-    let mut skipped_count = 0usize;
-    for index in &request.entry_indices {
-        let row = prepare_row(&playlist.entries[*index], input, reuse)?;
-        let identity = row_identity(&row);
-        if existing.contains(&identity) || !identities.insert(identity) {
-            skipped_count = skipped_count.saturating_add(1);
+    let mut seen = HashSet::with_capacity(state.queue.len() + request.entry_indices.len());
+    seen.extend(
+        state
+            .queue
+            .values()
+            .map(|item| row_identity(&item.source_url, item.selection.as_ref())),
+    );
+    let mut rows = Vec::with_capacity(request.entry_indices.len());
+    let mut pending = 0;
+    for &index in &request.entry_indices {
+        let entry = &playlist.entries[index];
+        let selection = entry.selection.as_ref();
+        downloader::validate_media_source(
+            &entry.url,
+            selection,
+            (entry.id != entry.url).then_some(entry.id.as_str()),
+        )
+        .map_err(AppError::invalid)?;
+        let ready = if reuse {
+            validate_embedded_video(entry, &input.format)?
         } else {
-            rows.push(row);
+            None
+        };
+        if seen.insert(row_identity(&entry.url, selection)) {
+            pending += usize::from(ready.is_none());
+            rows.push(new_queue_item(input, entry, ready, output_dir, now));
         }
     }
     if state.queue.len().saturating_add(rows.len()) > MAX_QUEUE_ITEMS {
@@ -180,180 +199,138 @@ fn plan_rows(
             format!("The queue is limited to {MAX_QUEUE_ITEMS} items."),
         ));
     }
-    let pending = rows.iter().filter(|row| row.entry.video.is_none()).count();
+    let skipped_count = request.entry_indices.len() - rows.len();
     ensure_operation_capacity(state, pending, MAX_ACTIVE_OPERATIONS)?;
     Ok(AdmissionPlan {
         rows,
+        pending,
         skipped_count,
     })
 }
 
 fn validate_indices(indices: &[usize], retained: usize) -> Result<(), AppError> {
-    let mut requested = HashSet::with_capacity(indices.len());
+    // Positions are dense and bounded by the retained playlist. Avoid
+    // hashing every index in both the preflight and the locked recheck.
+    let mut requested = vec![false; retained];
     for &index in indices {
-        if index >= retained || !requested.insert(index) {
+        if index >= retained || requested[index] {
             return Err(AppError::invalid(
                 "Playlist entry indices must be unique and reference retained entries.",
             ));
         }
+        requested[index] = true;
     }
     Ok(())
 }
 
-fn prepare_row(
-    retained: &PlaylistEntry,
-    input: &AddQueueItemInput,
-    reuse: bool,
-) -> Result<PlannedRow, AppError> {
-    let mut entry = retained.clone();
-    if !reuse {
-        entry.video = None;
-    }
-    let selection = entry.selection.clone();
-    if let Some(selection) = &selection {
-        selection.validate().map_err(AppError::invalid)?;
-    }
-    validate_embedded_video(&mut entry, selection.as_ref(), &input.format)?;
-    crate::downloader::validate_download_request(&DownloadRequest {
-        url: entry.url.clone(),
-        quality: input.quality.clone(),
-        format: input.format.clone(),
-        output_dir: input.output_dir.clone(),
-        cookie_config: input.cookie_config.clone(),
-        filename_override: input.filename_override.clone(),
-        compat_config_path: input.compat_config_path.clone(),
-        selection: selection.clone(),
-        expected_media_id: (entry.id != entry.url).then(|| entry.id.clone()),
-    })
-    .map_err(AppError::invalid)?;
-    Ok(PlannedRow { entry, selection })
-}
-
-fn validate_embedded_video(
-    entry: &mut PlaylistEntry,
-    selection: Option<&MediaSelection>,
+fn validate_embedded_video<'a>(
+    entry: &'a PlaylistEntry,
     format: &str,
-) -> Result<(), AppError> {
-    if let Some(video) = &entry.video {
-        if video.selection.as_ref() != selection {
-            return Err(AppError::invalid(
-                "A playlist entry's normalized metadata has the wrong identity.",
-            ));
-        }
-        if video.id != entry.id {
-            if entry.id == entry.url {
-                entry.video = None;
-            } else {
-                return Err(AppError::invalid(
-                    "A playlist entry's normalized metadata has the wrong identity.",
-                ));
-            }
-        }
+) -> Result<Option<&'a VideoInfo>, AppError> {
+    let Some(video) = entry.video.as_deref() else {
+        return Ok(None);
+    };
+    if video.selection != entry.selection || (video.id != entry.id && entry.id != entry.url) {
+        return Err(AppError::invalid(
+            "A playlist entry's normalized metadata has the wrong identity.",
+        ));
     }
-    if let Some(video) = &entry.video {
-        reject_audio_only_without_stream(format, video.has_audio)?;
+    if video.id != entry.id {
+        // A URL used as a temporary ID still needs a fresh preparation.
+        return Ok(None);
     }
-    Ok(())
+    downloader::validate_audio_output(format, video.has_audio)?;
+    Ok(Some(video))
 }
 
-type RowIdentity = (String, Option<String>, Option<String>);
+// Ordinals locate a child in a particular inspection. Only its identity
+// distinguishes it from another child of the same parent URL.
+type RowIdentity<'a> = (&'a str, Option<(&'a str, &'a str)>);
 
-fn row_identity(row: &PlannedRow) -> RowIdentity {
+fn row_identity<'a>(url: &'a str, selection: Option<&'a MediaSelection>) -> RowIdentity<'a> {
     (
-        row.entry.url.clone(),
-        row.selection.as_ref().map(|value| value.entry_id.clone()),
-        row.selection
-            .as_ref()
-            .map(|value| value.extractor_key.clone()),
+        url,
+        selection.map(|s| (s.entry_id.as_str(), s.extractor_key.as_str())),
     )
 }
 
 fn apply_plan(
     state: &mut StateData,
     deltas: &mut Vec<StateDelta>,
-    input: &AddQueueItemInput,
+    parent_id: &str,
     plan: AdmissionPlan,
-    request_id: String,
+    request_id: &str,
     fingerprint: String,
     now: u64,
-) -> Result<AppliedPlan, AppError> {
-    let mut item_ids = Vec::with_capacity(plan.rows.len());
-    let mut preparation_ids = Vec::new();
-    for row in plan.rows {
-        let (item_id, preparation_id) = append_row(state, deltas, input, row, now)?;
-        item_ids.push(item_id);
-        if let Some(id) = preparation_id {
+) -> Result<(PlaylistAdmissionResult, Vec<String>), AppError> {
+    let count = plan.rows.len();
+    let mut item_ids = Vec::with_capacity(count);
+    let mut preparation_ids = Vec::with_capacity(plan.pending);
+    state.queue.reserve(count);
+    state.operations.reserve(plan.pending);
+    state.pending_preparations.reserve(plan.pending);
+    deltas.reserve(count + plan.pending + 1);
+    for item in plan.rows {
+        item_ids.push(item.id.clone());
+        if let Some(id) = append_row(state, deltas, item, now) {
             preparation_ids.push(id);
         }
     }
     let receipt = PlaylistAdmissionReceipt {
-        request_id,
+        request_id: request_id.to_owned(),
         fingerprint,
         item_ids,
         skipped_count: plan.skipped_count,
     };
+    let result = playlist_result(&receipt);
     let parent = state
         .operations
-        .get_mut(&input.inspection_operation_id)
-        .expect("validated parent");
+        .get_mut(parent_id)
+        .ok_or_else(|| AppError::not_found("inspection operation"))?;
     parent.inspection_result = None;
-    parent.playlist_admission = Some(receipt.clone());
+    parent.playlist_admission = Some(receipt);
     parent.updated_at_ms = now;
-    let parent = parent.snapshot();
-    deltas.push(next_operation_delta(state, parent));
-    Ok(AppliedPlan {
-        receipt,
-        preparation_ids,
-    })
+    deltas.push(next_operation_delta(&mut state.sequence, parent));
+    Ok((result, preparation_ids))
 }
 
 fn append_row(
     state: &mut StateData,
     deltas: &mut Vec<StateDelta>,
-    input: &AddQueueItemInput,
-    row: PlannedRow,
+    item: QueueItemRecord,
     now: u64,
-) -> Result<(String, Option<String>), AppError> {
-    let id = uuid::Uuid::new_v4().to_string();
-    let ready = row.entry.video.as_deref();
-    let preparation = ready.is_none().then_some(QueuePreparation::Pending);
-    let operation_id = preparation.map(|_| uuid::Uuid::new_v4().to_string());
-    let item = new_queue_item(id.clone(), input, row, operation_id.clone(), now);
-    state.queue_order.push(id.clone());
-    state.queue.insert(id.clone(), item.clone().into());
-    deltas.push(next_delta(state, StateDeltaValue::QueueItemUpserted(item)));
+) -> Option<String> {
+    let id = item.id.clone();
+    let operation_id = item.latest_operation_id.clone();
+    deltas.push(upsert_queue_item(state, item));
     if let Some(operation_id) = &operation_id {
-        let operation = new_preparation_operation(operation_id.clone(), id.clone(), now);
-        state.operation_order.push(operation_id.clone());
-        state
-            .operations
-            .insert(operation_id.clone(), operation.clone().into());
+        queue_operation(
+            state,
+            deltas,
+            operation_id.clone(),
+            OperationKind::Inspection,
+            Some(id),
+            now,
+        );
         state.pending_preparations.push_back(operation_id.clone());
-        deltas.push(next_operation_delta(state, operation));
     }
-    Ok((id, operation_id))
+    operation_id
 }
 
 fn new_queue_item(
-    id: String,
     input: &AddQueueItemInput,
-    row: PlannedRow,
-    operation_id: Option<String>,
+    entry: &PlaylistEntry,
+    ready: Option<&VideoInfo>,
+    output_dir: &str,
     now: u64,
 ) -> QueueItemRecord {
-    let ready = row.entry.video.as_deref();
     QueueItemRecord {
         schema_version: APP_SCHEMA_VERSION,
-        id,
-        source_url: row.entry.url.clone(),
-        source_media_id: (row.entry.id != row.entry.url).then(|| row.entry.id.clone()),
+        id: uuid::Uuid::new_v4().to_string(),
+        source_url: entry.url.clone(),
+        source_media_id: (entry.id != entry.url).then(|| entry.id.clone()),
         title: ready.map_or_else(
-            || {
-                row.entry
-                    .title
-                    .clone()
-                    .unwrap_or_else(|| row.entry.id.clone())
-            },
+            || entry.title.as_ref().unwrap_or(&entry.id).clone(),
             |video| video.title.clone(),
         ),
         available_qualities: ready.map_or_else(Vec::new, |video| video.available_qualities.clone()),
@@ -361,10 +338,10 @@ fn new_queue_item(
         cookie_config: input.cookie_config.clone(),
         format: input.format.clone(),
         quality: input.quality.clone(),
-        output_dir: input.output_dir.clone(),
+        output_dir: output_dir.to_owned(),
         filename_override: input.filename_override.clone(),
         compat_config_path: input.compat_config_path.clone(),
-        selection: row.selection,
+        selection: entry.selection.clone(),
         preparation: ready.is_none().then_some(QueuePreparation::Pending),
         preparation_operation_id: None,
         state: if ready.is_none() {
@@ -372,32 +349,10 @@ fn new_queue_item(
         } else {
             QueueItemState::Inert
         },
-        latest_operation_id: operation_id,
+        latest_operation_id: ready.is_none().then(|| uuid::Uuid::new_v4().to_string()),
         published_output: None,
         created_at_ms: now,
         updated_at_ms: now,
-    }
-}
-
-fn new_preparation_operation(id: String, queue_item_id: String, now: u64) -> OperationSnapshot {
-    OperationSnapshot {
-        schema_version: APP_SCHEMA_VERSION,
-        id,
-        queue_item_id: Some(queue_item_id),
-        kind: OperationKind::Inspection,
-        state: OperationState::Queued,
-        progress: 0.0,
-        phase: None,
-        sequence: 0,
-        created_at_ms: now,
-        updated_at_ms: now,
-        finished_at_ms: None,
-        error: None,
-        inspection_result: None,
-        published_output: None,
-        intended_terminal_outcome: None,
-        playlist_admission: None,
-        correlation_id: uuid::Uuid::new_v4().to_string(),
     }
 }
 
@@ -407,48 +362,64 @@ impl StateStore {
         &self,
         input: AddQueueItemInput,
     ) -> Result<(PlaylistAdmissionResult, Vec<String>), AppError> {
+        if let Some(receipt) = self.check_playlist_admission(&input).await? {
+            return Ok((receipt, Vec::new()));
+        }
         let output_dir = input.output_dir.clone();
-        self.add_playlist_items_at_output(input, output_dir).await
+        self.add_playlist_items_at_output(input, output_dir, MAX_ACTIVE_OPERATIONS)
+            .await
     }
 
     pub async fn add_playlist_items_at_output(
         &self,
         raw_input: AddQueueItemInput,
         canonical_output: String,
+        available_jobs: usize,
     ) -> Result<(PlaylistAdmissionResult, Vec<String>), AppError> {
-        validate_playlist_input(&raw_input)?;
+        let request = validate_playlist_input(&raw_input)?;
         validate_actionable_field("output folder", &canonical_output)?;
-        let request_id = raw_input
-            .playlist
-            .as_ref()
-            .expect("validated playlist input")
-            .request_id
-            .clone();
         let fingerprint = request_fingerprint(&raw_input)?;
-        let mut queue_input = raw_input.clone();
-        queue_input.output_dir = canonical_output;
         let mutation = self.inner.mutation_gate.clone().lock_owned().await;
         let now = now_ms();
         let (mut state, mut deltas, retention_now) = self.durable_candidate()?;
-        let playlist = match authoritative_playlist(&state, &raw_input, &fingerprint)? {
+        let playlist = match authoritative_playlist(&state, &raw_input, request, &fingerprint)? {
             ParentPlaylist::Replay(result) => return Ok((result, Vec::new())),
             ParentPlaylist::Available(playlist) => playlist,
         };
-        let plan = plan_rows(&state, &queue_input, playlist)?;
-        let receipt = apply_plan(
+        downloader::validate_output_settings(
+            Some(&raw_input.format),
+            Some(&raw_input.quality),
+            Some(&canonical_output),
+            raw_input.filename_override.as_deref(),
+        )
+        .map_err(AppError::invalid)?;
+        let plan = plan_rows(
+            &state,
+            &raw_input,
+            request,
+            playlist,
+            &canonical_output,
+            now,
+        )?;
+        if plan.pending > available_jobs {
+            return Err(AppError::busy(
+                "There are not enough available slots to prepare this playlist.",
+            ));
+        }
+        let (result, preparation_ids) = apply_plan(
             &mut state,
             &mut deltas,
-            &queue_input,
+            &raw_input.inspection_operation_id,
             plan,
-            request_id,
+            &request.request_id,
             fingerprint,
             now,
         )?;
-        let preparation_ids = receipt.preparation_ids;
-        let result = playlist_result(&receipt.receipt);
         self.commit_candidate(state, mutation, retention_now, deltas)
             .await?;
-        self.inner.preparation_notify.notify_waiters();
+        if !preparation_ids.is_empty() {
+            self.inner.preparation_notify.notify_waiters();
+        }
         Ok((result, preparation_ids))
     }
 }
@@ -459,18 +430,5 @@ pub(super) fn playlist_result(receipt: &PlaylistAdmissionReceipt) -> PlaylistAdm
         request_id: receipt.request_id.clone(),
         item_ids: receipt.item_ids.clone(),
         skipped_count: receipt.skipped_count,
-    }
-}
-
-pub(super) fn reject_audio_only_without_stream(
-    format: &str,
-    has_audio: bool,
-) -> Result<(), AppError> {
-    if !has_audio && matches!(format, "mp3" | "flac" | "wav" | "aac" | "opus") {
-        Err(AppError::invalid(
-            "Audio-only output is unavailable because this item has no audio stream.",
-        ))
-    } else {
-        Ok(())
     }
 }

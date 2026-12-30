@@ -1,13 +1,12 @@
-use crate::app_error::AppError;
+use crate::app_error::{safe_text, AppError};
 use crate::journal::now_ms;
-use regex::Regex;
 use serde::Serialize;
 use std::fs::{self, File, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Take, Write};
 use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 const MAX_LOG_FILES: usize = 5;
@@ -15,18 +14,6 @@ const MAX_LOG_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_DIAGNOSTIC_MESSAGE_BYTES: usize = 64 * 1024;
 const RETENTION: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const LOG_PREFIX: &str = "diagnostics";
-
-static URL_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)https?://[^\s"']+"#).expect("valid URL regex"));
-static WINDOWS_PATH_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)(?:[a-z]:\\|\\\\)[^\r\n\t"']+"#).expect("valid path regex"));
-static HEADER_SECRET_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)\b(authorization|proxy-authorization|cookie|set-cookie)\s*[:=]\s*[^\r\n]+")
-        .expect("valid header secret regex")
-});
-static TOKEN_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(token|api[_-]?key)\s*[:=]\s*[^\s,;]+").expect("valid token regex")
-});
 
 #[derive(Clone)]
 pub struct Diagnostics {
@@ -78,9 +65,6 @@ impl Diagnostics {
     }
 
     pub fn log(&self, level: &str, event: &str, correlation_id: &str, message: &str) {
-        let Ok(_guard) = self.inner.lock.lock() else {
-            return;
-        };
         let record = DiagnosticRecord {
             schema_version: 1,
             timestamp_ms: now_ms(),
@@ -93,7 +77,14 @@ impl Diagnostics {
             return;
         };
         line.push(b'\n');
-        let _ = self.rotate_if_needed(line.len());
+        let Ok(_guard) = self.inner.lock.lock() else {
+            return;
+        };
+        // A log viewer can deny renames while still allowing appends. Skip
+        // this best-effort entry and retry rotation on the next event.
+        if self.rotate_if_needed(line.len()).is_err() {
+            return;
+        }
         if let Ok(mut output) = OpenOptions::new()
             .create(true)
             .append(true)
@@ -103,12 +94,51 @@ impl Diagnostics {
         }
     }
 
-    pub fn export_to(&self, destination: &Path) -> Result<(), AppError> {
+    // Capture the file identities and lengths while writers are excluded.
+    // Later appends and rotations cannot change this export, and the writer
+    // never waits for a slow destination.
+    fn export_sources(&self) -> Result<Vec<Take<File>>, AppError> {
         let _guard = self
             .inner
             .lock
             .lock()
             .map_err(|_| AppError::internal("The diagnostics writer is unavailable."))?;
+        let mut sources = Vec::with_capacity(MAX_LOG_FILES);
+        for index in (0..MAX_LOG_FILES).rev() {
+            let source = match File::open(self.log_path(index)) {
+                Ok(file) => file,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => {
+                    return Err(AppError::internal("Could not open a diagnostics log.")
+                        .with_detail(error.kind().to_string()))
+                }
+            };
+            let length = source.metadata()?.len();
+            sources.push(source.take(length));
+        }
+        Ok(sources)
+    }
+
+    pub fn export_to(&self, destination: &Path) -> Result<(), AppError> {
+        let reserved = destination.file_name().is_some_and(|name| {
+            (0..MAX_LOG_FILES).any(|index| {
+                self.log_path(index)
+                    .file_name()
+                    .is_some_and(|log| log.eq_ignore_ascii_case(name))
+            })
+        });
+        if reserved {
+            let parent = destination
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new("."));
+            if parent.canonicalize()? == self.inner.directory.canonicalize()? {
+                return Err(AppError::invalid(
+                    "Choose a destination outside the active diagnostics logs.",
+                ));
+            }
+        }
+        let sources = self.export_sources()?;
         let mut output = open_export_destination(destination).map_err(|error| {
             AppError::new(
                 "diagnostics_export_failed",
@@ -118,19 +148,16 @@ impl Diagnostics {
         })?;
 
         let export = (|| -> Result<(), AppError> {
-            for index in (0..MAX_LOG_FILES).rev() {
-                let source = self.log_path(index);
-                if !source.is_file() {
-                    continue;
-                }
-                let mut input = fs::File::open(&source).map_err(|error| {
-                    AppError::internal("Could not read a diagnostics log.")
-                        .with_detail(error.kind().to_string())
-                })?;
+            for mut input in sources {
                 std::io::copy(&mut input, &mut output).map_err(|error| {
                     AppError::internal("Could not write the diagnostics export.")
                         .with_detail(error.kind().to_string())
                 })?;
+                if input.limit() != 0 {
+                    return Err(AppError::internal(
+                        "A diagnostics log was shortened during export.",
+                    ));
+                }
                 #[cfg(test)]
                 if self
                     .inner
@@ -202,11 +229,16 @@ impl Diagnostics {
     }
 
     fn rotate_if_needed(&self, incoming_bytes: usize) -> std::io::Result<()> {
-        if fs::metadata(self.log_path(0))
-            .map(|metadata| metadata.len().saturating_add(incoming_bytes as u64) <= MAX_LOG_BYTES)
-            .unwrap_or(true)
-        {
-            return Ok(());
+        if incoming_bytes as u64 > MAX_LOG_BYTES {
+            return Err(std::io::Error::from(std::io::ErrorKind::InvalidData));
+        }
+        match fs::metadata(self.log_path(0)) {
+            Ok(meta) if meta.len().saturating_add(incoming_bytes as u64) <= MAX_LOG_BYTES => {
+                return Ok(())
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
         }
 
         let _ = fs::remove_file(self.log_path(MAX_LOG_FILES - 1));
@@ -271,30 +303,8 @@ fn discard_failed_export(_output: &File, _destination: &Path) -> std::io::Result
     Ok(())
 }
 
-pub fn redact(message: &str) -> String {
-    let no_urls = URL_RE.replace_all(message, "[url]");
-    let no_paths = WINDOWS_PATH_RE.replace_all(&no_urls, "[path]");
-    let no_headers = HEADER_SECRET_RE.replace_all(&no_paths, "$1=[redacted]");
-    TOKEN_RE
-        .replace_all(&no_headers, "$1=[redacted]")
-        .into_owned()
-}
-
-fn truncate_utf8(value: &str, max_bytes: usize) -> String {
-    const SUFFIX: &str = "...[truncated]";
-    if value.len() <= max_bytes {
-        return value.to_string();
-    }
-    let available = max_bytes.saturating_sub(SUFFIX.len());
-    let mut end = available.min(value.len());
-    while end > 0 && !value.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}{SUFFIX}", &value[..end])
-}
-
 fn redact_and_bound(message: &str) -> String {
-    truncate_utf8(&redact(message), MAX_DIAGNOSTIC_MESSAGE_BYTES)
+    safe_text(message, MAX_DIAGNOSTIC_MESSAGE_BYTES)
 }
 
 #[cfg(test)]

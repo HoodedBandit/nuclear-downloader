@@ -50,8 +50,8 @@ async fn verified_handoff_is_persisted_and_unregistered_before_exit() {
                 .operations
                 .into_iter()
                 .find(|operation| operation.kind == OperationKind::AppUpdate)
-                .unwrap()
-                .id;
+                .map(|operation| operation.id.clone())
+                .unwrap();
             assert_eq!(
                 exit_backend
                     .download_manager
@@ -203,8 +203,8 @@ async fn failed_installer_launch_finalizes_and_reopens_admission_without_exit() 
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[test]
-fn release_lookup_can_reuse_health_once_until_expiry_or_update() {
+#[tokio::test]
+async fn release_lookup_can_reuse_health_once_until_expiry_or_update() {
     let cache = super::RecentHealth::default();
     let status = crate::models::DownloaderRuntimeStatus {
         state: crate::models::DownloaderRuntimeState::Ready,
@@ -217,7 +217,14 @@ fn release_lookup_can_reuse_health_once_until_expiry_or_update() {
         message: None,
         tools: vec![],
     };
-    let generation = cache.reset();
+    let (send, receive) = tokio::sync::oneshot::channel();
+    cache.inner.lock().unwrap().initial = Some(receive);
+    send.send((std::time::Instant::now(), status.clone()))
+        .unwrap();
+    let shutdown = tokio_util::sync::CancellationToken::new();
+    let (generation, initial) = cache.check(&shutdown, true).await.unwrap();
+    assert_eq!(initial.source, "bundled");
+    assert!(cache.inner.lock().unwrap().initial.is_none());
     cache.remember(generation, &status);
     assert_eq!(cache.take().unwrap().source, "bundled");
     assert!(cache.take().is_none());

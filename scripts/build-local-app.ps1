@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')]
-    [string] $Version = '0.8.1',
+    [string] $Version = '0.8.3',
 
     [string] $BuildRoot,
 
@@ -182,10 +182,12 @@ if ($PreflightOnly) {
     return
 }
 
-$runId = "local-$($Version)-$([DateTimeOffset]::UtcNow.ToString('yyyyMMddTHHmmssZ'))-$([Guid]::NewGuid().ToString('N'))"
+# MSVC still rejects long object paths in some native dependencies. Keep
+# the full random ID for isolation. The receipt carries the version and times.
+$runId = [Guid]::NewGuid().ToString('N')
 $ownedRoot = Get-NuclearContainedPath -Candidate (Join-Path $buildRootFull $runId) -Root $buildRootFull
 if (Test-Path -LiteralPath $ownedRoot) { throw "Refusing stale or reused build output: $ownedRoot" }
-$cargoTarget = Join-Path $ownedRoot 'cargo-target'
+$cargoTarget = Join-Path $ownedRoot 'cargo'
 $receiptPath = Join-Path $ownedRoot 'local-packaged-build-receipt.json'
 if (-not (Test-Path -LiteralPath $buildRootFull)) {
     New-Item -ItemType Directory -Path $buildRootFull | Out-Null
@@ -259,7 +261,7 @@ $receipt = [ordered]@{
     finishedAtUtc = [DateTimeOffset]::UtcNow.ToString('o')
     source = $sourceAfter
     command = $command
-    environment = [ordered]@{ cargoTargetDir = 'cargo-target'; buildMode = 'tauri-build'; devServerUsed = $false; frontendDist = '../build' }
+    environment = [ordered]@{ cargoTargetDir = (Split-Path -Leaf $cargoTarget); buildMode = 'tauri-build'; devServerUsed = $false; frontendDist = '../build' }
     toolchains = $toolchains
     inputs = [ordered]@{
         sidecarsLock = [ordered]@{ path='nuclear-app/src-tauri/sidecars.lock.json'; sha256=(Get-LowerSha256 $lockPath) }

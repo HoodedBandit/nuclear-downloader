@@ -13,6 +13,8 @@ mod cancellation;
 mod desktop;
 mod diagnostics;
 mod downloader;
+mod file_checks;
+mod file_move;
 mod journal;
 mod lifecycle;
 mod lifecycle_cleanup;
@@ -41,7 +43,7 @@ use models::{
 };
 use services::Backend as AppState;
 use state::StateStore;
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{Manager, State};
@@ -170,8 +172,10 @@ async fn enqueue_queue_items(
 async fn check_downloader_runtime(
     _app: tauri::AppHandle,
     state: State<'_, AppState>,
+    startup: Option<bool>,
 ) -> Result<models::DownloaderRuntimeStatus, AppError> {
-    services::updates::check_downloader_runtime(state.inner().clone()).await
+    services::updates::check_downloader_runtime(state.inner().clone(), startup.unwrap_or(false))
+        .await
 }
 
 #[tauri::command]
@@ -200,8 +204,8 @@ fn default_download_dir() -> Result<String, AppError> {
 }
 
 #[tauri::command]
-fn validate_output_directory(path: String) -> Result<String, AppError> {
-    services::queue::validate_output_directory(path)
+async fn validate_output_directory(path: String) -> Result<String, AppError> {
+    services::queue::validate_output_directory(path).await
 }
 
 #[tauri::command]
@@ -236,16 +240,19 @@ async fn begin_app_update(
 }
 
 #[tauri::command]
-fn export_diagnostics(state: State<'_, AppState>, destination: String) -> Result<(), AppError> {
-    state
-        .state_store
-        .diagnostics()
-        .export_to(&PathBuf::from(destination))
+async fn export_diagnostics(
+    state: State<'_, AppState>,
+    destination: String,
+) -> Result<(), AppError> {
+    services::commands::run_diagnostics(state.inner(), move |logs| {
+        logs.export_to(Path::new(&destination))
+    })
+    .await
 }
 
 #[tauri::command]
-fn clear_diagnostics(state: State<'_, AppState>) -> Result<(), AppError> {
-    state.state_store.diagnostics().clear()
+async fn clear_diagnostics(state: State<'_, AppState>) -> Result<(), AppError> {
+    services::commands::run_diagnostics(state.inner(), diagnostics::Diagnostics::clear).await
 }
 
 fn set_window_appearance(window: &tauri::Window, theme: appearance::UiTheme) {
@@ -272,9 +279,8 @@ fn set_ui_theme(window: tauri::Window, theme: appearance::UiTheme) -> Result<(),
 }
 
 #[tauri::command]
-fn reveal_download(state: State<'_, AppState>, item_id: String) -> Result<(), AppError> {
-    let path = appearance::published_file(&state.state_store.snapshot()?, &item_id)?;
-    appearance::reveal_file(&path)
+async fn reveal_download(state: State<'_, AppState>, item_id: String) -> Result<(), AppError> {
+    services::queue::reveal_download(&state.state_store, &item_id, desktop::reveal_file).await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -307,11 +313,7 @@ pub fn run() {
             })?;
             let download_manager = create_download_manager();
             let store = state_store.clone();
-            let backend = AppState {
-                download_manager: download_manager.clone(),
-                state_store,
-                recent_health: Default::default(),
-            };
+            let backend = AppState::new(download_manager.clone(), state_store);
             app.manage(backend.clone());
             desktop::spawn_state_events(app.handle(), &store, &download_manager)
                 .map_err(Box::<dyn std::error::Error>::from)?;

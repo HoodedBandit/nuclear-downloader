@@ -1,8 +1,9 @@
-use super::filesystem::{ensure_regular_path, is_reparse, replace_file_atomically};
+use super::filesystem::ensure_regular_path;
 use super::RuntimeTransaction;
+use crate::bounded_read::{read_bounded, BoundedReadError};
+use crate::file_checks::{is_reparse_metadata, metadata_if_present, open_for_verification};
 use std::collections::HashSet;
-use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::fs::File;
 use std::path::Path;
 
 pub(super) const JOURNAL_FILE: &str = ".runtime-transaction-v1.json";
@@ -11,32 +12,35 @@ pub(super) const QUARANTINE_PREFIX: &str = ".runtime-transaction-v1.quarantine-"
 
 pub(crate) fn load(root: &Path) -> Result<Option<RuntimeTransaction>, String> {
     let path = root.join(JOURNAL_FILE);
-    if !path.exists() {
+    if metadata_if_present(&path)?.is_none() {
         return Ok(None);
     }
-    ensure_regular_path(&path, false, "runtime transaction journal")?;
-    let mut file = File::open(&path)
+    read_journal(&path).map(Some)
+}
+
+fn read_journal(path: &Path) -> Result<RuntimeTransaction, String> {
+    ensure_regular_path(path, false, "runtime transaction journal")?;
+    let mut file = open_for_verification(path)
         .map_err(|error| format!("Failed to open runtime transaction journal: {error}"))?;
     let metadata = file
         .metadata()
         .map_err(|error| format!("Failed to inspect runtime transaction journal: {error}"))?;
-    if !metadata.is_file() || is_reparse(&metadata) {
+    if !metadata.is_file() || is_reparse_metadata(&metadata) {
         return Err("Runtime transaction journal is not a regular file.".into());
     }
     if metadata.len() > JOURNAL_LIMIT {
         return Err("Runtime transaction journal exceeds the 64 KiB limit.".into());
     }
-    read_opened_journal(&mut file).map(Some)
+    read_opened_journal(&mut file)
 }
 
 pub(super) fn read_opened_journal(file: &mut File) -> Result<RuntimeTransaction, String> {
-    let mut bytes = Vec::new();
-    Read::take(file, JOURNAL_LIMIT + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|error| format!("Failed to read runtime transaction journal: {error}"))?;
-    if bytes.len() as u64 > JOURNAL_LIMIT {
-        return Err("Runtime transaction journal exceeds the 64 KiB limit.".into());
-    }
+    let bytes = read_bounded(file, JOURNAL_LIMIT).map_err(|error| match error {
+        BoundedReadError::Io(error) => {
+            format!("Failed to read runtime transaction journal: {error}")
+        }
+        _ => "Runtime transaction journal exceeds the 64 KiB limit.".to_owned(),
+    })?;
     let transaction = serde_json::from_slice::<RuntimeTransaction>(&bytes)
         .map_err(|error| format!("Failed to parse runtime transaction journal: {error}"))?;
     transaction.validate()?;
@@ -53,32 +57,16 @@ pub(crate) fn store(root: &Path, transaction: &RuntimeTransaction) -> Result<(),
     if &persisted != transaction {
         return Err("Runtime transaction journal did not round-trip exactly.".into());
     }
-    let destination = root.join(JOURNAL_FILE);
-    if destination.exists() {
-        ensure_regular_path(&destination, false, "runtime transaction journal")?;
-    }
-    let temporary = root.join(format!(".runtime-transaction-{}.tmp", uuid::Uuid::new_v4()));
-    let mut file = OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&temporary)
-        .map_err(|error| format!("Failed to create runtime transaction journal: {error}"))?;
-    if let Err(error) = file.write_all(&bytes).and_then(|_| file.sync_all()) {
-        let _ = std::fs::remove_file(&temporary);
-        return Err(format!(
-            "Failed to persist runtime transaction journal: {error}"
-        ));
-    }
-    drop(file);
-    replace_file_atomically(&temporary, &destination).map_err(|error| {
-        let _ = std::fs::remove_file(&temporary);
-        format!("Failed to publish runtime transaction journal: {error}")
-    })
+    crate::file_move::replace_metadata(
+        &root.join(JOURNAL_FILE),
+        &bytes,
+        "runtime transaction journal",
+    )
 }
 
 pub(crate) fn clear(root: &Path) -> Result<(), String> {
     let path = root.join(JOURNAL_FILE);
-    if !path.exists() {
+    if metadata_if_present(&path)?.is_none() {
         return Ok(());
     }
     ensure_regular_path(&path, false, "runtime transaction journal")?;
@@ -99,18 +87,23 @@ pub(crate) fn quarantine(root: &Path, transaction: &RuntimeTransaction) -> Resul
         );
     }
     let destination = root.join(format!("{QUARANTINE_PREFIX}{}.json", transaction.update_id));
-    if destination.exists() {
+    if metadata_if_present(&destination)?.is_some() {
         return Err("A runtime transaction quarantine record already exists.".into());
     }
-    std::fs::rename(source, destination)
+    crate::file_move::publish(&source, &destination)
         .map_err(|error| format!("Failed to quarantine runtime transaction journal: {error}"))
 }
 
 pub(crate) fn protected_update_ids(root: &Path) -> Result<HashSet<String>, String> {
-    let mut protected = HashSet::new();
+    let mut protected = quarantined_update_ids(root)?;
     if let Some(transaction) = load(root)? {
         protected.insert(transaction.update_id);
     }
+    Ok(protected)
+}
+
+pub(crate) fn quarantined_update_ids(root: &Path) -> Result<HashSet<String>, String> {
+    let mut protected = HashSet::new();
     let entries = std::fs::read_dir(root)
         .map_err(|error| format!("Failed to inspect runtime transaction records: {error}"))?;
     for entry in entries {
@@ -120,29 +113,7 @@ pub(crate) fn protected_update_ids(root: &Path) -> Result<HashSet<String>, Strin
         if !name.starts_with(QUARANTINE_PREFIX) || !name.ends_with(".json") {
             continue;
         }
-        let path = entry.path();
-        ensure_regular_path(&path, false, "quarantined runtime transaction")?;
-        let mut file = File::open(&path)
-            .map_err(|error| format!("Failed to open quarantined runtime transaction: {error}"))?;
-        let metadata = file.metadata().map_err(|error| {
-            format!("Failed to inspect quarantined runtime transaction: {error}")
-        })?;
-        if !metadata.is_file() || is_reparse(&metadata) || metadata.len() > JOURNAL_LIMIT {
-            return Err(
-                "Quarantined runtime transaction exceeds the 64 KiB limit or is not a regular file."
-                    .into(),
-            );
-        }
-        let mut bytes = Vec::new();
-        Read::take(&mut file, JOURNAL_LIMIT + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|error| format!("Failed to read quarantined runtime transaction: {error}"))?;
-        if bytes.len() as u64 > JOURNAL_LIMIT {
-            return Err("Quarantined runtime transaction exceeds the 64 KiB limit.".into());
-        }
-        let transaction = serde_json::from_slice::<RuntimeTransaction>(&bytes)
-            .map_err(|error| format!("Failed to parse quarantined runtime transaction: {error}"))?;
-        transaction.validate()?;
+        let transaction = read_journal(&entry.path())?;
         let name_update_id = name
             .strip_prefix(QUARANTINE_PREFIX)
             .and_then(|value| value.strip_suffix(".json"))

@@ -92,6 +92,7 @@ async fn admit_synthetic_playlist(
 async fn assert_admitted_snapshot(backend: &Backend, item_ids: &[String], pending_ids: &[String]) {
     let snapshot = backend.state_store.snapshot().unwrap();
     assert_eq!(snapshot.queue.len(), item_ids.len());
+    assert_eq!(backend.download_manager.initialized_job_count().await, 0);
     assert!(item_ids
         .iter()
         .all(|id| snapshot.queue.iter().any(|item| {
@@ -217,13 +218,30 @@ async fn synthetic_playlist_admission_meets_durable_registration_gates() {
 #[tokio::test]
 async fn immediate_removal_cancels_registered_preparation_before_a_worker_claim() {
     let (backend, root) = started_backend("playlist-remove-pending").await;
-    let (_, item_ids, pending_ids) = admit_synthetic_playlist(&backend, &root, 3, "remove").await;
-    crate::services::queue::remove_queue_items(backend.clone(), item_ids)
+    let input = playlist_input(&backend, &root, 3, "remove").await;
+    let admission = backend
+        .download_manager
+        .begin_job_admission(3)
         .await
         .unwrap();
+    let (receipt, pending_ids) = backend.state_store.add_playlist_items(input).await.unwrap();
+    // The UI can receive the durable rows before the scheduler publishes jobs.
+    backend.state_store.reset_save_attempts_for_test();
+    let removal = crate::services::queue::remove_queue_items(backend.clone(), receipt.item_ids);
+    tokio::pin!(removal);
+    let early = tokio::time::timeout(Duration::from_millis(100), &mut removal).await;
+    admission.publish_subset(&pending_ids).await.unwrap();
+    match early {
+        Ok(result) => result.unwrap(),
+        Err(_) => tokio::time::timeout(Duration::from_secs(2), removal)
+            .await
+            .unwrap()
+            .unwrap(),
+    }
     assert!(backend.state_store.snapshot().unwrap().queue.is_empty());
     assert!(backend.download_manager.active_ids().await.is_empty());
     assert!(backend.state_store.pending_operation_ids().is_empty());
+    assert_eq!(backend.state_store.save_attempts_for_test(), 1);
     for id in pending_ids {
         assert_eq!(
             backend.state_store.operation_state(&id),
@@ -238,7 +256,7 @@ async fn immediate_removal_cancels_registered_preparation_before_a_worker_claim(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn removing_claimed_preparation_waiting_for_the_inspection_permit_releases_it() {
     let (backend, root) = started_backend("playlist-remove-claimed").await;
-    let permit_owner = crate::downloader::process::DownloadJob::new().unwrap();
+    let permit_owner = crate::downloader::process::DownloadJob::default();
     let permit = backend
         .download_manager
         .acquire_inspection(&permit_owner)
@@ -278,6 +296,7 @@ async fn removing_claimed_preparation_waiting_for_the_inspection_permit_releases
 async fn cancel_all_releases_a_thousand_preparations_and_reopens_admission() {
     let (backend, root) = started_backend("playlist-cancel-all").await;
     let (_, _, pending_ids) = admit_synthetic_playlist(&backend, &root, 1_000, "cancel-all").await;
+    let before = backend.state_store.snapshot().unwrap().latest_sequence;
     backend.state_store.reset_save_attempts_for_test();
     let progress: crate::notifications::DownloadProgressSink = std::sync::Arc::new(|_| {
         panic!("metadata cancellation must not emit download progress");
@@ -290,6 +309,12 @@ async fn cancel_all_releases_a_thousand_preparations_and_reopens_admission() {
     assert!(backend.state_store.pending_operation_ids().is_empty());
     assert_eq!(backend.state_store.save_attempts_for_test(), 1);
     let snapshot = backend.state_store.snapshot().unwrap();
+    // Two maintenance transitions and one terminal operation/row pair per
+    // pending item. Unstarted jobs do not need transient cancelling events.
+    assert_eq!(
+        snapshot.latest_sequence - before,
+        2 + 2 * pending_ids.len() as u64
+    );
     assert!(snapshot
         .queue
         .iter()
@@ -321,18 +346,28 @@ async fn shutdown_between_durable_admission_and_registration_compensates_as_one_
         .unwrap();
     let (_, ids) = backend.state_store.add_playlist_items(input).await.unwrap();
     let cleanup = crate::lifecycle_cleanup::QueueAdmissionGuard::new(
-        backend.state_store.clone(),
-        backend.download_manager.clone(),
-        ids.clone(),
+        &backend.state_store,
+        &backend.download_manager,
+        ids,
     );
     backend.state_store.reset_save_attempts_for_test();
     backend.download_manager.begin_shutdown().await;
     let error = admission
-        .publish_subset(&ids)
+        .publish_subset(cleanup.operation_ids())
         .await
-        .err()
-        .expect("shutdown must reject registration");
-    tokio::time::timeout(Duration::from_secs(15), cleanup.finalize(error))
+        .expect_err("shutdown must reject registration");
+    // Lose the admission caller during the journal write. The finalizer
+    // owns the write, but cleanup still has to release the pending IDs.
+    let pause = backend.state_store.pause_next_journal_save_for_test();
+    tokio::select! {
+        _ = pause.wait_entered() => {}
+        _ = cleanup.finalize(error) => panic!("compensation returned before the save"),
+        _ = tokio::time::sleep(Duration::from_secs(15)) => panic!("compensation did not start"),
+    }
+    pause.release();
+    backend
+        .download_manager
+        .wait_for_shutdown_tasks(Duration::from_secs(15))
         .await
         .unwrap();
     assert_eq!(backend.state_store.save_attempts_for_test(), 1);

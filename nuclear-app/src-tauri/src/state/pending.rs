@@ -1,33 +1,71 @@
-use super::data::{SharedRecord, StateData};
+use super::data::StateData;
 use super::reducers::{
-    ensure_operation_capacity, next_delta, next_operation_delta, pending_download_index,
+    ensure_operation_capacity, next_delta, pending_download_index, queue_operation,
 };
 use super::{QueuedDownload, StateStore, MAX_ACTIVE_OPERATIONS};
 use crate::app_error::AppError;
 use crate::journal::now_ms;
+use crate::models::SharedRecord;
 use crate::models::{
-    OperationKind, OperationSnapshot, OperationState, QueueItemState, QueuePreparation,
-    QueuePriority, StateDelta, StateDeltaValue, APP_SCHEMA_VERSION,
+    OperationKind, OperationState, QueueItemState, QueuePreparation, QueuePriority, StateDelta,
+    StateDeltaValue,
 };
+use crate::outbox::DeltaBatch;
 use std::collections::{HashSet, VecDeque};
 
+// Registration and rollback must only see newly created attempts. A fast
+// second command can also reference operations already in the worker pool.
+#[derive(Default)]
+pub(crate) struct EnqueueBatch {
+    pub created: Vec<QueuedDownload>,
+    // (input position, existing operation ID) in ascending request order.
+    pub reused: Vec<(usize, String)>,
+}
+
 impl StateStore {
+    #[cfg(test)]
     pub async fn enqueue(
         &self,
         ids: &[String],
         priority: QueuePriority,
-    ) -> Result<(Vec<QueuedDownload>, Vec<StateDelta>), AppError> {
+    ) -> Result<(Vec<QueuedDownload>, DeltaBatch), AppError> {
+        let (batch, deltas) = self
+            .enqueue_available(ids, priority, MAX_ACTIVE_OPERATIONS)
+            .await?;
+        Ok((batch.created, deltas))
+    }
+
+    pub(crate) async fn enqueue_available(
+        &self,
+        ids: &[String],
+        priority: QueuePriority,
+        capacity: usize,
+    ) -> Result<(EnqueueBatch, DeltaBatch), AppError> {
         validate_priority(priority, ids.len())?;
         let mutation = self.inner.mutation_gate.clone().lock_owned().await;
-        let now = now_ms();
+        // The same mutation gate covers validation, candidate creation and commit.
+        let mut batch = EnqueueBatch::default();
+        let fresh = {
+            let state = self.lock()?;
+            new_attempts(&state, ids, &mut batch.reused)?
+        };
+        if fresh.len() > capacity {
+            return Err(AppError::busy(
+                "The operation queue is limited to 1,000 items.",
+            ));
+        }
+        if fresh.is_empty() {
+            return Ok((batch, DeltaBatch::default()));
+        }
+
         let (mut state, mut deltas, retention_now) = self.durable_candidate()?;
-        validate_enqueue(&state, ids)?;
-        let work = append_attempts(&mut state, &mut deltas, ids, priority, now)?;
-        self.commit_candidate(state, mutation, retention_now, deltas.clone())
+        batch.created = append_attempts(&mut state, &mut deltas, &fresh, priority, now_ms())?;
+        let deltas = self
+            .commit_candidate(state, mutation, retention_now, deltas)
             .await?;
         self.inner.pending_notify.notify_waiters();
         self.inner.preparation_notify.notify_waiters();
-        Ok((work, deltas))
+        Ok((batch, deltas))
     }
 
     pub fn pending_operation_ids(&self) -> Vec<String> {
@@ -80,7 +118,7 @@ impl StateStore {
             .as_ref()?;
         Some(QueuedDownload {
             operation_id,
-            queue_item: state.queue.get(item)?.snapshot(),
+            queue_item: state.queue.get(item)?.share(),
         })
     }
 
@@ -99,9 +137,24 @@ impl StateStore {
     pub async fn take_next_preparation(&self) -> Option<QueuedDownload> {
         let _mutation = self.inner.mutation_gate.lock().await;
         let mut state = self.lock().ok()?;
+        if state.draining {
+            return None;
+        }
         take_preparation(&mut state)
     }
 
+    pub(crate) async fn release_pending(&self, ids: &[String]) -> Result<(), AppError> {
+        let finished: HashSet<_> = ids.iter().collect();
+        let _mutation = self.inner.mutation_gate.lock().await;
+        let mut state = self.lock()?;
+        state.pending_downloads.retain(|id| !finished.contains(id));
+        state
+            .pending_preparations
+            .retain(|id| !finished.contains(id));
+        Ok(())
+    }
+
+    #[cfg(test)]
     pub async fn cancel_pending(&self, operation_id: &str) -> bool {
         let _mutation = self.inner.mutation_gate.lock().await;
         let Ok(mut state) = self.lock() else {
@@ -109,28 +162,12 @@ impl StateStore {
         };
         remove_operation(&mut state, operation_id)
     }
-
-    pub(crate) async fn take_pending_preparations(
-        &self,
-        ids: &[String],
-    ) -> Result<Vec<String>, AppError> {
-        let _mutation = self.inner.mutation_gate.lock().await;
-        let mut state = self.lock()?;
-        let requested = ids.iter().collect::<HashSet<_>>();
-        let mut taken = Vec::new();
-        state.pending_preparations.retain(|id| {
-            if requested.contains(id) {
-                taken.push(id.clone());
-                false
-            } else {
-                true
-            }
-        });
-        Ok(taken)
-    }
 }
 
 fn validate_priority(priority: QueuePriority, count: usize) -> Result<(), AppError> {
+    if count == 0 || count > super::MAX_QUEUE_ITEMS {
+        return Err(AppError::invalid("Select between 1 and 1,000 queue items."));
+    }
     if priority == QueuePriority::Front && count != 1 {
         Err(AppError::invalid(
             "Front priority accepts exactly one queue item.",
@@ -140,15 +177,19 @@ fn validate_priority(priority: QueuePriority, count: usize) -> Result<(), AppErr
     }
 }
 
-fn validate_enqueue(state: &StateData, ids: &[String]) -> Result<(), AppError> {
+fn new_attempts<'a>(
+    state: &StateData,
+    ids: &'a [String],
+    reused: &mut Vec<(usize, String)>,
+) -> Result<Vec<&'a str>, AppError> {
     if state.maintenance_active || state.draining {
         return Err(AppError::busy(
             "New work is paused while maintenance or cancellation is active.",
         ));
     }
-    ensure_operation_capacity(state, ids.len(), MAX_ACTIVE_OPERATIONS)?;
     let mut unique = HashSet::with_capacity(ids.len());
-    for id in ids {
+    let mut fresh = Vec::with_capacity(ids.len());
+    for (index, id) in ids.iter().enumerate() {
         if !unique.insert(id) {
             return Err(AppError::invalid(
                 "A queue item was requested more than once.",
@@ -158,36 +199,51 @@ fn validate_enqueue(state: &StateData, ids: &[String]) -> Result<(), AppError> {
             .queue
             .get(id)
             .ok_or_else(|| AppError::not_found("queue item"))?;
-        let active = matches!(item.state, QueueItemState::Queued | QueueItemState::Running)
-            || item
-                .latest_operation_id
-                .as_ref()
-                .is_some_and(|operation_id| {
-                    state
-                        .operations
-                        .get(operation_id)
-                        .is_some_and(|operation| !operation.state.is_terminal())
-                });
-        if active {
-            return Err(AppError::new(
-                "queue_item_active",
-                "The queue item already has an active attempt.",
-            ));
+        let operation = item
+            .latest_operation_id
+            .as_ref()
+            .and_then(|id| state.operations.get(id))
+            .filter(|operation| !operation.state.is_terminal());
+        if operation.is_none() && item.state.is_editable() {
+            fresh.push(id.as_str());
+            continue;
         }
+        // Reuse only the live owner of this row. An attempt winding down
+        // cannot satisfy a request to start work.
+        let owner = operation
+            .filter(|op| {
+                op.queue_item_id.as_ref() == Some(id)
+                    && matches!(item.state, QueueItemState::Queued | QueueItemState::Running)
+                    && matches!(
+                        op.state,
+                        OperationState::Queued | OperationState::Starting | OperationState::Running
+                    )
+                    && matches!(op.kind, OperationKind::Download | OperationKind::Inspection)
+            })
+            .ok_or_else(|| {
+                AppError::new(
+                    "queue_item_active",
+                    "The current attempt is still stopping. Wait for it to finish before retrying.",
+                )
+                .retryable(true)
+            })?;
+        reused.push((index, owner.id.clone()));
     }
-    Ok(())
+    ensure_operation_capacity(state, fresh.len(), MAX_ACTIVE_OPERATIONS)?;
+    Ok(fresh)
 }
 
 fn append_attempts(
     state: &mut StateData,
     deltas: &mut Vec<StateDelta>,
-    ids: &[String],
+    ids: &[&str],
     priority: QueuePriority,
     now: u64,
 ) -> Result<Vec<QueuedDownload>, AppError> {
     let mut work = Vec::with_capacity(ids.len());
+    state.operations.reserve(ids.len());
     deltas.reserve(ids.len() * 2);
-    for id in ids {
+    for &id in ids {
         let operation_id = uuid::Uuid::new_v4().to_string();
         let item = state
             .queue
@@ -197,56 +253,32 @@ fn append_attempts(
         item.latest_operation_id = Some(operation_id.clone());
         item.published_output = None;
         item.updated_at_ms = now;
-        let item = item.snapshot();
+        let item = item.share();
         deltas.push(next_delta(
             state,
             StateDeltaValue::QueueItemUpserted(item.clone()),
         ));
         let is_preparation = item.preparation == Some(QueuePreparation::Pending);
-        let operation = new_operation(operation_id.clone(), id.clone(), is_preparation, now);
-        state.operation_order.push(operation_id.clone());
-        state
-            .operations
-            .insert(operation_id.clone(), operation.clone().into());
+        let kind = if is_preparation {
+            OperationKind::Inspection
+        } else {
+            OperationKind::Download
+        };
+        queue_operation(
+            state,
+            deltas,
+            operation_id.clone(),
+            kind,
+            Some(id.to_owned()),
+            now,
+        );
         push_pending(state, operation_id.clone(), is_preparation, priority);
-        deltas.push(next_operation_delta(state, operation));
         work.push(QueuedDownload {
             operation_id,
             queue_item: item,
         });
     }
     Ok(work)
-}
-
-fn new_operation(
-    id: String,
-    queue_item_id: String,
-    preparation: bool,
-    now: u64,
-) -> OperationSnapshot {
-    OperationSnapshot {
-        schema_version: APP_SCHEMA_VERSION,
-        id,
-        queue_item_id: Some(queue_item_id),
-        kind: if preparation {
-            OperationKind::Inspection
-        } else {
-            OperationKind::Download
-        },
-        state: OperationState::Queued,
-        progress: 0.0,
-        phase: None,
-        sequence: 0,
-        created_at_ms: now,
-        updated_at_ms: now,
-        finished_at_ms: None,
-        error: None,
-        inspection_result: None,
-        published_output: None,
-        intended_terminal_outcome: None,
-        playlist_admission: None,
-        correlation_id: uuid::Uuid::new_v4().to_string(),
-    }
 }
 
 fn push_pending(state: &mut StateData, id: String, preparation: bool, priority: QueuePriority) {
@@ -263,6 +295,9 @@ fn push_pending(state: &mut StateData, id: String, preparation: bool, priority: 
 }
 
 fn preparation_available(state: &StateData) -> bool {
+    if state.draining {
+        return false;
+    }
     state.pending_preparations.iter().any(|id| {
         state.operations.get(id).is_some_and(|operation| {
             operation.state == OperationState::Queued
@@ -287,7 +322,7 @@ fn take_preparation(state: &mut StateData) -> Option<QueuedDownload> {
         let Some(queue_item_id) = operation.queue_item_id.as_ref() else {
             continue;
         };
-        let Some(queue_item) = state.queue.get(queue_item_id).map(SharedRecord::snapshot) else {
+        let Some(queue_item) = state.queue.get(queue_item_id).map(SharedRecord::share) else {
             continue;
         };
         return Some(QueuedDownload {

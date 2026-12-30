@@ -1,7 +1,6 @@
-use super::{
-    cleanup_file_if_exists, ensure_no_reparse_components, is_reparse_or_symlink, INSTALLER_LIMIT,
-};
+use super::{cleanup_file_if_exists, INSTALLER_LIMIT};
 use crate::bounded_read::{read_bounded_async, BoundedReadError};
+use crate::file_checks::{ensure_no_reparse_components, is_reparse_metadata};
 use crate::updater::release::{parse_semver, validate_sha256};
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -83,7 +82,7 @@ pub(in crate::updater) async fn read_owner_record_bytes(
     record_path: &Path,
     metadata: &std::fs::Metadata,
 ) -> Result<Vec<u8>, String> {
-    if !metadata.is_file() || metadata.len() > 4 * 1024 || is_reparse_or_symlink(record_path)? {
+    if !metadata.is_file() || metadata.len() > 4 * 1024 || is_reparse_metadata(metadata) {
         return Err("The updater ownership data is not a regular bounded file.".into());
     }
     ensure_no_reparse_components(record_path)?;
@@ -94,7 +93,10 @@ pub(in crate::updater) async fn read_owner_record_bytes(
         .metadata()
         .await
         .map_err(|error| format!("Failed to inspect updater ownership data: {error}"))?;
-    if !opened_metadata.is_file() || opened_metadata.len() > 4 * 1024 {
+    if !opened_metadata.is_file()
+        || is_reparse_metadata(&opened_metadata)
+        || opened_metadata.len() > 4 * 1024
+    {
         return Err("The updater ownership data is not a regular bounded file.".into());
     }
     let bytes = match read_bounded_async(&mut file, 4 * 1024).await {

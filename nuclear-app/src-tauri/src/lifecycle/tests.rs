@@ -121,12 +121,12 @@ async fn cancellation_waits_for_atomic_job_publication() {
     tokio::task::yield_now().await;
     assert!(!cancellation.is_finished());
 
-    let jobs = admission
-        .publish(std::slice::from_ref(&operation_id))
+    let job = admission
+        .publish_started(operation_id.clone())
         .await
         .unwrap();
     cancellation.await.unwrap().unwrap();
-    assert!(jobs[0].is_cancelled());
+    assert!(job.is_cancelled());
     lifecycle.finish(&operation_id).await;
     assert_eq!(lifecycle.active_count().await, 0);
 }
@@ -160,8 +160,7 @@ async fn shutdown_closes_immediately_while_admission_owns_transition_gate() {
     let error = admission
         .publish(&["committed-during-shutdown".to_string()])
         .await
-        .err()
-        .expect("publication must fail after shutdown starts");
+        .expect_err("publication must fail after shutdown starts");
     assert_eq!(error.code, "shutting_down");
     assert_eq!(lifecycle.active_count().await, 0);
 }
@@ -170,8 +169,15 @@ async fn shutdown_closes_immediately_while_admission_owns_transition_gate() {
 async fn shutdown_after_worker_claim_returns_the_existing_job_cancelled() {
     let lifecycle = LifecycleCoordinator::new(1, 1, 1);
     lifecycle.open_for_test().await;
-    lifecycle.register("dequeued").await.unwrap();
+    lifecycle
+        .begin_job_admission(1)
+        .await
+        .unwrap()
+        .publish(&["dequeued".into()])
+        .await
+        .unwrap();
     let claim = lifecycle.wait_worker_claim().await.unwrap().unwrap();
+    assert_eq!(lifecycle.initialized_job_count().await, 0);
 
     lifecycle.begin_shutdown().await;
     let job = claim.registered_job("dequeued").await.unwrap();
@@ -206,6 +212,14 @@ async fn batch_admission_and_maintenance_cannot_partially_interleave() {
     let mut expected_ids = ids.clone();
     expected_ids.sort();
     assert_eq!(lifecycle.active_ids().await, expected_ids);
+    assert_eq!(lifecycle.initialized_job_count().await, 0);
+    lifecycle.cancel("two").await.unwrap();
+    let claim = lifecycle.wait_worker_claim().await.unwrap().unwrap();
+    assert!(claim.registered_job("two").await.unwrap().is_cancelled());
+    assert_eq!(lifecycle.initialized_job_count().await, 1);
+    assert!(!claim.registered_job("one").await.unwrap().is_cancelled());
+    assert_eq!(lifecycle.initialized_job_count().await, 2);
+    drop(claim);
     for id in &ids {
         lifecycle.finish(id).await;
     }

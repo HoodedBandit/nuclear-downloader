@@ -26,8 +26,20 @@ enum LifecycleMode {
 
 struct LifecycleState {
     mode: LifecycleMode,
-    jobs: HashMap<String, DownloadJob>,
+    // Pending IDs still reserve capacity and block maintenance. Allocate
+    // the job supervisor on first claim or individual cancellation.
+    jobs: HashMap<String, Option<DownloadJob>>,
     next_generation: u64,
+}
+
+impl LifecycleState {
+    fn job_handle(&mut self, id: &str) -> Option<DownloadJob> {
+        Some(self.jobs.get_mut(id)?.get_or_insert_default().clone())
+    }
+
+    fn initialized_jobs(&self) -> Vec<DownloadJob> {
+        self.jobs.values().flatten().cloned().collect()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -36,6 +48,7 @@ pub(crate) enum TrackedTaskKind {
     Admission,
     Inspection,
     Health,
+    Diagnostics,
     Network,
     Drain,
     Update,
@@ -185,7 +198,7 @@ pub(crate) type DownloadManager = LifecycleCoordinator;
 pub(crate) struct JobAdmission {
     lifecycle: LifecycleCoordinator,
     _transition: OwnedMutexGuard<()>,
-    jobs: Vec<DownloadJob>,
+    reserved: usize,
 }
 
 pub(crate) struct WorkerClaim {
@@ -346,7 +359,7 @@ impl LifecycleCoordinator {
         let jobs = {
             let mut state = self.inner.state.lock().await;
             state.mode = LifecycleMode::ShuttingDown;
-            state.jobs.values().cloned().collect::<Vec<_>>()
+            state.initialized_jobs()
         };
         for job in jobs {
             job.cancel();

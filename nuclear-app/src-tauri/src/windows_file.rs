@@ -1,9 +1,11 @@
-//! Handle operations shared by filesystem owners. Callers choose access, sharing,
-//! path validation and cleanup policy; this module never opens or removes a path.
+//! Windows path encoding and handle operations shared by filesystem owners.
+//! Callers choose access, sharing, path validation and cleanup policy.
+//! This module never opens or removes a path by name.
 
 use std::fs::File;
 use std::io;
 use std::os::windows::io::AsRawHandle;
+use std::path::Path;
 use windows_sys::Win32::Storage::FileSystem::{
     FileDispositionInfo, GetFileInformationByHandle, SetFileInformationByHandle,
     BY_HANDLE_FILE_INFORMATION, FILE_DISPOSITION_INFO,
@@ -48,4 +50,58 @@ pub(crate) fn mark_for_deletion(file: &File) -> io::Result<()> {
     } else {
         Ok(())
     }
+}
+
+pub(crate) fn wide_path(path: &Path) -> io::Result<Vec<u16>> {
+    use std::os::windows::ffi::OsStrExt;
+
+    if path.as_os_str().as_encoded_bytes().contains(&0) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Path contains a NUL character.",
+        ));
+    }
+    Ok(path.as_os_str().encode_wide().chain(Some(0)).collect())
+}
+
+/// Return bytes available to the current user, respecting volume quotas.
+pub(crate) fn free_space_bytes(path: &Path) -> io::Result<u64> {
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+    let path = wide_path(path)?;
+    let mut available = 0;
+    // SAFETY: the terminated path and writable u64 live through the call.
+    // The two optional totals are not requested.
+    let result = unsafe {
+        GetDiskFreeSpaceExW(
+            path.as_ptr(),
+            &mut available,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    if result == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(available)
+    }
+}
+
+/// NTFS junctions exercise directory reparse handling on developer machines
+/// where creating a symbolic link requires privileges the tests do not have.
+#[cfg(test)]
+pub(crate) fn test_directory_link(target: &Path, link: &Path) {
+    use std::os::windows::{fs::symlink_dir, process::CommandExt};
+
+    if symlink_dir(target, link).is_ok() {
+        return;
+    }
+    let result = std::process::Command::new("cmd.exe")
+        .args(["/D", "/V:OFF", "/C"])
+        .raw_arg(r#"mklink /J "%ND_TEST_LINK%" "%ND_TEST_TARGET%""#)
+        .env("ND_TEST_LINK", link)
+        .env("ND_TEST_TARGET", target)
+        .output()
+        .expect("start junction fixture");
+    assert!(result.status.success(), "create junction: {result:?}");
 }

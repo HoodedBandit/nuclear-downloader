@@ -4,9 +4,9 @@ use std::sync::LazyLock;
 use ts_rs::TS;
 
 static URL_RE: LazyLock<regex::Regex> =
-    LazyLock::new(|| regex::Regex::new(r#"(?i)https?://[^\s"']+"#).expect("valid URL regex"));
+    LazyLock::new(|| regex::Regex::new(r#"(?i)https?://[^\s"]+"#).expect("valid URL regex"));
 static WINDOWS_PATH_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
-    regex::Regex::new(r#"(?i)(?:[a-z]:\\|\\\\)[^\r\n\t"']+"#).expect("valid path regex")
+    regex::Regex::new(r#"(?i)(?:[a-z]:[\\/]|[\\/]{2})[^\r\n\t"]+"#).expect("valid path regex")
 });
 static HEADER_SECRET_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
     regex::Regex::new(
@@ -15,31 +15,37 @@ static HEADER_SECRET_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
     .expect("valid header secret regex")
 });
 static TOKEN_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
-    regex::Regex::new(r"(?i)\b(token|api[_-]?key)\s*[:=]\s*[^\s,;]+").expect("valid token regex")
+    regex::Regex::new(r#"(?i)\b((?:(?:access|refresh|auth|session)[_-]?)?token|api[_-]?key)\s*[:=]\s*(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)"#).expect("valid token regex")
 });
 
 const MAX_ERROR_SUMMARY_BYTES: usize = 4 * 1024;
 const MAX_ERROR_DETAIL_BYTES: usize = 64 * 1024;
 
-fn truncate_utf8(value: &str, max_bytes: usize) -> String {
-    const SUFFIX: &str = "...[truncated]";
-    if value.len() <= max_bytes {
-        return value.to_string();
+/// Apply the same redaction to errors and diagnostic records. Keep the input
+/// allocation when no replacements are needed, and bound the final UTF-8.
+pub(crate) fn safe_text(value: impl Into<String>, max_bytes: usize) -> String {
+    let mut text = value.into();
+    for (pattern, replacement) in [
+        (&*URL_RE, "[url]"),
+        (&*WINDOWS_PATH_RE, "[path]"),
+        (&*HEADER_SECRET_RE, "$1=[redacted]"),
+        (&*TOKEN_RE, "$1=[redacted]"),
+    ] {
+        if let std::borrow::Cow::Owned(clean) = pattern.replace_all(&text, replacement) {
+            text = clean;
+        }
     }
-    let mut end = max_bytes.saturating_sub(SUFFIX.len()).min(value.len());
-    while end > 0 && !value.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}{SUFFIX}", &value[..end])
-}
 
-fn safe_text(value: impl Into<String>, max_bytes: usize) -> String {
-    let value = value.into();
-    let value = URL_RE.replace_all(&value, "[url]");
-    let value = WINDOWS_PATH_RE.replace_all(&value, "[path]");
-    let value = HEADER_SECRET_RE.replace_all(&value, "$1=[redacted]");
-    let value = TOKEN_RE.replace_all(&value, "$1=[redacted]");
-    truncate_utf8(&value, max_bytes)
+    if text.len() > max_bytes {
+        const SUFFIX: &str = "...[truncated]";
+        let suffix = &SUFFIX[..max_bytes.min(SUFFIX.len())];
+        text.truncate(text.floor_char_boundary(max_bytes - suffix.len()));
+        text.push_str(suffix);
+    }
+    if text.capacity() > max_bytes {
+        text.shrink_to_fit();
+    }
+    text
 }
 
 /// Stable, renderer-safe failure contract for every fallible IPC command.

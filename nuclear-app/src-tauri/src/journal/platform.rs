@@ -39,131 +39,110 @@ pub(super) fn acquire_journal_lock(journal_path: &Path) -> Result<fs::File, AppE
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
-        options.share_mode(0);
+        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+        options
+            .share_mode(0)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
-    options.open(lock_path).map_err(|error| {
+    let lock_error = || {
         AppError::new(
-            "already_running",
-            "Another Nuclear Downloader instance is already using this application data.",
-        )
-        .retryable(true)
-        .with_detail(error.kind().to_string())
-    })
-}
-
-#[cfg(windows)]
-pub(super) fn atomic_replace(source: &Path, destination: &Path) -> std::io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-
-    const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
-    const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
-    #[link(name = "Kernel32")]
-    extern "system" {
-        fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
-    }
-
-    let existing = source
-        .as_os_str()
-        .encode_wide()
-        .chain(Some(0))
-        .collect::<Vec<_>>();
-    let new = destination
-        .as_os_str()
-        .encode_wide()
-        .chain(Some(0))
-        .collect::<Vec<_>>();
-    let result = unsafe {
-        MoveFileExW(
-            existing.as_ptr(),
-            new.as_ptr(),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+            "journal_lock_failed",
+            "Could not lock the application data. Check that its folder is writable.",
         )
     };
-    if result == 0 {
-        Err(std::io::Error::last_os_error())
-    } else {
-        Ok(())
+    let lock = options.open(lock_path).map_err(|error| {
+        if crate::file_checks::is_sharing_conflict(&error) {
+            return AppError::new(
+                "already_running",
+                "Another Nuclear Downloader instance is already using this application data.",
+            )
+            .retryable(true);
+        }
+        lock_error().with_detail(error.kind().to_string())
+    })?;
+    let metadata = lock.metadata().map_err(|_| lock_error())?;
+    if !metadata.is_file() || crate::file_checks::is_reparse_metadata(&metadata) {
+        return Err(lock_error());
     }
-}
-
-#[cfg(not(windows))]
-pub(super) fn atomic_replace(source: &Path, destination: &Path) -> std::io::Result<()> {
-    fs::rename(source, destination)
+    Ok(lock)
 }
 
 #[cfg(windows)]
-pub(super) fn protect_for_current_user(plaintext: &[u8]) -> Result<Vec<u8>, AppError> {
+use windows_sys::Win32::Security::Cryptography::CRYPT_INTEGER_BLOB;
+
+/// Own the allocation handed out by DPAPI. Read it in place while writing
+/// the journal or decoding JSON, then release it with its original allocator.
+#[cfg(windows)]
+pub(super) struct DpapiBytes(CRYPT_INTEGER_BLOB);
+
+#[cfg(windows)]
+impl AsRef<[u8]> for DpapiBytes {
+    fn as_ref(&self) -> &[u8] {
+        if self.0.cbData == 0 {
+            return &[];
+        }
+        // SAFETY: Only a successful DPAPI call creates this owner. For a
+        // nonempty result the pointer is checked and valid for cbData bytes.
+        // The borrow ends before Drop frees the allocation.
+        unsafe { std::slice::from_raw_parts(self.0.pbData, self.0.cbData as usize) }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for DpapiBytes {
+    fn drop(&mut self) {
+        // SAFETY: DPAPI transfers one LocalAlloc buffer to this unique owner.
+        // LocalFree also accepts a null pointer for an empty result.
+        unsafe { windows_sys::Win32::Foundation::LocalFree(self.0.pbData.cast()) };
+    }
+}
+
+#[cfg(windows)]
+pub(super) fn protect_for_current_user(plaintext: &[u8]) -> Result<DpapiBytes, AppError> {
     crypt_protect(plaintext, false)
 }
 
 #[cfg(windows)]
-pub(super) fn unprotect_for_current_user(ciphertext: &[u8]) -> Result<Vec<u8>, AppError> {
+pub(super) fn unprotect_for_current_user(ciphertext: &[u8]) -> Result<DpapiBytes, AppError> {
     crypt_protect(ciphertext, true)
 }
 
 #[cfg(windows)]
-fn crypt_protect(input: &[u8], decrypt: bool) -> Result<Vec<u8>, AppError> {
-    #[repr(C)]
-    struct DataBlob {
-        size: u32,
-        data: *mut u8,
-    }
-
-    const CRYPTPROTECT_UI_FORBIDDEN: u32 = 0x1;
-    #[link(name = "Crypt32")]
-    extern "system" {
-        fn CryptProtectData(
-            input: *const DataBlob,
-            description: *const u16,
-            entropy: *const DataBlob,
-            reserved: *mut core::ffi::c_void,
-            prompt: *const core::ffi::c_void,
-            flags: u32,
-            output: *mut DataBlob,
-        ) -> i32;
-        fn CryptUnprotectData(
-            input: *const DataBlob,
-            description: *mut *mut u16,
-            entropy: *const DataBlob,
-            reserved: *mut core::ffi::c_void,
-            prompt: *const core::ffi::c_void,
-            flags: u32,
-            output: *mut DataBlob,
-        ) -> i32;
-    }
-    #[link(name = "Kernel32")]
-    extern "system" {
-        fn LocalFree(memory: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
-    }
+fn crypt_protect(input: &[u8], decrypt: bool) -> Result<DpapiBytes, AppError> {
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::Foundation::ERROR_INVALID_DATA;
+    use windows_sys::Win32::Security::Cryptography::{
+        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN,
+    };
 
     let size = u32::try_from(input.len())
         .map_err(|_| AppError::internal("Journal data exceeded the supported size."))?;
-    let input_blob = DataBlob {
-        size,
-        data: input.as_ptr() as *mut u8,
+    let input_blob = CRYPT_INTEGER_BLOB {
+        cbData: size,
+        pbData: input.as_ptr().cast_mut(),
     };
-    let mut output_blob = DataBlob {
-        size: 0,
-        data: std::ptr::null_mut(),
-    };
+    let mut output_blob = CRYPT_INTEGER_BLOB::default();
+    // SAFETY: The SDK uses a mutable pointer for both blob directions. These
+    // calls only read the borrowed input and fill a separate output record.
+    // Neither pointer is retained beyond this synchronous call.
     let ok = unsafe {
         if decrypt {
             CryptUnprotectData(
                 &input_blob,
-                std::ptr::null_mut(),
-                std::ptr::null(),
-                std::ptr::null_mut(),
-                std::ptr::null(),
+                null_mut(),
+                null(),
+                null(),
+                null(),
                 CRYPTPROTECT_UI_FORBIDDEN,
                 &mut output_blob,
             )
         } else {
             CryptProtectData(
                 &input_blob,
-                std::ptr::null(),
-                std::ptr::null(),
-                std::ptr::null_mut(),
-                std::ptr::null(),
+                null(),
+                null(),
+                null(),
+                null(),
                 CRYPTPROTECT_UI_FORBIDDEN,
                 &mut output_blob,
             )
@@ -171,7 +150,7 @@ fn crypt_protect(input: &[u8], decrypt: bool) -> Result<Vec<u8>, AppError> {
     };
     if ok == 0 {
         let error = std::io::Error::last_os_error();
-        if decrypt && error.raw_os_error() == Some(13) {
+        if decrypt && error.raw_os_error() == Some(ERROR_INVALID_DATA as i32) {
             return Err(AppError::new(
                 "journal_corrupt",
                 "The application journal could not be decrypted because it is corrupt.",
@@ -188,13 +167,13 @@ fn crypt_protect(input: &[u8], decrypt: bool) -> Result<Vec<u8>, AppError> {
         .with_detail(error.kind().to_string()));
     }
 
-    let result = unsafe {
-        let bytes =
-            std::slice::from_raw_parts(output_blob.data, output_blob.size as usize).to_vec();
-        let _ = LocalFree(output_blob.data.cast());
-        bytes
-    };
-    Ok(result)
+    let output = DpapiBytes(output_blob);
+    if (output.0.pbData.is_null() && output.0.cbData != 0)
+        || output.0.cbData as usize > isize::MAX as usize
+    {
+        return Err(AppError::internal("Windows returned invalid journal data."));
+    }
+    Ok(output)
 }
 
 #[cfg(not(windows))]

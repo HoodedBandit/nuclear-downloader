@@ -412,7 +412,7 @@ async fn run_cycle(
         .iter()
         .map(|queued| queued.operation_id.clone())
         .collect::<Vec<_>>();
-    let _jobs = admission
+    admission
         .publish(&operation_ids)
         .await
         .map_err(display_error)?;
@@ -806,26 +806,23 @@ async fn run_cycle_job(
 
 async fn apply_progress(store: &StateStore, id: &str, progress: f64) -> Result<(), String> {
     let applied = store
-        .apply_download_progress(
-            id,
-            &DownloadProgress {
-                download_id: id.to_owned(),
-                status: "downloading".into(),
-                progress,
-                phase: Some("download".into()),
-                download_progress: Some(progress),
-                conversion_progress: None,
-                speed: Some("fixture".into()),
-                eta: None,
-                error: None,
-                error_code: None,
-                error_detail: None,
-                filename: None,
-            },
-        )
+        .apply_download_progress(&DownloadProgress {
+            download_id: id.to_owned(),
+            status: "downloading".into(),
+            progress,
+            phase: Some("download".into()),
+            download_progress: Some(progress),
+            conversion_progress: None,
+            speed: Some("fixture".into()),
+            eta: None,
+            error: None,
+            error_code: None,
+            error_detail: None,
+            filename: None,
+        })
         .await
         .map_err(display_error)?;
-    if applied.is_none() {
+    if !applied {
         return Err("nonterminal progress was unexpectedly rejected".into());
     }
     Ok(())
@@ -918,12 +915,12 @@ async fn exercise_lifecycle_drain(
         .begin_job_admission(1)
         .await
         .map_err(display_error)?;
-    let jobs = admission
-        .publish(std::slice::from_ref(&id))
+    let job = admission
+        .publish_started(id.clone())
         .await
         .map_err(display_error)?;
     let ticket = lifecycle.begin_cancel_all().await.map_err(display_error)?;
-    if !jobs[0].is_cancelled() || lifecycle.begin_job_admission(1).await.is_ok() {
+    if !job.is_cancelled() || lifecycle.begin_job_admission(1).await.is_ok() {
         return Err("cancel-all did not cancel active work and close admission".into());
     }
     lifecycle.finish(&id).await;
@@ -1234,7 +1231,7 @@ fn seed_journal(path: &Path, queue: Vec<QueueItemRecord>) -> Result<(), String> 
         .save(&PersistentJournal {
             schema_version: APP_SCHEMA_VERSION,
             revision: 1,
-            queue,
+            queue: queue.into_iter().map(Into::into).collect(),
             operations: Vec::new(),
             pending_app_update: None,
         })
@@ -1374,7 +1371,7 @@ fn recursive_entry_count(root: &Path) -> Result<usize, String> {
 }
 
 fn remove_empty_staging_root(output_root: &Path) -> Result<(), String> {
-    let root = output_root.join(".nuclear-downloader-staging");
+    let root = output_root.join(crate::app_paths::STAGING_ROOT_NAME);
     match fs::remove_dir(root) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),

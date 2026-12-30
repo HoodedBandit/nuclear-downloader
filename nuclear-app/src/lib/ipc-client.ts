@@ -82,7 +82,7 @@ export interface CommandMap {
   default_download_dir: CommandContract<undefined, string>;
   validate_output_directory: CommandContract<{ path: string }, string>;
   cancel_all_downloads: CommandContract<undefined, CancelAllResult>;
-  check_downloader_runtime: CommandContract<undefined, DownloaderRuntimeStatus>;
+  check_downloader_runtime: CommandContract<{ startup: boolean }, DownloaderRuntimeStatus>;
   check_runtime_update: CommandContract<undefined, DownloaderRuntimeUpdateCheck>;
   begin_runtime_update: CommandContract<undefined, BeginOperationResult>;
   check_app_update: CommandContract<undefined, UpdateCheckResult>;

@@ -1,5 +1,4 @@
 use crate::backend_lifecycle_tests::fixture;
-use crate::downloader;
 use crate::models::{DownloadProgress, OperationState, QueuePriority};
 use crate::notifications::DownloadProgressSink;
 use crate::services::downloads::{download_notifications, finalize_download};
@@ -57,6 +56,24 @@ async fn progress_state_is_committed_before_legacy_notification() {
 
     let notifications = download_notifications(&store, notify);
     (notifications.progress)(progress.clone()).await;
+    let sequence = store.snapshot().unwrap().latest_sequence;
+    for invalid in [
+        DownloadProgress {
+            progress: f64::NAN,
+            ..progress.clone()
+        },
+        DownloadProgress {
+            conversion_progress: Some(f64::INFINITY),
+            ..progress.clone()
+        },
+        DownloadProgress {
+            status: "queued".into(),
+            ..progress.clone()
+        },
+    ] {
+        (notifications.progress)(invalid).await;
+    }
+    assert_eq!(store.snapshot().unwrap().latest_sequence, sequence);
     let observed_guard = observed.lock().unwrap();
     assert_eq!(observed_guard.len(), 1);
     assert_eq!(observed_guard[0].download_id, progress.download_id);
@@ -90,9 +107,7 @@ async fn failed_terminal_save_never_notifies_successful_completion() {
         &notify,
         &store,
         &operation_id,
-        downloader::DownloadOutcome::Completed {
-            filename: Some(r"C:\Downloads\published.mp4".into()),
-        },
+        Ok(r"C:\Downloads\published.mp4".into()),
     )
     .await;
     drop(notify);

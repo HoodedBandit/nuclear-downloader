@@ -11,12 +11,5 @@ pub(crate) async fn started_backend(label: &str) -> (Backend, PathBuf) {
     let download_manager = tokio::time::timeout(std::time::Duration::from_secs(2), coordinator())
         .await
         .expect("the fixture must complete the real startup barrier");
-    (
-        Backend {
-            download_manager,
-            state_store,
-            recent_health: Default::default(),
-        },
-        root,
-    )
+    (Backend::new(download_manager, state_store), root)
 }

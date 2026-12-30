@@ -1,12 +1,13 @@
 use crate::app_error::AppError;
+use crate::file_move::PendingReplacement;
 use crate::models::{
     OperationKind, OperationSnapshot, OperationState, PendingAppUpdateRecovery, QueueItemRecord,
-    QueueItemState, APP_SCHEMA_VERSION,
+    QueueItemState, SharedRecord, APP_SCHEMA_VERSION,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::ops::Deref;
 use std::path::PathBuf;
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -17,12 +18,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[cfg(test)]
 pub(crate) use tests::TestJournalSavePause;
 
+mod encoding;
 mod platform;
 mod validation;
 
 use platform::{
-    acquire_journal_lock, atomic_replace, journal_too_large, protect_for_current_user,
-    read_encrypted_journal, unprotect_for_current_user,
+    acquire_journal_lock, journal_too_large, protect_for_current_user, read_encrypted_journal,
+    unprotect_for_current_user,
 };
 use validation::{validate_journal_structure, validate_serialized_schema, LatestReferencePolicy};
 
@@ -38,8 +40,8 @@ pub struct PersistentJournal {
     pub schema_version: u32,
     #[serde(default)]
     pub revision: u64,
-    pub queue: Vec<QueueItemRecord>,
-    pub operations: Vec<OperationSnapshot>,
+    pub queue: Vec<SharedRecord<QueueItemRecord>>,
+    pub operations: Vec<SharedRecord<OperationSnapshot>>,
     #[serde(default)]
     pub pending_app_update: Option<PendingAppUpdateRecovery>,
 }
@@ -63,14 +65,7 @@ impl PersistentJournal {
             .pending_app_update
             .as_ref()
             .map(|pending| pending.operation_id.as_str());
-        for item in &mut self.queue {
-            if matches!(item.state, QueueItemState::Queued | QueueItemState::Running) {
-                item.state = QueueItemState::Interrupted;
-                item.updated_at_ms = now_ms;
-                changed = true;
-            }
-        }
-
+        let mut interrupted_preparations = HashSet::new();
         for operation in &mut self.operations {
             if operation.inspection_result.take().is_some() {
                 changed = true;
@@ -91,21 +86,22 @@ impl PersistentJournal {
                 );
                 changed = true;
             }
+            if operation.kind == OperationKind::Inspection
+                && operation.state == OperationState::Interrupted
+            {
+                interrupted_preparations.insert(operation.id.as_str());
+            }
         }
-        let interrupted_preparations = self
-            .operations
-            .iter()
-            .filter(|operation| {
-                operation.kind == OperationKind::Inspection
-                    && operation.state == OperationState::Interrupted
-                    && operation.queue_item_id.is_some()
-            })
-            .filter_map(|operation| operation.queue_item_id.as_deref())
-            .collect::<HashSet<_>>();
         for item in &mut self.queue {
-            if item.preparation == Some(crate::models::QueuePreparation::Pending)
-                && interrupted_preparations.contains(item.id.as_str())
-                && item.state != QueueItemState::Interrupted
+            // An earlier interrupted attempt can still be in history after a
+            // successful retry, a cancellation, or a later preparation failure.
+            let interrupted = item.preparation == Some(crate::models::QueuePreparation::Pending)
+                && item
+                    .preparation_operation_id
+                    .as_deref()
+                    .is_some_and(|id| interrupted_preparations.contains(id));
+            if matches!(item.state, QueueItemState::Queued | QueueItemState::Running)
+                || (interrupted && item.state != QueueItemState::Interrupted)
             {
                 item.state = QueueItemState::Interrupted;
                 item.updated_at_ms = now_ms;
@@ -125,70 +121,45 @@ impl PersistentJournal {
             .pending_app_update
             .as_ref()
             .map(|pending| pending.operation_id.as_str());
-        let mut retained_operation_ids = retained_operation_ids(
-            self.operations
-                .iter()
-                .map(|operation| OperationRetentionMetadata {
-                    id: &operation.id,
-                    state: operation.state,
-                    finished_at_ms: operation.finished_at_ms,
-                    updated_at_ms: operation.updated_at_ms,
-                }),
+        let removed = operation_ids_to_prune(
+            self.operations.iter().map(Deref::deref),
+            self.queue.iter().map(Deref::deref),
             pending_app_update_id,
             now_ms,
         );
-        let queue_ids = self
-            .queue
-            .iter()
-            .map(|item| item.id.as_str())
-            .collect::<HashSet<_>>();
-        retained_operation_ids.extend(
-            self.queue
-                .iter()
-                .filter_map(|item| item.preparation_operation_id.clone()),
-        );
-        retained_operation_ids.extend(self.operations.iter().filter_map(|operation| {
-            operation
-                .playlist_admission
-                .as_ref()
-                .is_some_and(|receipt| {
-                    receipt
-                        .item_ids
-                        .iter()
-                        .any(|id| queue_ids.contains(id.as_str()))
-                })
-                .then_some(operation.id.clone())
-        }));
-        let mut removed_operation_ids = Vec::new();
-        let mut retained_operations = Vec::new();
-        for operation in std::mem::take(&mut self.operations) {
-            if retained_operation_ids.contains(&operation.id) {
-                retained_operations.push(operation);
-            } else {
-                removed_operation_ids.push(operation.id);
-            }
+        let mut removed_operation_ids = Vec::with_capacity(removed.len());
+        if !removed.is_empty() {
+            self.operations.retain(|operation| {
+                if removed.contains(&operation.id) {
+                    removed_operation_ids.push(operation.id.clone());
+                    false
+                } else {
+                    true
+                }
+            });
         }
-        retained_operations.sort_by(|left, right| {
+        self.operations.sort_by(|left, right| {
             left.created_at_ms
                 .cmp(&right.created_at_ms)
                 .then_with(|| left.id.cmp(&right.id))
         });
-        self.operations = retained_operations;
 
-        let retained_operation_ids = self
-            .operations
-            .iter()
-            .map(|operation| operation.id.as_str())
-            .collect::<HashSet<_>>();
         let mut cleared_latest_operation_item_ids = Vec::new();
-        for item in &mut self.queue {
-            if item
-                .latest_operation_id
-                .as_deref()
-                .is_some_and(|operation_id| !retained_operation_ids.contains(operation_id))
-            {
-                item.latest_operation_id = None;
-                cleared_latest_operation_item_ids.push(item.id.clone());
+        if self
+            .queue
+            .iter()
+            .any(|item| item.latest_operation_id.is_some())
+        {
+            let retained: HashSet<_> = self.operations.iter().map(|op| op.id.as_str()).collect();
+            for item in &mut self.queue {
+                if item
+                    .latest_operation_id
+                    .as_deref()
+                    .is_some_and(|id| !retained.contains(id))
+                {
+                    item.latest_operation_id = None;
+                    cleared_latest_operation_item_ids.push(item.id.clone());
+                }
             }
         }
 
@@ -200,83 +171,130 @@ impl PersistentJournal {
     }
 
     fn backfill_completed_outputs(&mut self) -> bool {
+        // Only legacy completed rows need this lookup. Index once, before
+        // retention can evict an older attempt which still proves its output.
+        let mut missing = self
+            .queue
+            .iter_mut()
+            .filter(|item| {
+                item.state == QueueItemState::Completed
+                    && item.published_output.is_none()
+                    && item.latest_operation_id.is_some()
+            })
+            .peekable();
+        if missing.peek().is_none() {
+            return false;
+        }
+        let downloads: HashMap<_, _> = self
+            .operations
+            .iter()
+            .filter(|op| {
+                op.kind == OperationKind::Download && op.state == OperationState::Completed
+            })
+            .map(|op| (op.id.as_str(), op))
+            .collect();
         let mut changed = false;
-        for item in &mut self.queue {
-            if item.state != QueueItemState::Completed || item.published_output.is_some() {
-                continue;
-            }
-            let output = self
-                .operations
-                .iter()
-                .find(|operation| {
-                    Some(&operation.id) == item.latest_operation_id.as_ref()
-                        && operation.queue_item_id.as_deref() == Some(item.id.as_str())
-                        && operation.kind == OperationKind::Download
-                        && operation.state == OperationState::Completed
-                })
-                .and_then(|operation| operation.published_output.clone());
-            if output.is_some() {
-                item.published_output = output;
+        for item in missing {
+            let output = item
+                .latest_operation_id
+                .as_deref()
+                .and_then(|id| downloads.get(id))
+                .filter(|op| op.queue_item_id.as_deref() == Some(item.id.as_str()))
+                .and_then(|op| op.published_output.as_ref());
+            if let Some(output) = output {
+                item.published_output = Some(output.clone());
                 changed = true;
             }
         }
         changed
     }
 
-    pub(crate) fn prepare_for_persistence(
-        mut self,
-        now_ms: u64,
-    ) -> Result<PreparedJournal, AppError> {
+    fn prepare_for_persistence(mut self, now_ms: u64) -> Result<Self, AppError> {
         // CookieConfig contains only the selected mode/browser or cookies.txt
         // path. Cookie database/file contents are never read into this journal.
         // Inspection payloads are transient capability records. Persisting them
         // would multiply untrusted remote metadata across operation history.
         for operation in &mut self.operations {
-            operation.inspection_result = None;
+            if operation.inspection_result.is_some() {
+                operation.inspection_result = None;
+            }
         }
         self.prune_and_repair_latest_references(now_ms);
         validate_journal_structure(&self, LatestReferencePolicy::RequirePresent)?;
-        Ok(PreparedJournal { journal: self })
+        Ok(self)
     }
 }
 
-pub(crate) struct OperationRetentionMetadata<'a> {
-    pub(crate) id: &'a str,
-    pub(crate) state: OperationState,
-    pub(crate) finished_at_ms: Option<u64>,
-    pub(crate) updated_at_ms: u64,
-}
-
-pub(crate) fn retained_operation_ids<'a>(
-    operations: impl IntoIterator<Item = OperationRetentionMetadata<'a>>,
+/// Compute removals identically for live state and the journal. Work in
+/// progress and the pending installer handoff never consume a history slot.
+pub(crate) fn operation_ids_to_prune<'a>(
+    operations: impl IntoIterator<Item = &'a OperationSnapshot>,
+    queue: impl IntoIterator<Item = &'a QueueItemRecord>,
     pending_app_update_id: Option<&str>,
     now_ms: u64,
 ) -> HashSet<String> {
     let cutoff = now_ms.saturating_sub(TERMINAL_RETENTION_MS);
-    let mut retained = HashSet::new();
-    let mut terminal = Vec::new();
-    for operation in operations {
-        if !operation.state.is_terminal() || Some(operation.id) == pending_app_update_id {
-            retained.insert(operation.id.to_string());
-        } else if operation.finished_at_ms.unwrap_or(operation.updated_at_ms) >= cutoff {
-            terminal.push(operation);
+    let mut expired = Vec::new();
+    let mut recent = Vec::new();
+    for op in operations {
+        if !op.state.is_terminal() || Some(op.id.as_str()) == pending_app_update_id {
+            continue;
+        }
+        if op.finished_at_ms.unwrap_or(op.updated_at_ms) < cutoff {
+            expired.push(op);
+        } else {
+            recent.push(op);
         }
     }
-    terminal.sort_by(|left, right| {
-        right
-            .finished_at_ms
-            .unwrap_or(right.updated_at_ms)
-            .cmp(&left.finished_at_ms.unwrap_or(left.updated_at_ms))
-            .then_with(|| right.updated_at_ms.cmp(&left.updated_at_ms))
-            .then_with(|| left.id.cmp(right.id))
-    });
-    retained.extend(
-        terminal
-            .into_iter()
-            .take(MAX_TERMINAL_ATTEMPTS)
-            .map(|operation| operation.id.to_string()),
-    );
-    retained
+    if recent.len() > MAX_TERMINAL_ATTEMPTS {
+        // The most recent attempts stay. Resolve timestamp ties by ID so
+        // hash-map iteration order cannot change what survives a restart.
+        recent.select_nth_unstable_by(MAX_TERMINAL_ATTEMPTS, |left, right| {
+            right
+                .finished_at_ms
+                .unwrap_or(right.updated_at_ms)
+                .cmp(&left.finished_at_ms.unwrap_or(left.updated_at_ms))
+                .then_with(|| right.updated_at_ms.cmp(&left.updated_at_ms))
+                .then_with(|| left.id.cmp(&right.id))
+        });
+        expired.extend_from_slice(&recent[MAX_TERMINAL_ATTEMPTS..]);
+    }
+    if expired.is_empty() {
+        return HashSet::new();
+    }
+
+    // Durable rows store preparation links separately. Live rows keep the
+    // same link in latest_operation_id until preparation is complete.
+    let needs_receipts = expired.iter().any(|op| op.playlist_admission.is_some());
+    let mut queued = HashSet::new();
+    let mut preparing = HashSet::new();
+    for item in queue {
+        if needs_receipts {
+            queued.insert(item.id.as_str());
+        }
+        if item.preparation == Some(crate::models::QueuePreparation::Pending) {
+            if let Some(id) = item
+                .preparation_operation_id
+                .as_deref()
+                .or(item.latest_operation_id.as_deref())
+            {
+                preparing.insert(id);
+            }
+        }
+    }
+    expired
+        .into_iter()
+        .filter(|op| !preparing.contains(op.id.as_str()))
+        .filter(|op| {
+            !op.playlist_admission.as_ref().is_some_and(|receipt| {
+                receipt
+                    .item_ids
+                    .iter()
+                    .any(|id| queued.contains(id.as_str()))
+            })
+        })
+        .map(|op| op.id.clone())
+        .collect()
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -291,37 +309,6 @@ impl JournalRetentionChanges {
         self.outputs_backfilled
             || !self.removed_operation_ids.is_empty()
             || !self.cleared_latest_operation_item_ids.is_empty()
-    }
-}
-
-#[derive(Debug)]
-pub(crate) struct PreparedJournal {
-    journal: PersistentJournal,
-}
-
-struct TemporaryPublication {
-    path: PathBuf,
-    published: bool,
-}
-
-impl TemporaryPublication {
-    fn new(path: PathBuf) -> Self {
-        Self {
-            path,
-            published: false,
-        }
-    }
-
-    fn mark_published(&mut self) {
-        self.published = true;
-    }
-}
-
-impl Drop for TemporaryPublication {
-    fn drop(&mut self) {
-        if !self.published {
-            let _ = fs::remove_file(&self.path);
-        }
     }
 }
 
@@ -363,8 +350,18 @@ impl JournalStore {
             #[cfg(test)]
             save_pause: Mutex::new(None),
         };
-        if !store.path.exists() {
+        let Some(metadata) =
+            crate::file_checks::regular_file_metadata(&store.path).map_err(|error| {
+                AppError::internal("Could not inspect the application journal.")
+                    .with_detail(error.kind().to_string())
+            })?
+        else {
             return Ok((store, PersistentJournal::default(), None));
+        };
+        // Report known oversize even when another process still has the
+        // file open for writing. Recheck the size on the pinned handle.
+        if metadata.len() > MAX_ENCRYPTED_JOURNAL_BYTES {
+            return Err(journal_too_large());
         }
 
         match store.read() {
@@ -391,16 +388,17 @@ impl JournalStore {
     }
 
     pub fn save(&self, journal: &PersistentJournal) -> Result<(), AppError> {
-        let prepared = journal.clone().prepare_for_persistence(now_ms())?;
-        self.save_prepared(prepared)
+        self.save_owned(journal.clone(), now_ms())
     }
 
-    pub(crate) fn save_prepared(&self, prepared: PreparedJournal) -> Result<(), AppError> {
-        let journal = prepared.journal;
-        // Validate the exact representation that will be encrypted and
-        // published. PreparedJournal is opaque outside this module, but this
-        // second boundary check keeps future internal callers fail-closed.
-        validate_journal_structure(&journal, LatestReferencePolicy::RequirePresent)?;
+    pub(crate) fn save_owned(
+        &self,
+        journal: PersistentJournal,
+        retention_now: u64,
+    ) -> Result<(), AppError> {
+        // Both save paths feed this single validation boundary. The prepared
+        // value stays immutable and never leaves this call before encryption.
+        let journal = journal.prepare_for_persistence(retention_now)?;
         let mut persisted_revision = self
             .persisted_revision
             .lock()
@@ -431,74 +429,47 @@ impl JournalStore {
                 .with_detail(error.kind().to_string())
         })?;
 
-        let json = serde_json::to_vec(&journal)
-            .map_err(|_| AppError::internal("Could not serialize the application journal."))?;
-        if json.len() > MAX_DECRYPTED_JOURNAL_BYTES {
-            return Err(journal_too_large());
-        }
-        let protected = protect_for_current_user(&json)?;
-        let temporary = self
-            .path
-            .with_extension(format!("tmp-{}", uuid::Uuid::new_v4()));
-        let mut temporary_publication = TemporaryPublication::new(temporary.clone());
-
-        let mut output = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
-            .map_err(|error| {
-                AppError::internal("Could not create the application journal.")
+        let protected = protect_for_current_user(&encoding::serialize_journal(&journal)?)?;
+        let pending =
+            PendingReplacement::write(&self.path, protected.as_ref()).map_err(|error| {
+                AppError::internal("Could not persist the application journal.")
                     .with_detail(error.kind().to_string())
             })?;
+        drop(protected);
         #[cfg(test)]
         self.pause_save_for_test();
-        output.write_all(&protected).map_err(|error| {
-            AppError::internal("Could not write the application journal.")
-                .with_detail(error.kind().to_string())
-        })?;
-        output.sync_all().map_err(|error| {
-            AppError::internal("Could not flush the application journal.")
-                .with_detail(error.kind().to_string())
-        })?;
-        drop(output);
-
-        atomic_replace(&temporary, &self.path).map_err(|error| {
+        pending.commit().map_err(|error| {
             AppError::internal("Could not publish the application journal.")
                 .with_detail(error.kind().to_string())
         })?;
-        temporary_publication.mark_published();
         *persisted_revision = journal.revision;
         Ok(())
     }
 
     fn read(&self) -> Result<PersistentJournal, AppError> {
-        let mut input = OpenOptions::new()
-            .read(true)
-            .open(&self.path)
+        let mut input = crate::file_checks::open_for_verification(&self.path)
             .map_err(|_| AppError::internal("Could not read the application journal."))?;
-        if input
+        let metadata = input
             .metadata()
-            .map_err(|_| AppError::internal("Could not inspect the application journal."))?
-            .len()
-            > MAX_ENCRYPTED_JOURNAL_BYTES
-        {
+            .map_err(|_| AppError::internal("Could not inspect the application journal."))?;
+        if !metadata.is_file() || crate::file_checks::is_reparse_metadata(&metadata) {
+            return Err(AppError::internal(
+                "The application journal is not a regular file.",
+            ));
+        }
+        if metadata.len() > MAX_ENCRYPTED_JOURNAL_BYTES {
             return Err(journal_too_large());
         }
-        let protected = read_encrypted_journal(&mut input)?;
-        let json = unprotect_for_current_user(&protected)?;
-        if json.len() > MAX_DECRYPTED_JOURNAL_BYTES {
-            return Err(journal_too_large());
-        }
-        validate_serialized_schema(&json)?;
-        let journal: PersistentJournal = serde_json::from_slice(&json)
-            .map_err(|_| AppError::new("journal_corrupt", "The application journal is corrupt."))?;
+        let plaintext = unprotect_for_current_user(&read_encrypted_journal(&mut input)?)?;
+        let journal = encoding::deserialize_journal(plaintext.as_ref())?;
+        drop(plaintext);
         validate_journal_structure(&journal, LatestReferencePolicy::AllowDangling)?;
         Ok(journal)
     }
 
     fn quarantine_corrupt(&self) -> Result<PathBuf, AppError> {
         let quarantine = self.path.with_extension(format!("corrupt-{}", now_ms()));
-        fs::rename(&self.path, &quarantine).map_err(|error| {
+        crate::file_move::publish(&self.path, &quarantine).map_err(|error| {
             AppError::internal("Could not quarantine the corrupt application journal.")
                 .with_detail(error.kind().to_string())
         })?;

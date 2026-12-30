@@ -24,20 +24,46 @@ async fn queue_output_survives_restart_and_reveal_without_attempt_history() {
         .unwrap();
     drop(store);
     let store = StateStore::open_at(journal, diagnostics).unwrap();
-    let mut snapshot = store.snapshot().unwrap();
-    snapshot.operations.clear();
-    snapshot.queue[0].latest_operation_id = None;
-    assert_eq!(
-        crate::appearance::published_file(&snapshot, &item.id).unwrap(),
-        output
-    );
+    // A legacy row can resolve the matching completed operation. A modern
+    // row must still work after that history is actually dismissed.
+    let saved_output = store
+        .lock()
+        .unwrap()
+        .queue
+        .get_mut(&item.id)
+        .unwrap()
+        .published_output
+        .take()
+        .unwrap();
+    assert_eq!(store.published_path(&item.id).unwrap(), output);
+    store
+        .lock()
+        .unwrap()
+        .queue
+        .get_mut(&item.id)
+        .unwrap()
+        .published_output = Some(saved_output);
+    store
+        .dismiss_operation(&work[0].operation_id)
+        .await
+        .unwrap();
+    assert!(store.snapshot().unwrap().operations.is_empty());
+    let expected = output.clone();
+    let caller = std::thread::current().id();
+    crate::services::queue::reveal_download(&store, &item.id, move |path| {
+        assert_ne!(std::thread::current().id(), caller);
+        assert_eq!(path, expected);
+        Ok(())
+    })
+    .await
+    .unwrap();
     std::fs::remove_file(&output).unwrap();
-    assert_eq!(
-        crate::appearance::published_file(&snapshot, &item.id)
-            .unwrap_err()
-            .code,
-        "output_missing"
-    );
+    let error = crate::services::queue::reveal_download(&store, &item.id, |_| {
+        panic!("must not launch Explorer for a missing file")
+    })
+    .await
+    .unwrap_err();
+    assert_eq!(error.code, "output_missing");
     drop(store);
     std::fs::remove_dir_all(root).unwrap();
 }

@@ -1,9 +1,10 @@
-use super::reducers::{next_delta, validate_actionable_field};
+use super::reducers::{next_queue_item_delta, validate_actionable_field};
 use super::StateStore;
 use crate::app_error::AppError;
 use crate::journal::now_ms;
+use crate::models::SharedRecord;
 use crate::models::{
-    OperationKind, QueueDefault, QueueItemRecord, QueueItemState, QueuePreparation, StateDeltaValue,
+    OperationKind, QueueDefault, QueueItemRecord, QueueItemState, QueuePreparation,
 };
 use std::collections::HashSet;
 
@@ -41,8 +42,11 @@ impl StateStore {
             if item.state != QueueItemState::Inert || item.preparation.is_some() {
                 return false;
             }
-            let (field, value) = match &setting {
-                QueueDefault::Quality(value) => (&mut item.quality, value.as_str()),
+            match &setting {
+                QueueDefault::Quality(value) if item.quality != *value => {
+                    item.quality.clone_from(value)
+                }
+                QueueDefault::Quality(_) => return false,
                 QueueDefault::Format(format) => {
                     let value = if !item.has_audio
                         && crate::downloader::AUDIO_FORMATS.contains(&format.as_str())
@@ -51,13 +55,12 @@ impl StateStore {
                     } else {
                         format.as_str()
                     };
-                    (&mut item.format, value)
+                    if item.format == value {
+                        return false;
+                    }
+                    value.clone_into(&mut item.format);
                 }
-            };
-            if field == value {
-                return false;
             }
-            value.clone_into(field);
             true
         })
         .await?;
@@ -66,7 +69,7 @@ impl StateStore {
 
     async fn edit_queue_items(
         &self,
-        edit: impl Fn(&mut QueueItemRecord) -> bool,
+        edit: impl Fn(&mut SharedRecord<QueueItemRecord>) -> bool,
     ) -> Result<Vec<String>, AppError> {
         let mutation = self.inner.mutation_gate.clone().lock_owned().await;
         let (mut state, mut deltas, retention_now) = self.durable_candidate()?;
@@ -76,23 +79,17 @@ impl StateStore {
             .filter(|operation| {
                 operation.kind == OperationKind::Download && !operation.state.is_terminal()
             })
-            .filter_map(|operation| operation.queue_item_id.clone())
+            .filter_map(|operation| operation.queue_item_id.as_deref())
             .collect();
+        let now = now_ms();
         let mut updated = Vec::new();
-        for id in state.queue_order.clone() {
-            let Some(item) = state.queue.get_mut(&id) else {
-                continue;
-            };
-            if downloading_items.contains(&id) || !edit(item) {
+        for (id, item) in &mut state.queue {
+            if downloading_items.contains(id.as_str()) || !edit(item) {
                 continue;
             }
-            item.updated_at_ms = now_ms();
-            let record = item.snapshot();
-            deltas.push(next_delta(
-                &mut state,
-                StateDeltaValue::QueueItemUpserted(record),
-            ));
-            updated.push(id);
+            item.updated_at_ms = now;
+            deltas.push(next_queue_item_delta(&mut state.sequence, item));
+            updated.push(id.clone());
         }
         if !deltas.is_empty() {
             self.commit_candidate(state, mutation, retention_now, deltas)

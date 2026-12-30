@@ -158,10 +158,11 @@
   });
   const inspectionWorkflow = new InspectionWorkflow(inspectionState, {
     ...operationCommands,
-    waitForFolder: () => settingsWorkflow.waitForFolder(),
+
     getSettings: () => ({
       ...settingsState,
       canStartDownloads,
+      inspectionPhase,
       startupState,
       runtimeCanDownload: runtimeWorkflow.canDownload()
     }),
@@ -227,6 +228,10 @@
   });
 
   onMount(() => {
+    const input = document.getElementById('video-url');
+    if (document.activeElement === document.body) input?.focus({ preventScroll: true });
+    performance.mark('nd:link-bar');
+    session.own(() => inspectionWorkflow.readinessChanged());
     session.own(appearance.start());
     pulseController.load();
     if (queueViewport) session.own(queueView.attach(queueViewport));
@@ -264,6 +269,39 @@
       maintenanceActive
     })
   );
+  const inspectionPhase = $derived.by((): 'starting' | 'blocked' | 'ready' => {
+    if (
+      startupState === 'error' ||
+      queueState.backendSnapshot?.draining ||
+      runtimeState.updateRunning ||
+      appUpdateState.installRunning
+    )
+      return 'blocked';
+    if (
+      sessionState.subsystems.listeners === 'loading' ||
+      sessionState.subsystems.runtime === 'loading'
+    )
+      return 'starting';
+    if (!runtimeState.status || runtimeState.status.state === 'repair_required') return 'blocked';
+    if (maintenanceActive || !runtimeWorkflow.canDownload()) return 'starting';
+    return 'ready';
+  });
+  let markedTools = false,
+    markedDownloads = false;
+  $effect(() => {
+    const phase = inspectionPhase;
+    const ready = canStartDownloads;
+    if (phase === 'ready' && !markedTools) {
+      performance.mark('nd:inspect-ready');
+      markedTools = true;
+    }
+    if (ready && !markedDownloads) {
+      performance.mark('nd:download-ready');
+      markedDownloads = true;
+    }
+    inspectionWorkflow.readinessChanged();
+  });
+
   let queueSelectionState = $derived(queueView.selection());
   const pulseState = $state(createPulseState());
   const prefs = $derived(pulseState.prefs);
@@ -427,8 +465,11 @@
           readingLink={inspectionState.readingLink}
           playlistLoading={inspectionState.playlistLoading}
           urlError={inspectionState.urlError}
-          {maintenanceActive}
-          {canStartDownloads}
+          maintenanceActive={maintenanceActive && inspectionPhase !== 'starting'}
+          canAcceptLink={inspectionPhase !== 'blocked'}
+          waitingFor={inspectionState.waitingFor}
+          chooseFolder={() => settingsWorkflow.browseOutputDir('new')}
+          folderError={!!settingsState.outputDirError}
           {runtimeState}
           {handleUrlSubmit}
           {cancelInspection}

@@ -4,17 +4,22 @@ use crate::models::{
 };
 use crate::state::estimate_inspection_allocation;
 use std::collections::VecDeque;
+use std::mem::size_of_val;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::Notify;
 
 pub(crate) const MAX_OUTBOX_BATCHES: usize = 256;
 pub(crate) const MAX_OUTBOX_DELTAS: usize = 4_096;
 pub(crate) const MAX_OUTBOX_ESTIMATED_BYTES: usize = 16 * 1024 * 1024;
 
+// The commit receipt and the single reader observe one immutable batch.
+// Sharing the Vec also keeps its original backing allocation in place.
+pub(crate) type DeltaBatch = Arc<Vec<StateDelta>>;
+
 #[derive(Debug, Clone)]
 pub(crate) enum StatePublication {
-    Deltas(Arc<[StateDelta]>),
+    Deltas(DeltaBatch),
     ResyncRequired(AppStateResyncRequired),
 }
 
@@ -39,19 +44,29 @@ struct StateOutboxInner {
 
 #[derive(Default)]
 struct OutboxQueue {
-    items: VecDeque<QueuedPublication>,
+    items: VecDeque<QueuedBatch>,
+    resync_pending: bool,
     delta_count: usize,
     estimated_bytes: usize,
     coalesced_resyncs: u64,
     high_water_sequence: u64,
 }
 
-enum QueuedPublication {
-    Deltas {
-        deltas: Arc<[StateDelta]>,
-        estimated_bytes: usize,
-    },
-    ResyncRequired(AppStateResyncRequired),
+struct QueuedBatch {
+    deltas: DeltaBatch,
+    estimated_bytes: usize,
+}
+
+impl OutboxQueue {
+    // An authoritative snapshot supersedes all undelivered deltas. Move the
+    // old batches out so their last references can drop outside the lock.
+    fn coalesce(&mut self) -> VecDeque<QueuedBatch> {
+        self.resync_pending = true;
+        self.delta_count = 0;
+        self.estimated_bytes = 0;
+        self.coalesced_resyncs = self.coalesced_resyncs.saturating_add(1);
+        std::mem::take(&mut self.items)
+    }
 }
 
 pub(crate) struct StateOutboxReader {
@@ -88,68 +103,70 @@ impl StateOutbox {
         })
     }
 
-    pub(crate) fn enqueue(&self, deltas: Vec<StateDelta>, latest_sequence: u64) {
+    fn lock_queue(&self) -> MutexGuard<'_, OutboxQueue> {
+        self.inner.queue.lock().unwrap_or_else(|poisoned| {
+            // Durable state lives in the store. Discard possibly inconsistent
+            // accounting and tell the consumer to read a fresh snapshot.
+            let mut queue = poisoned.into_inner();
+            queue.coalesce();
+            self.inner.queue.clear_poison();
+            self.inner.available.notify_one();
+            queue
+        })
+    }
+
+    pub(crate) fn enqueue(&self, deltas: Vec<StateDelta>, latest_sequence: u64) -> DeltaBatch {
+        let deltas = Arc::new(deltas);
         if deltas.is_empty() {
-            return;
+            return deltas;
         }
-        let deltas: Arc<[StateDelta]> = deltas.into();
-        let estimated_bytes = deltas.iter().map(estimate_delta_bytes).sum::<usize>();
-        let mut queue = self.inner.queue.lock().unwrap();
+        if deltas.len() > MAX_OUTBOX_DELTAS {
+            self.require_resync(latest_sequence);
+            return deltas;
+        }
+        let storage = ARC_COUNTERS
+            + size_of::<Vec<StateDelta>>()
+            + deltas.capacity() * size_of::<StateDelta>();
+        let estimated_bytes = deltas
+            .iter()
+            .map(estimate_delta_bytes)
+            .fold(storage, usize::saturating_add);
+        let mut queue = self.lock_queue();
         queue.high_water_sequence = queue.high_water_sequence.max(latest_sequence);
-        let latest_sequence = queue.high_water_sequence;
-        if let Some(QueuedPublication::ResyncRequired(required)) = queue.items.back_mut() {
-            required.latest_sequence = required.latest_sequence.max(latest_sequence);
-            queue.coalesced_resyncs = queue.coalesced_resyncs.saturating_add(1);
-        } else if queue.items.len().saturating_add(1) > MAX_OUTBOX_BATCHES
-            || queue.delta_count.saturating_add(deltas.len()) > MAX_OUTBOX_DELTAS
+        if queue.resync_pending
+            || queue.items.len() >= MAX_OUTBOX_BATCHES
+            || queue.delta_count + deltas.len() > MAX_OUTBOX_DELTAS
             || queue.estimated_bytes.saturating_add(estimated_bytes) > MAX_OUTBOX_ESTIMATED_BYTES
         {
-            queue.items.clear();
-            queue.delta_count = 0;
-            queue.estimated_bytes = 0;
-            queue.coalesced_resyncs = queue.coalesced_resyncs.saturating_add(1);
-            queue
-                .items
-                .push_back(QueuedPublication::ResyncRequired(AppStateResyncRequired {
-                    latest_sequence,
-                }));
+            let discarded = queue.coalesce();
+            drop(queue);
+            drop(discarded);
         } else {
-            queue.delta_count = queue.delta_count.saturating_add(deltas.len());
-            queue.estimated_bytes = queue.estimated_bytes.saturating_add(estimated_bytes);
-            queue.items.push_back(QueuedPublication::Deltas {
-                deltas,
+            queue.delta_count += deltas.len();
+            queue.estimated_bytes += estimated_bytes;
+            queue.items.push_back(QueuedBatch {
+                deltas: Arc::clone(&deltas),
                 estimated_bytes,
             });
+            drop(queue);
         }
-        drop(queue);
         self.inner.available.notify_one();
+        deltas
     }
 
     pub(crate) fn require_resync(&self, latest_sequence: u64) {
-        let mut queue = self.inner.queue.lock().unwrap();
+        let mut queue = self.lock_queue();
         queue.high_water_sequence = queue.high_water_sequence.max(latest_sequence);
-        let latest_sequence = queue.high_water_sequence;
-        if let Some(QueuedPublication::ResyncRequired(required)) = queue.items.back_mut() {
-            required.latest_sequence = required.latest_sequence.max(latest_sequence);
-        } else {
-            queue.items.clear();
-            queue.delta_count = 0;
-            queue.estimated_bytes = 0;
-            queue
-                .items
-                .push_back(QueuedPublication::ResyncRequired(AppStateResyncRequired {
-                    latest_sequence,
-                }));
-        }
-        queue.coalesced_resyncs = queue.coalesced_resyncs.saturating_add(1);
+        let discarded = queue.coalesce();
         drop(queue);
         self.inner.available.notify_one();
+        drop(discarded);
     }
 
     pub(crate) fn stats(&self) -> StateOutboxStats {
-        let queue = self.inner.queue.lock().unwrap();
+        let queue = self.lock_queue();
         StateOutboxStats {
-            queued_batches: queue.items.len(),
+            queued_batches: queue.items.len() + usize::from(queue.resync_pending),
             queued_deltas: queue.delta_count,
             estimated_bytes: queue.estimated_bytes,
             coalesced_resyncs: queue.coalesced_resyncs,
@@ -157,20 +174,16 @@ impl StateOutbox {
     }
 
     fn pop(&self) -> Option<StatePublication> {
-        let mut queue = self.inner.queue.lock().unwrap();
-        match queue.items.pop_front()? {
-            QueuedPublication::Deltas {
-                deltas,
-                estimated_bytes,
-            } => {
-                queue.delta_count = queue.delta_count.saturating_sub(deltas.len());
-                queue.estimated_bytes = queue.estimated_bytes.saturating_sub(estimated_bytes);
-                Some(StatePublication::Deltas(deltas))
-            }
-            QueuedPublication::ResyncRequired(required) => {
-                Some(StatePublication::ResyncRequired(required))
-            }
+        let mut queue = self.lock_queue();
+        if std::mem::take(&mut queue.resync_pending) {
+            return Some(StatePublication::ResyncRequired(AppStateResyncRequired {
+                latest_sequence: queue.high_water_sequence,
+            }));
         }
+        let batch = queue.items.pop_front()?;
+        queue.delta_count -= batch.deltas.len();
+        queue.estimated_bytes -= batch.estimated_bytes;
+        Some(StatePublication::Deltas(batch.deltas))
     }
 }
 
@@ -209,38 +222,49 @@ impl Drop for StateOutboxReader {
     }
 }
 
+// The batch allocation includes the inline delta variants. Count only
+// their retained allocations here, using capacity even for short strings.
 fn estimate_delta_bytes(delta: &StateDelta) -> usize {
-    64 + match &delta.delta {
+    match &delta.delta {
         StateDeltaValue::QueueItemUpserted(item) => estimate_queue_item_bytes(item),
-        StateDeltaValue::QueueItemsRemoved(ids) => ids.iter().map(String::len).sum::<usize>(),
+        StateDeltaValue::QueueItemsRemoved(ids) => string_list_bytes(ids),
         StateDeltaValue::OperationUpserted(operation) => estimate_operation_bytes(operation),
-        StateDeltaValue::OperationRemoved(id) => id.len(),
-        StateDeltaValue::RuntimeReadinessChanged(_) => 16,
-        StateDeltaValue::MaintenanceChanged { .. } => 16,
-        StateDeltaValue::PersistenceHealthChanged(health) => health
-            .error
-            .as_ref()
-            .map(|error| {
-                error.code.len()
-                    + error.summary.len()
-                    + error.detail.as_ref().map_or(0, String::len)
-                    + error.correlation_id.len()
-            })
-            .unwrap_or(0),
+        StateDeltaValue::OperationRemoved(id) => id.capacity(),
+        StateDeltaValue::RuntimeReadinessChanged(_)
+        | StateDeltaValue::MaintenanceChanged { .. } => 0,
+        StateDeltaValue::PersistenceHealthChanged(health) => {
+            health.error.as_ref().map_or(0, error_bytes)
+        }
     }
 }
 
+fn string_list_bytes(strings: &Vec<String>) -> usize {
+    strings.capacity() * size_of::<String>() + strings.iter().map(String::capacity).sum::<usize>()
+}
+
+fn error_bytes(error: &AppError) -> usize {
+    error.code.capacity()
+        + error.summary.capacity()
+        + error.detail.as_ref().map_or(0, String::capacity)
+        + error.correlation_id.capacity()
+}
+
+// Count the full allocation of a shared revision conservatively. It can
+// outlive the originating state and become owned solely by the outbox.
+const ARC_COUNTERS: usize = 2 * size_of::<usize>();
+
 fn estimate_queue_item_bytes(item: &QueueItemRecord) -> usize {
-    192 + item.id.capacity()
+    size_of_val(item)
+        + ARC_COUNTERS
+        + item.id.capacity()
         + item.source_url.capacity()
         + item.source_media_id.as_ref().map_or(0, String::capacity)
         + item.title.capacity()
-        + item.available_qualities.capacity() * std::mem::size_of::<String>()
+        + string_list_bytes(&item.available_qualities)
         + item
-            .available_qualities
-            .iter()
-            .map(String::capacity)
-            .sum::<usize>()
+            .published_output
+            .as_ref()
+            .map_or(0, |output| output.path.capacity())
         + item.format.capacity()
         + item.quality.capacity()
         + item.output_dir.capacity()
@@ -265,30 +289,31 @@ fn estimate_queue_item_bytes(item: &QueueItemRecord) -> usize {
 }
 
 fn estimate_operation_bytes(operation: &OperationSnapshot) -> usize {
-    192 + operation.id.len()
-        + operation.queue_item_id.as_ref().map_or(0, String::len)
-        + operation.phase.as_ref().map_or(0, String::len)
-        + operation.correlation_id.len()
-        + operation.error.as_ref().map_or(0, |error| {
-            error.code.len()
-                + error.summary.len()
-                + error.detail.as_ref().map_or(0, String::len)
-                + error.correlation_id.len()
-        })
+    size_of_val(operation)
+        + ARC_COUNTERS
+        + operation.id.capacity()
+        + operation.queue_item_id.as_ref().map_or(0, String::capacity)
+        + operation.phase.as_ref().map_or(0, String::capacity)
+        + operation.correlation_id.capacity()
+        + operation.error.as_ref().map_or(0, error_bytes)
+        + operation
+            .intended_terminal_outcome
+            .as_deref()
+            .map_or(0, |intended| {
+                size_of_val(intended) + intended.error.as_ref().map_or(0, error_bytes)
+            })
         + operation
             .inspection_result
-            .as_ref()
-            .map_or(0, |inspection| estimate_inspection_allocation(inspection))
+            .as_deref()
+            .map_or(0, estimate_inspection_allocation)
         + operation
             .published_output
             .as_ref()
-            .map_or(0, |output| output.path.len() + 16)
+            .map_or(0, |output| output.path.capacity())
         + operation.playlist_admission.as_ref().map_or(0, |receipt| {
-            std::mem::size_of_val(receipt)
-                + receipt.request_id.capacity()
+            receipt.request_id.capacity()
                 + receipt.fingerprint.capacity()
-                + receipt.item_ids.capacity() * std::mem::size_of::<String>()
-                + receipt.item_ids.iter().map(String::capacity).sum::<usize>()
+                + string_list_bytes(&receipt.item_ids)
         })
 }
 

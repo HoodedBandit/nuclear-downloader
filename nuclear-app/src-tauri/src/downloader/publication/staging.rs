@@ -1,14 +1,18 @@
 mod layout;
+mod marker;
+mod root;
 
-use crate::notifications::DownloadNotifications;
+pub(in crate::downloader) use root::choose_parent;
+pub(crate) use root::private_parent;
+
+use crate::app_paths::STAGING_ROOT_NAME;
+use crate::file_checks::is_reparse_metadata;
 use layout::validate_staging_layout;
-use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
+use tokio_util::sync::CancellationToken;
 
-pub(super) const STAGING_ROOT_NAME: &str = ".nuclear-downloader-staging";
 pub(super) const STAGING_MARKER_NAME: &str = ".nuclear-downloader-owner-v1.json";
 const STAGING_CLEANUP_PREFIX: &str = ".cleanup-";
-const MAX_STAGING_MARKER_BYTES: u64 = 4 * 1024;
 
 #[cfg(test)]
 type MarkerInitializationHook = Box<dyn FnOnce(&Path) -> Result<(), String>>;
@@ -30,12 +34,10 @@ impl NewStagingDirectoryLease {
         #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
-            const DELETE: u32 = 0x0001_0000;
-            const FILE_READ_ATTRIBUTES: u32 = 0x0000_0080;
-            const FILE_SHARE_READ: u32 = 0x0000_0001;
-            const FILE_SHARE_WRITE: u32 = 0x0000_0002;
-            const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
-            const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+            use windows_sys::Win32::Storage::FileSystem::{
+                DELETE, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+                FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
+            };
 
             let mut options = std::fs::OpenOptions::new();
             options
@@ -68,27 +70,31 @@ impl NewStagingDirectoryLease {
     fn rollback(self, marker_file: Option<std::fs::File>) -> Result<(), String> {
         #[cfg(windows)]
         {
-            let expected_entries = usize::from(marker_file.is_some());
-            let entries = std::fs::read_dir(&self.path)
-                .map_err(|error| format!("Could not inspect rollback entries: {error}"))?
-                .collect::<Result<Vec<_>, _>>()
+            let mut entries = std::fs::read_dir(&self.path)
+                .map_err(|error| format!("Could not inspect rollback entries: {error}"))?;
+            let first = entries
+                .next()
+                .transpose()
                 .map_err(|error| format!("Could not inspect a rollback entry: {error}"))?;
-            if entries.len() != expected_entries
-                || entries.iter().any(|entry| {
-                    marker_file.is_none()
-                        || entry.file_name().as_os_str() != STAGING_MARKER_NAME
-                        || entry
-                            .file_type()
-                            .map(|kind| !kind.is_file() || kind.is_symlink())
-                            .unwrap_or(true)
-                })
-            {
+            let expected = match (first, marker_file.is_some()) {
+                (None, false) => true,
+                (Some(entry), true) => {
+                    entry.file_name() == STAGING_MARKER_NAME
+                        && entry
+                            .metadata()
+                            .is_ok_and(|meta| meta.is_file() && !is_reparse_metadata(&meta))
+                        && entries.next().is_none()
+                }
+                _ => false,
+            };
+            drop(entries);
+            if !expected {
                 return Err("rollback found unexpected staging content".into());
             }
 
             if let Some(marker_file) = marker_file {
                 let marker_path = self.path.join(STAGING_MARKER_NAME);
-                verify_opened_marker_identity(&marker_file, &marker_path)?;
+                marker::verify_opened_marker_identity(&marker_file, &marker_path)?;
                 mark_open_handle_for_deletion(&marker_file)?;
                 drop(marker_file);
             }
@@ -128,7 +134,25 @@ pub(in crate::downloader) fn reset_staging_dir(
     path: &Path,
     output_dir: &Path,
     operation_id: &str,
-) -> Result<(), String> {
+) -> Result<std::fs::File, String> {
+    let _change = root::ROOT_CHANGE.lock().unwrap_or_else(|e| e.into_inner());
+    let result = initialize_operation(path, output_dir, operation_id);
+    if result.is_err()
+        && path == staging_root(output_dir).join(operation_id)
+        && uuid::Uuid::parse_str(operation_id).is_ok()
+        && std::fs::symlink_metadata(output_dir)
+            .is_ok_and(|m| m.is_dir() && !is_reparse_metadata(&m))
+    {
+        let _ = root::retire_if_empty(&staging_root(output_dir));
+    }
+    result
+}
+
+fn initialize_operation(
+    path: &Path,
+    output_dir: &Path,
+    operation_id: &str,
+) -> Result<std::fs::File, String> {
     let (root, operation_path, normalized_id) =
         validate_staging_layout(path, output_dir, operation_id, false)?;
     if operation_path.exists() {
@@ -136,7 +160,6 @@ pub(in crate::downloader) fn reset_staging_dir(
             .map_err(|error| format!("Failed to reset staging folder: {error}"))?;
     }
 
-    mark_hidden(&root)?;
     std::fs::create_dir(&operation_path)
         .map_err(|error| format!("Failed to create staging folder: {error}"))?;
     // Windows does not expose an atomic std create-directory-and-open-handle
@@ -153,42 +176,7 @@ pub(in crate::downloader) fn reset_staging_dir(
         }
     };
     let mut marker_file = None;
-    let marker_initialization = (|| {
-        #[cfg(test)]
-        TEST_MARKER_INITIALIZATION_FAILURE.with(|hook| {
-            if let Some(hook) = hook.borrow_mut().take() {
-                hook(&operation_path)?;
-            }
-            Ok::<(), String>(())
-        })?;
-        let marker = serde_json::json!({
-            "schemaVersion": 1,
-            "owner": "nuclear-downloader",
-            "operationId": normalized_id,
-        });
-        let marker_bytes = serde_json::to_vec(&marker).map_err(|error| error.to_string())?;
-        marker_file = Some(open_new_staging_marker(
-            &operation_path.join(STAGING_MARKER_NAME),
-        )?);
-        #[cfg(test)]
-        if TEST_PARTIAL_MARKER_WRITE_FAILURE.with(|failure| failure.replace(false)) {
-            marker_file
-                .as_mut()
-                .expect("marker handle was just stored")
-                .write_all(b"{")
-                .map_err(|error| format!("Failed to inject a partial marker write: {error}"))?;
-            return Err("forced partial marker write failure".to_string());
-        }
-        let marker_file = marker_file
-            .as_mut()
-            .expect("marker handle was stored before initialization");
-        marker_file
-            .write_all(&marker_bytes)
-            .and_then(|()| marker_file.sync_all())
-            .map_err(|error| format!("Failed to write staging ownership marker: {error}"))?;
-        verify_opened_staging_marker(marker_file, &operation_path, &normalized_id, true)
-    })();
-    if let Err(error) = marker_initialization {
+    if let Err(error) = marker::initialize(&operation_path, &normalized_id, &mut marker_file) {
         return match directory_lease.rollback(marker_file) {
             Ok(()) => Err(error),
             Err(rollback_error) => Err(format!(
@@ -196,30 +184,9 @@ pub(in crate::downloader) fn reset_staging_dir(
             )),
         };
     }
-    drop(marker_file);
-    drop(directory_lease);
-    Ok(())
-}
-
-fn open_new_staging_marker(path: &Path) -> Result<std::fs::File, String> {
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true).write(true).create_new(true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        const DELETE: u32 = 0x0001_0000;
-        const GENERIC_READ: u32 = 0x8000_0000;
-        const GENERIC_WRITE: u32 = 0x4000_0000;
-        const FILE_SHARE_READ: u32 = 0x0000_0001;
-        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
-        options
-            .access_mode(GENERIC_READ | GENERIC_WRITE | DELETE)
-            .share_mode(FILE_SHARE_READ)
-            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
-    }
-    options
-        .open(path)
-        .map_err(|error| format!("Failed to create staging ownership marker: {error}"))
+    // Keep the writer open. A second Windows client cannot open the marker
+    // with the read-only sharing policy required by abandoned-stage cleanup.
+    marker_file.ok_or_else(|| "Missing staging ownership handle.".to_owned())
 }
 
 #[cfg(windows)]
@@ -236,18 +203,9 @@ pub(super) fn cleanup_staging_dir(
     let (root, operation_path, normalized_id) =
         validate_staging_layout(path, output_dir, operation_id, true)?;
     quarantine_and_remove_staging_dir(&root, &operation_path, &normalized_id, true)
-        .map_err(|error| format!("Failed to clean staging folder: {error}"))
-}
-
-pub(in crate::downloader) fn cleanup_staging_with_warning(
-    notifications: &DownloadNotifications,
-    path: &Path,
-    output_dir: &Path,
-    operation_id: &str,
-) {
-    if let Err(error) = cleanup_staging_dir(path, output_dir, operation_id) {
-        (notifications.cleanup_warning)(operation_id, &error);
-    }
+        .map_err(|error| format!("Failed to clean staging folder: {error}"))?;
+    let _change = root::ROOT_CHANGE.lock().unwrap_or_else(|e| e.into_inner());
+    root::retire_if_empty(&root)
 }
 
 fn quarantine_and_remove_staging_dir(
@@ -256,16 +214,32 @@ fn quarantine_and_remove_staging_dir(
     operation_id: &str,
     require_operation_name: bool,
 ) -> Result<(), String> {
-    validate_owned_staging_directory(root, source, operation_id, require_operation_name)?;
     let quarantine = root.join(format!(
         "{STAGING_CLEANUP_PREFIX}{operation_id}.{}",
         uuid::Uuid::new_v4()
     ));
-    if quarantine.exists() {
-        return Err("A staging quarantine destination unexpectedly already exists.".into());
+    // After a cancelled download Windows can deny the directory rename
+    // until the last child closes its partial file. Retry only the rename
+    // on the blocking pool. Never carry ownership across a delay.
+    let mut delays_ms = [10, 20, 40, 80, 150].into_iter();
+    loop {
+        validate_owned_staging_directory(root, source, operation_id, require_operation_name)?;
+        if quarantine.exists() {
+            return Err("A staging quarantine destination unexpectedly already exists.".into());
+        }
+        let Err(error) = std::fs::rename(source, &quarantine) else {
+            break;
+        };
+        let busy = cfg!(windows)
+            && (error.kind() == std::io::ErrorKind::PermissionDenied
+                || crate::file_checks::is_sharing_conflict(&error));
+        let Some(delay) = delays_ms.next().filter(|_| busy) else {
+            return Err(format!(
+                "Could not atomically quarantine staging data: {error}"
+            ));
+        };
+        std::thread::sleep(std::time::Duration::from_millis(delay));
     }
-    std::fs::rename(source, &quarantine)
-        .map_err(|error| format!("Could not atomically quarantine staging data: {error}"))?;
     validate_owned_staging_directory(root, &quarantine, operation_id, false)?;
     // Rust's recursive removal does not traverse directory symlinks. Combined
     // with the same-volume quarantine rename and the second identity check,
@@ -300,7 +274,7 @@ fn validate_owned_staging_directory(
     if canonical_path.parent() != Some(canonical_root.as_path()) {
         return Err("Staging cleanup target escaped its staging root.".into());
     }
-    verify_staging_marker_with_name_policy(path, operation_id, require_operation_name)
+    marker::verify(path, operation_id, require_operation_name)
 }
 
 #[cfg(test)]
@@ -308,178 +282,29 @@ pub(super) fn verify_staging_marker(
     path: &Path,
     expected_operation_id: &str,
 ) -> Result<(), String> {
-    verify_staging_marker_with_name_policy(path, expected_operation_id, true)
+    marker::verify(path, expected_operation_id, true)
 }
 
-fn verify_staging_marker_with_name_policy(
-    path: &Path,
-    expected_operation_id: &str,
-    require_operation_name: bool,
-) -> Result<(), String> {
-    let marker_path = path.join(STAGING_MARKER_NAME);
-    let mut marker_file = open_staging_marker(&marker_path)?;
-    verify_opened_staging_marker(
-        &mut marker_file,
-        path,
-        expected_operation_id,
-        require_operation_name,
-    )
-}
-
-fn verify_opened_staging_marker(
-    marker_file: &mut std::fs::File,
-    directory: &Path,
-    expected_operation_id: &str,
-    require_operation_name: bool,
-) -> Result<(), String> {
-    let marker_path = directory.join(STAGING_MARKER_NAME);
-    let marker_metadata = marker_file
-        .metadata()
-        .map_err(|_| "Staging ownership marker could not be inspected.".to_string())?;
-    if marker_metadata.len() > MAX_STAGING_MARKER_BYTES {
-        return Err("Staging ownership marker exceeded the 4 KiB limit.".into());
-    }
-    let mut marker_bytes = Vec::with_capacity(marker_metadata.len() as usize);
-    marker_file
-        .seek(std::io::SeekFrom::Start(0))
-        .map_err(|_| "Staging ownership marker could not be read.".to_string())?;
-    (&mut *marker_file)
-        .take(MAX_STAGING_MARKER_BYTES + 1)
-        .read_to_end(&mut marker_bytes)
-        .map_err(|_| "Staging ownership marker could not be read.".to_string())?;
-    if marker_bytes.len() as u64 > MAX_STAGING_MARKER_BYTES {
-        return Err("Staging ownership marker exceeded the 4 KiB limit.".into());
-    }
-    verify_opened_marker_identity(marker_file, &marker_path)?;
-    let marker: serde_json::Value = serde_json::from_slice(&marker_bytes)
-        .map_err(|_| "Staging ownership marker was invalid.".to_string())?;
-    let directory_id = directory.file_name().and_then(|name| name.to_str());
-    if marker["schemaVersion"] != 1
-        || marker["owner"] != "nuclear-downloader"
-        || marker["operationId"] != expected_operation_id
-        || (require_operation_name && directory_id != Some(expected_operation_id))
-    {
-        return Err("Staging ownership marker was not recognized.".to_string());
-    }
-    Ok(())
-}
-
-fn open_staging_marker(path: &Path) -> Result<std::fs::File, String> {
-    let path_metadata = std::fs::symlink_metadata(path)
-        .map_err(|_| "Staging folder did not contain an ownership marker.".to_string())?;
-    if !path_metadata.is_file() || is_reparse_metadata(&path_metadata) {
-        return Err("Staging ownership marker was not a regular non-reparse file.".into());
-    }
-
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        const FILE_SHARE_READ: u32 = 0x0000_0001;
-        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
-        options
-            .share_mode(FILE_SHARE_READ)
-            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
-    }
-    let file = options
-        .open(path)
-        .map_err(|_| "Staging folder did not contain an ownership marker.".to_string())?;
-    let opened_metadata = file
-        .metadata()
-        .map_err(|_| "Staging ownership marker could not be inspected.".to_string())?;
-    if !opened_metadata.is_file() || is_reparse_metadata(&opened_metadata) {
-        return Err("Staging ownership marker was not a regular non-reparse file.".into());
-    }
-    verify_opened_marker_identity(&file, path)?;
-    Ok(file)
-}
-
-#[cfg(windows)]
-fn verify_opened_marker_identity(opened: &std::fs::File, path: &Path) -> Result<(), String> {
-    use std::os::windows::fs::OpenOptionsExt;
-
-    const FILE_SHARE_READ: u32 = 0x0000_0001;
-    const FILE_SHARE_WRITE: u32 = 0x0000_0002;
-    const FILE_SHARE_DELETE: u32 = 0x0000_0004;
-    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
-
-    fn identity(file: &std::fs::File) -> Result<crate::windows_file::FileIdentity, String> {
-        crate::windows_file::identity(file)
-            .map_err(|_| "Staging ownership marker identity could not be verified.".to_string())
-    }
-
-    let current_metadata = std::fs::symlink_metadata(path)
-        .map_err(|_| "Staging ownership marker path changed while it was open.".to_string())?;
-    if !current_metadata.is_file() || is_reparse_metadata(&current_metadata) {
-        return Err("Staging ownership marker path changed while it was open.".into());
-    }
-    let mut options = std::fs::OpenOptions::new();
-    // This short-lived comparison handle shares all access so it can coexist
-    // with the retained writer/delete handle. The retained handle's narrower
-    // share mode still prevents external mutation or replacement.
-    options
-        .read(true)
-        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
-    let current = options
-        .open(path)
-        .map_err(|_| "Staging ownership marker path changed while it was open.".to_string())?;
-    let current_metadata = current
-        .metadata()
-        .map_err(|_| "Staging ownership marker path changed while it was open.".to_string())?;
-    if !current_metadata.is_file()
-        || is_reparse_metadata(&current_metadata)
-        || identity(opened)? != identity(&current)?
-    {
-        return Err("Staging ownership marker path changed while it was open.".into());
-    }
-    Ok(())
-}
-
-#[cfg(unix)]
-fn verify_opened_marker_identity(opened: &std::fs::File, path: &Path) -> Result<(), String> {
-    use std::os::unix::fs::MetadataExt;
-
-    let current_path_metadata = std::fs::symlink_metadata(path)
-        .map_err(|_| "Staging ownership marker path changed while it was open.".to_string())?;
-    if !current_path_metadata.is_file() || is_reparse_metadata(&current_path_metadata) {
-        return Err("Staging ownership marker path changed while it was open.".into());
-    }
-    let opened_metadata = opened
-        .metadata()
-        .map_err(|_| "Staging ownership marker identity could not be verified.".to_string())?;
-    let current_metadata = std::fs::metadata(path)
-        .map_err(|_| "Staging ownership marker path changed while it was open.".to_string())?;
-    if opened_metadata.dev() != current_metadata.dev()
-        || opened_metadata.ino() != current_metadata.ino()
-    {
-        return Err("Staging ownership marker path changed while it was open.".into());
-    }
-    Ok(())
-}
-
-#[cfg(not(any(windows, unix)))]
-fn verify_opened_marker_identity(_opened: &std::fs::File, path: &Path) -> Result<(), String> {
-    let current_metadata = std::fs::symlink_metadata(path)
-        .map_err(|_| "Staging ownership marker path changed while it was open.".to_string())?;
-    if !current_metadata.is_file() || is_reparse_metadata(&current_metadata) {
-        return Err("Staging ownership marker path changed while it was open.".into());
-    }
-    Ok(())
-}
-
-pub(crate) fn cleanup_abandoned_download_stages(output_roots: &[String]) -> Vec<String> {
+pub(crate) fn cleanup_abandoned_download_stages(
+    output_roots: &[String],
+    shutdown: &CancellationToken,
+) -> Vec<String> {
     let mut failures = Vec::new();
     for (root_index, output_root) in output_roots.iter().enumerate() {
-        if let Err(error) = cleanup_abandoned_download_stages_at(Path::new(output_root)) {
+        if shutdown.is_cancelled() {
+            break;
+        }
+        if let Err(error) = cleanup_abandoned_download_stages_at(Path::new(output_root), shutdown) {
             failures.push(format!("Output root {root_index}: {error}"));
         }
     }
     failures
 }
 
-pub(super) fn cleanup_abandoned_download_stages_at(output_root: &Path) -> Result<(), String> {
+pub(super) fn cleanup_abandoned_download_stages_at(
+    output_root: &Path,
+    shutdown: &CancellationToken,
+) -> Result<(), String> {
     let output_metadata = match std::fs::symlink_metadata(output_root) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -503,7 +328,11 @@ pub(super) fn cleanup_abandoned_download_stages_at(output_root: &Path) -> Result
 
     let entries = std::fs::read_dir(&staging_root)
         .map_err(|error| format!("could not enumerate staging root ({})", error.kind()))?;
+    let mut failure = None;
     for entry in entries {
+        if shutdown.is_cancelled() {
+            break;
+        }
         let entry =
             entry.map_err(|error| format!("could not inspect staging entry ({})", error.kind()))?;
         let path = entry.path();
@@ -511,81 +340,48 @@ pub(super) fn cleanup_abandoned_download_stages_at(output_root: &Path) -> Result
         let Some(name) = name.to_str() else {
             continue;
         };
-        let operation_id = if uuid::Uuid::parse_str(name).is_ok() {
-            name.to_string()
-        } else if let Some(rest) = name.strip_prefix(STAGING_CLEANUP_PREFIX) {
-            let Some((operation_id, quarantine_id)) = rest.split_once('.') else {
-                continue;
+        let (operation_id, require_name) =
+            if let Some(rest) = name.strip_prefix(STAGING_CLEANUP_PREFIX) {
+                let Some((operation_id, quarantine_id)) = rest.split_once('.') else {
+                    continue;
+                };
+                if uuid::Uuid::parse_str(quarantine_id).is_err() {
+                    continue;
+                }
+                (operation_id, false)
+            } else {
+                (name, true)
             };
-            if uuid::Uuid::parse_str(operation_id).is_err()
-                || uuid::Uuid::parse_str(quarantine_id).is_err()
-            {
+        if uuid::Uuid::parse_str(operation_id).is_err() {
+            continue;
+        }
+        let metadata = match std::fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            // An active worker may have finished cleanup during this scan.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                failure.get_or_insert_with(|| {
+                    format!("could not inspect staging operation ({})", error.kind())
+                });
                 continue;
             }
-            operation_id.to_string()
-        } else {
-            continue;
         };
-        let metadata = std::fs::symlink_metadata(&path)
-            .map_err(|error| format!("could not inspect staging operation ({})", error.kind()))?;
         if !metadata.is_dir() || is_reparse_metadata(&metadata) {
             continue;
         }
-        if verify_staging_marker_with_name_policy(
-            &path,
-            &operation_id,
-            uuid::Uuid::parse_str(name).is_ok(),
-        )
-        .is_err()
-        {
+        if marker::verify(&path, operation_id, require_name).is_err() {
             continue;
         }
-        quarantine_and_remove_staging_dir(&staging_root, &path, &operation_id, false)?;
+        // A permanently locked partial must not strand the rest of the queue.
+        if let Err(error) =
+            quarantine_and_remove_staging_dir(&staging_root, &path, operation_id, require_name)
+        {
+            failure.get_or_insert(error);
+        }
     }
-    Ok(())
-}
-
-pub(super) fn is_reparse_metadata(metadata: &std::fs::Metadata) -> bool {
-    if metadata.file_type().is_symlink() {
-        return true;
+    if let Some(error) = failure {
+        return Err(error);
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-    }
-    #[cfg(not(windows))]
-    false
-}
-
-#[cfg(windows)]
-fn mark_hidden(path: &Path) -> Result<(), String> {
-    use std::os::windows::ffi::OsStrExt;
-    const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
-    #[link(name = "Kernel32")]
-    extern "system" {
-        fn GetFileAttributesW(path: *const u16) -> u32;
-        fn SetFileAttributesW(path: *const u16, attributes: u32) -> i32;
-    }
-    let wide = path
-        .as_os_str()
-        .encode_wide()
-        .chain(Some(0))
-        .collect::<Vec<_>>();
-    let attributes = unsafe { GetFileAttributesW(wide.as_ptr()) };
-    if attributes == u32::MAX
-        || unsafe { SetFileAttributesW(wide.as_ptr(), attributes | FILE_ATTRIBUTE_HIDDEN) } == 0
-    {
-        return Err(format!(
-            "Failed to hide staging root: {}",
-            std::io::Error::last_os_error()
-        ));
-    }
-    Ok(())
-}
-
-#[cfg(not(windows))]
-fn mark_hidden(_path: &Path) -> Result<(), String> {
-    Ok(())
+    let _change = root::ROOT_CHANGE.lock().unwrap_or_else(|e| e.into_inner());
+    root::retire_if_empty(&staging_root)
 }

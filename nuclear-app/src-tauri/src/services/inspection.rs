@@ -2,6 +2,7 @@ use super::commands::run_tracked_command;
 use super::Backend;
 use crate::app_error::AppError;
 use crate::downloader;
+use crate::downloader::process::DownloadJob;
 use crate::lifecycle::{DownloadManager, TrackedTaskKind};
 use crate::lifecycle_cleanup::InspectionAdmissionGuard;
 use crate::models::{
@@ -9,7 +10,6 @@ use crate::models::{
 };
 use crate::state::StateStore;
 use futures_util::FutureExt;
-use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::time::Duration;
 
@@ -17,17 +17,18 @@ pub(crate) async fn begin_inspection(
     backend: Backend,
     input: BeginInspectionInput,
 ) -> Result<BeginOperationResult, AppError> {
-    downloader::validate_fetch_request(
-        &input.url,
-        input.cookie_config.as_ref(),
-        input.compat_config_path.as_deref(),
-    )
-    .map_err(AppError::invalid)?;
-    if let Some(selection) = &input.selection {
-        selection.validate().map_err(AppError::invalid)?;
-    }
     let coordinator = backend.download_manager.clone();
     run_tracked_command(&coordinator, TrackedTaskKind::Admission, async move {
+        if let Some(selection) = &input.selection {
+            selection.validate().map_err(AppError::invalid)?;
+        }
+        downloader::validate_fetch_request(
+            &input.url,
+            input.cookie_config.as_ref(),
+            input.compat_config_path.as_deref(),
+        )
+        .await
+        .map_err(AppError::invalid)?;
         let admission = backend.download_manager.begin_job_admission(1).await?;
         let (operation, _deltas) = backend
             .state_store
@@ -39,37 +40,15 @@ pub(crate) async fn begin_inspection(
             backend.download_manager.clone(),
             operation_id.clone(),
         );
-        let published = match admission.publish(std::slice::from_ref(&operation_id)).await {
-            Ok(jobs) => jobs,
+        let job = match admission.publish_started(operation_id.clone()).await {
+            Ok(job) => job,
             Err(error) => return Err(admission_cleanup.finalize(error).await),
-        };
-        let job = match published.into_iter().next() {
-            Some(job) => job,
-            None => {
-                let error = AppError::internal("The inspection was not registered.");
-                return Err(admission_cleanup.finalize(error).await);
-            }
         };
         let result_id = operation_id.clone();
         let task_store = backend.state_store.clone();
         let manager = backend.download_manager.clone();
         let task = async move {
-            let result = AssertUnwindSafe(bounded_inspection(
-                &job,
-                execute_inspection(&task_store, &manager, &result_id, input, &job),
-                downloader::inspection::INSPECTION_TIMEOUT,
-            ))
-            .catch_unwind()
-            .await;
-            let result = match result {
-                Ok(result) => result,
-                Err(_) => {
-                    job.terminate_processes();
-                    Err(AppError::internal(
-                        "The inspection worker stopped unexpectedly.",
-                    ))
-                }
-            };
+            let result = run_inspection(&task_store, &manager, &result_id, &input, &job).await;
             let finalized = finalize_inspection_result(&task_store, &result_id, result).await;
             match finalized {
                 Ok(_deltas) => {}
@@ -98,7 +77,7 @@ pub(crate) async fn finalize_inspection_result(
     store: &StateStore,
     operation_id: &str,
     result: Result<Option<models::UrlInspection>, AppError>,
-) -> Result<Vec<models::StateDelta>, AppError> {
+) -> Result<crate::outbox::DeltaBatch, AppError> {
     let error = match result {
         Ok(Some(inspection)) => match store.complete_inspection(operation_id, inspection).await {
             Ok(deltas) => return Ok(deltas),
@@ -123,37 +102,61 @@ pub(crate) async fn finalize_inspection_result(
         .await
 }
 
-pub(super) async fn bounded_inspection<F, T>(
-    job: &downloader::process::DownloadJob,
-    future: F,
-    timeout: Duration,
-) -> Result<T, AppError>
-where
-    F: Future<Output = Result<T, AppError>>,
-{
-    tokio::pin!(future);
-    match tokio::time::timeout(timeout, &mut future).await {
-        Ok(result) => result,
-        Err(_) => {
+// Both interactive inspection and queued playlist preparation have the same
+// deadline, panic recovery and child lifetime.
+pub(super) async fn run_inspection(
+    store: &StateStore,
+    manager: &DownloadManager,
+    operation_id: &str,
+    input: &BeginInspectionInput,
+    job: &DownloadJob,
+) -> Result<Option<models::UrlInspection>, AppError> {
+    let run = bounded_inspection(
+        job,
+        downloader::inspection::INSPECTION_TIMEOUT,
+        async |worker| execute_inspection(store, manager, operation_id, input, worker).await,
+    );
+    AssertUnwindSafe(run)
+        .catch_unwind()
+        .await
+        .unwrap_or_else(|_| {
             job.terminate_processes();
-            // Retain the child owner long enough to observe exit and release
-            // its pipes/permit, even if the outer inspection deadline expired.
+            Err(AppError::internal(
+                "The inspection worker stopped unexpectedly.",
+            ))
+        })
+}
+
+async fn bounded_inspection<T>(
+    job: &DownloadJob,
+    timeout: Duration,
+    run: impl AsyncFnOnce(&DownloadJob) -> Result<T, AppError>,
+) -> Result<T, AppError> {
+    let worker = job.inspection_worker();
+    let future = run(&worker);
+    tokio::pin!(future);
+    tokio::select! {
+        biased;
+        _ = tokio::time::sleep(timeout) => {
+            // Stop permit acquisition and forbid a new process before draining
+            // an already-running child or releasing a held permit.
+            worker.cancel();
             let _ = tokio::time::timeout(Duration::from_secs(5), &mut future).await;
             Err(AppError::new(
                 "inspection_timeout",
                 "The complete inspection exceeded its 120-second deadline.",
-            )
-            .retryable(true))
+            ).retryable(true))
         }
+        result = &mut future => result,
     }
 }
 
-pub(super) async fn execute_inspection(
+async fn execute_inspection(
     store: &StateStore,
     manager: &DownloadManager,
     operation_id: &str,
-    input: BeginInspectionInput,
-    job: &downloader::process::DownloadJob,
+    input: &BeginInspectionInput,
+    job: &DownloadJob,
 ) -> Result<Option<models::UrlInspection>, AppError> {
     if job.is_cancelled() {
         return Ok(None);
@@ -203,4 +206,35 @@ pub(super) async fn execute_inspection(
         Err(_) if job.is_cancelled() => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn expired_inspection_never_starts_during_cleanup() {
+    let manager = crate::lifecycle::create_download_manager();
+    let job = DownloadJob::default();
+    let permit = manager.acquire_inspection(&job).await.unwrap().unwrap();
+    let mut started = false;
+    let mut stopped = false;
+    let (result, ()) = tokio::join!(
+        bounded_inspection(&job, Duration::from_millis(10), async |worker| {
+            started = manager.acquire_inspection(worker).await.unwrap().is_some();
+            stopped = worker.is_cancelled();
+            Ok(())
+        }),
+        async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            drop(permit);
+        }
+    );
+    assert_eq!(result.unwrap_err().code, "inspection_timeout");
+    assert!(!job.is_cancelled());
+    assert!(
+        !started,
+        "expired worker acquired the released inspection slot"
+    );
+    assert!(stopped);
+    let worker = job.inspection_worker();
+    job.cancel();
+    assert!(worker.is_cancelled());
 }

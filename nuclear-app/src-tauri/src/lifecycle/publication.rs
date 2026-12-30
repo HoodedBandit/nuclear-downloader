@@ -97,6 +97,12 @@ impl UpdateTaskContext {
         self.cancel.is_cancelled()
     }
 
+    /// Let verification workers observe parent cancellation without giving
+    /// them the ability to cancel the update itself.
+    pub(crate) fn child_cancellation_token(&self) -> CancellationToken {
+        self.cancel.child_token()
+    }
+
     pub(crate) async fn cancelled(&self) {
         self.cancel.cancelled().await;
     }

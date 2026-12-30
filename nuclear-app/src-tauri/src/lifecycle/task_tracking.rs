@@ -62,16 +62,20 @@ impl LifecycleCoordinator {
         Ok(())
     }
 
-    pub(crate) fn spawn_cleanup_continuation<F>(&self, future: F) -> Result<(), AppError>
+    // A caller can await completion when reporting a failed command. Dropping
+    // the handle detaches the waiter, while shutdown still tracks the cleanup.
+    pub(crate) fn spawn_cleanup_continuation<F>(
+        &self,
+        future: F,
+    ) -> Result<tauri::async_runtime::JoinHandle<()>, AppError>
     where
         F: Future<Output = ()> + Send + 'static,
     {
         let guard = self.register_task(TrackedTaskKind::Cleanup, None, true)?;
-        tauri::async_runtime::spawn(async move {
+        Ok(tauri::async_runtime::spawn(async move {
             let _guard = guard;
             future.await;
-        });
-        Ok(())
+        }))
     }
 
     pub(crate) async fn wait_for_shutdown_tasks(

@@ -1,28 +1,16 @@
+#[cfg(all(windows, feature = "local-preview"))]
+mod media;
+
 use super::*;
 use sha2::{Digest, Sha256};
 use std::fs;
 use zip::write::SimpleFileOptions;
 
-fn start_http_fixture(parts: Vec<(Vec<u8>, Duration)>) -> String {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
-    std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        let mut request = [0_u8; 1024];
-        let _ = stream.read(&mut request);
-        for (bytes, delay_after) in parts {
-            stream.write_all(&bytes).unwrap();
-            stream.flush().unwrap();
-            if !delay_after.is_zero() {
-                std::thread::sleep(delay_after);
-            }
-        }
-    });
-    format!("http://{address}/fixture")
-}
-
 fn release_with_assets(assets: Vec<(&str, u64)>) -> GitHubRelease {
     GitHubRelease {
+        tag_name: "v0.8.1".into(),
+        body: None,
+        published_at: None,
         assets: assets
             .into_iter()
             .map(|(name, size)| GitHubReleaseAsset {
@@ -44,47 +32,21 @@ fn runtime_versions_require_three_numeric_components() {
         "2026.06.09.1",
         "v2026.06.09",
         "2026.06.beta",
+        "+1.2.3",
+        "1.2.",
+        "1.2.18446744073709551616",
         "２０２６.０６.０９",
     ] {
         assert!(
             validate_runtime_version(invalid).is_err(),
             "accepted {invalid}"
         );
+        assert!(
+            RuntimeTransaction::new(uuid::Uuid::new_v4().to_string(), invalid.into(), false)
+                .is_err(),
+            "accepted invalid transaction version {invalid}"
+        );
     }
-}
-
-#[tokio::test]
-async fn runtime_http_reader_rejects_streamed_overflow() {
-    let url = start_http_fixture(vec![(
-            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n5\r\nabcde\r\n0\r\n\r\n"
-                .to_vec(),
-            Duration::ZERO,
-        )]);
-    let response = Client::new().get(url).send().await.unwrap();
-    let error = read_response_limited(response, 4, "fixture")
-        .await
-        .unwrap_err();
-    assert!(error.contains("exceeds the 4-byte limit"));
-}
-
-#[tokio::test]
-async fn runtime_http_reader_enforces_idle_read_timeout() {
-    let url = start_http_fixture(vec![
-        (
-            b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\na".to_vec(),
-            Duration::from_millis(250),
-        ),
-        (b"bcde".to_vec(), Duration::ZERO),
-    ]);
-    let client = Client::builder()
-        .read_timeout(Duration::from_millis(50))
-        .build()
-        .unwrap();
-    let response = client.get(url).send().await.unwrap();
-    let error = read_response_limited(response, 5, "fixture")
-        .await
-        .unwrap_err();
-    assert!(error.contains("Failed while reading fixture"));
 }
 
 #[test]
@@ -104,17 +66,38 @@ fn version_probe_args_match_tool_cli_contracts() {
 
 #[test]
 fn deno_absence_degrades_instead_of_blocking_downloads() {
-    let deno = REQUIRED_TOOLS
+    use DownloaderRuntimeState::{Ready, ReadyWithWarnings, RepairRequired};
+    let mut tools: Vec<_> = REQUIRED_TOOLS
         .iter()
-        .find(|tool| tool.name == "deno")
-        .expect("deno tool spec");
-
+        .map(|spec| crate::models::DownloaderToolStatus {
+            name: spec.name.to_owned(),
+            required: spec.required,
+            available: true,
+            version: Some(MIN_RECOMMENDED_YTDLP_VERSION.into()),
+            source: "bundled".into(),
+            path: None,
+            error: None,
+        })
+        .collect();
+    assert_eq!(health::evaluate_tools(&tools, false).0, Ready);
+    assert_eq!(health::evaluate_tools(&tools, true).0, RepairRequired);
+    let deno = tools.iter_mut().find(|tool| tool.name == "deno").unwrap();
     assert!(!deno.required);
+    deno.available = false;
+    assert_eq!(health::evaluate_tools(&tools, false).0, ReadyWithWarnings);
+    tools
+        .iter_mut()
+        .find(|tool| tool.name == "ffmpeg")
+        .unwrap()
+        .available = false;
+    let (state, message) = health::evaluate_tools(&tools, false);
+    assert_eq!(state, RepairRequired);
+    assert!(message.contains("ffmpeg") && !message.contains("deno"));
 }
 
 #[test]
 fn signed_descriptor_selects_one_exact_runtime_archive() {
-    let release = release_with_assets(vec![
+    let mut release = release_with_assets(vec![
         ("nuclear-downloader-runtime-windows-x64.json", 100),
         ("nuclear-downloader-runtime-windows-x64.json.sig", 100),
         ("nuclear-downloader-runtime-2026.06.09-windows-x64.zip", 123),
@@ -144,6 +127,10 @@ fn signed_descriptor_selects_one_exact_runtime_archive() {
     .unwrap();
     assert_eq!(selected.version, "2026.06.09");
     assert!(selected.archive_name.ends_with(".zip"));
+
+    release.assets[0].browser_download_url =
+        "https://user:password@example.com/runtime.json".into();
+    assert!(select_runtime_descriptor_assets(&release).is_err());
     assert_eq!(selected.archive_sha256, "a".repeat(64));
 }
 
@@ -159,49 +146,45 @@ fn runtime_descriptor_is_strict_and_binds_exact_archive_name() {
     assert!(parse_runtime_descriptor(unknown_field).is_err());
 }
 
+fn stored_runtime_zip(root: &Path, entries: &[&str]) -> PathBuf {
+    let archive = root.join(format!("{}.zip", uuid::Uuid::new_v4()));
+    let mut zip = zip::ZipWriter::new(File::create(&archive).unwrap());
+    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for &name in entries {
+        if name.ends_with('/') {
+            zip.add_directory(name, options).unwrap();
+        } else {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(b"{}").unwrap();
+        }
+    }
+    zip.finish().unwrap();
+    archive
+}
+
 #[test]
 fn runtime_zip_rejects_excessive_depth() {
     let root = unique_test_root("runtime-zip-depth");
     fs::create_dir_all(&root).unwrap();
-    let archive_path = root.join("runtime.zip");
-    let file = File::create(&archive_path).unwrap();
-    let mut zip = zip::ZipWriter::new(file);
-    zip.start_file(
-        "one/two/three/four/five.exe",
-        SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
-    )
-    .unwrap();
-    zip.write_all(b"x").unwrap();
-    zip.finish().unwrap();
-
-    let error =
-        extract_runtime_zip(&archive_path, &root.join("extracted"), &|| Ok(())).unwrap_err();
+    let archive = stored_runtime_zip(&root, &["one/two/three/four/five.exe"]);
+    let staging = root.join("extracted");
+    let error = extract_runtime_zip(&archive, &staging, &|| Ok(())).unwrap_err();
     assert!(error.to_string().contains("depth"));
-    let _ = fs::remove_dir_all(root);
+    assert!(!staging.exists());
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn runtime_zip_observes_typed_cancellation() {
     let root = unique_test_root("runtime-zip-cancelled");
     fs::create_dir_all(&root).unwrap();
-    let archive_path = root.join("runtime.zip");
-    let file = File::create(&archive_path).unwrap();
-    let mut zip = zip::ZipWriter::new(file);
-    zip.start_file(
-        "runtime-manifest.json",
-        SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
-    )
-    .unwrap();
-    zip.write_all(b"{}").unwrap();
-    zip.finish().unwrap();
-
-    let error = extract_runtime_zip(&archive_path, &root.join("extracted"), &|| {
-        Err(UpdateRunError::Cancelled)
-    })
-    .unwrap_err();
-
+    let archive = stored_runtime_zip(&root, &["runtime-manifest.json"]);
+    let staging = root.join("extracted");
+    let error =
+        extract_runtime_zip(&archive, &staging, &|| Err(UpdateRunError::Cancelled)).unwrap_err();
     assert!(matches!(error, UpdateRunError::Cancelled));
-    let _ = fs::remove_dir_all(root);
+    assert!(!staging.exists());
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -230,92 +213,45 @@ fn runtime_zip_rejects_case_collisions_and_file_directory_conflicts() {
     let root = unique_test_root("runtime-zip-collisions");
     fs::create_dir_all(&root).unwrap();
 
-    let case_archive = root.join("case-collision.zip");
-    let file = File::create(&case_archive).unwrap();
-    let mut zip = zip::ZipWriter::new(file);
-    for name in ["runtime-manifest.json", "TOOLS/tool.exe", "tools/TOOL.exe"] {
-        zip.start_file(
-            name,
-            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
-        )
-        .unwrap();
-        zip.write_all(b"x").unwrap();
+    for (first, second, message) in [
+        (
+            "TOOLS/tool.exe",
+            "tools/TOOL.exe",
+            "duplicate or case-colliding",
+        ),
+        ("tools", "tools/tool.exe", "file/directory path conflict"),
+        ("tools/tool.exe", "TOOLS", "file/directory path conflict"),
+    ] {
+        let archive = stored_runtime_zip(&root, &["runtime-manifest.json", first, second]);
+        let staging = root.join("extracted");
+        let error = extract_runtime_zip(&archive, &staging, &|| Ok(())).unwrap_err();
+        assert!(error.to_string().contains(message), "{error}");
+        assert!(!staging.exists());
     }
-    zip.finish().unwrap();
-    let error =
-        extract_runtime_zip(&case_archive, &root.join("case-output"), &|| Ok(())).unwrap_err();
-    assert!(error.to_string().contains("duplicate or case-colliding"));
-
-    let conflict_archive = root.join("file-directory-conflict.zip");
-    let file = File::create(&conflict_archive).unwrap();
-    let mut zip = zip::ZipWriter::new(file);
-    for name in ["runtime-manifest.json", "tools", "tools/tool.exe"] {
-        zip.start_file(
-            name,
-            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
-        )
-        .unwrap();
-        zip.write_all(b"x").unwrap();
-    }
-    zip.finish().unwrap();
-    let error = extract_runtime_zip(&conflict_archive, &root.join("conflict-output"), &|| Ok(()))
-        .unwrap_err();
-    assert!(error.to_string().contains("file/directory path conflict"));
-
-    let _ = fs::remove_dir_all(root);
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn runtime_zip_requires_one_exact_root_manifest_and_new_staging() {
     let root = unique_test_root("runtime-zip-manifest");
     fs::create_dir_all(&root).unwrap();
-
-    let nested_archive = root.join("nested-manifest.zip");
-    let file = File::create(&nested_archive).unwrap();
-    let mut zip = zip::ZipWriter::new(file);
-    zip.start_file(
-        "nested/runtime-manifest.json",
-        SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
-    )
-    .unwrap();
-    zip.write_all(b"{}").unwrap();
-    zip.finish().unwrap();
-    let error =
-        extract_runtime_zip(&nested_archive, &root.join("nested-output"), &|| Ok(())).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("exactly one root runtime-manifest.json"));
-
-    let extra_manifest_archive = root.join("extra-manifest.zip");
-    let file = File::create(&extra_manifest_archive).unwrap();
-    let mut zip = zip::ZipWriter::new(file);
-    for name in ["runtime-manifest.json", "nested/runtime-manifest.json"] {
-        zip.start_file(
-            name,
-            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
-        )
-        .unwrap();
-        zip.write_all(b"{}").unwrap();
+    for entries in [
+        &["runtime-manifest.json/", "nested/runtime-manifest.json"][..],
+        &["nested/runtime-manifest.json"],
+        &["runtime-manifest.json", "nested/runtime-manifest.json"],
+    ] {
+        let archive = stored_runtime_zip(&root, entries);
+        let staging = root.join("invalid");
+        let error = extract_runtime_zip(&archive, &staging, &|| Ok(())).unwrap_err();
+        assert!(error
+            .to_string()
+            .contains("exactly one root runtime-manifest.json"));
+        assert!(!staging.exists());
     }
-    zip.finish().unwrap();
-    let error = extract_runtime_zip(&extra_manifest_archive, &root.join("extra-output"), &|| {
-        Ok(())
-    })
-    .unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("exactly one root runtime-manifest.json"));
-
-    let valid_archive = root.join("valid.zip");
-    let file = File::create(&valid_archive).unwrap();
-    let mut zip = zip::ZipWriter::new(file);
-    zip.start_file(
-        "runtime-manifest.json",
-        SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
-    )
-    .unwrap();
-    zip.write_all(b"{}").unwrap();
-    zip.finish().unwrap();
+    let valid_archive =
+        stored_runtime_zip(&root, &["runtime-manifest.json", "bin/", "bin/tool.exe"]);
+    let extracted = extract_runtime_zip(&valid_archive, &root.join("fresh"), &|| Ok(())).unwrap();
+    assert_eq!(fs::read(extracted.join("bin/tool.exe")).unwrap(), b"{}");
     let staging = root.join("existing-staging");
     fs::create_dir(&staging).unwrap();
     fs::write(staging.join("sentinel.txt"), b"keep").unwrap();
@@ -353,24 +289,26 @@ fn runtime_paths_reject_windows_reserved_device_stems() {
     }
 }
 
-#[tokio::test]
-async fn abandoned_runtime_cleanup_requires_uuid_and_owner_marker() {
+#[test]
+fn abandoned_runtime_cleanup_requires_uuid_and_owner_marker() {
     let root = unique_test_root("runtime-cleanup");
     let updates = root.join(".updates");
     let owned = updates.join("550e8400-e29b-41d4-a716-446655440000");
     let unowned = updates.join("not-owned");
-    fs::create_dir_all(&owned).unwrap();
-    fs::create_dir_all(&unowned).unwrap();
-    fs::write(
-        owned.join(RUNTIME_UPDATE_OWNER_MARKER),
-        b"schemaVersion=1\n",
-    )
-    .unwrap();
-    fs::write(unowned.join("data.bin"), b"keep").unwrap();
-
-    cleanup_abandoned_runtime_updates_at(&updates, &std::collections::HashSet::new())
-        .await
+    let protected_id = "620a3711-0dae-460a-b57b-8fc263848ccc";
+    let protected = updates.join(protected_id.to_ascii_uppercase());
+    for directory in [&owned, &protected, &unowned] {
+        fs::create_dir_all(directory).unwrap();
+        fs::write(
+            directory.join(RUNTIME_UPDATE_OWNER_MARKER),
+            b"schemaVersion=1\n",
+        )
         .unwrap();
+        fs::write(directory.join("data.bin"), b"keep").unwrap();
+    }
+    let protected_ids = std::collections::HashSet::from([protected_id.to_owned()]);
+    cleanup_abandoned_runtime_updates_at(&updates, &protected_ids).unwrap();
+    assert_eq!(fs::read(protected.join("data.bin")).unwrap(), b"keep");
     assert!(!owned.exists());
     assert!(unowned.exists());
     let _ = fs::remove_dir_all(root);
@@ -382,16 +320,16 @@ fn oversized_runtime_update_owner_marker_is_not_owned() {
     fs::create_dir_all(&root).unwrap();
     let marker = root.join(RUNTIME_UPDATE_OWNER_MARKER);
     fs::write(&marker, b"schemaVersion=1\n").unwrap();
-    assert!(promotion::runtime_update_work_root_is_owned(&root));
+    assert!(workspace::runtime_update_work_root_is_owned(&root));
 
     fs::write(&marker, b"schemaVersion=1\nextra").unwrap();
-    assert!(!promotion::runtime_update_work_root_is_owned(&root));
+    assert!(!workspace::runtime_update_work_root_is_owned(&root));
     assert_eq!(fs::read(&marker).unwrap(), b"schemaVersion=1\nextra");
     let _ = fs::remove_dir_all(root);
 }
 
-#[tokio::test]
-async fn abandoned_runtime_cleanup_preserves_oversized_marker_and_continues() {
+#[test]
+fn abandoned_runtime_cleanup_preserves_oversized_marker_and_continues() {
     let root = unique_test_root("runtime-cleanup-oversized-marker");
     let updates = root.join(".updates");
     let oversized = updates.join("550e8400-e29b-41d4-a716-446655440000");
@@ -409,16 +347,14 @@ async fn abandoned_runtime_cleanup_preserves_oversized_marker_and_continues() {
     )
     .unwrap();
 
-    cleanup_abandoned_runtime_updates_at(&updates, &std::collections::HashSet::new())
-        .await
-        .unwrap();
+    cleanup_abandoned_runtime_updates_at(&updates, &std::collections::HashSet::new()).unwrap();
     assert!(oversized.exists());
     assert!(!owned.exists());
     let _ = fs::remove_dir_all(root);
 }
 
-#[tokio::test]
-async fn removal_refuses_and_preserves_oversized_runtime_update_marker() {
+#[test]
+fn removal_refuses_and_preserves_oversized_runtime_update_marker() {
     let root = unique_test_root("runtime-remove-oversized-marker");
     let work = root.join("550e8400-e29b-41d4-a716-446655440000");
     fs::create_dir_all(&work).unwrap();
@@ -428,9 +364,7 @@ async fn removal_refuses_and_preserves_oversized_runtime_update_marker() {
     )
     .unwrap();
 
-    let error = promotion::remove_owned_runtime_update_dir(&work)
-        .await
-        .unwrap_err();
+    let error = workspace::remove_owned_runtime_update_dir(&work).unwrap_err();
     assert!(error.contains("exact ownership marker"));
     assert!(work.exists());
     assert_eq!(
@@ -449,6 +383,8 @@ fn managed_runtime_integrity_is_verified_before_trust() {
     fs::write(runtime_dir.join("yt-dlp.exe"), b"tampered").unwrap();
     let error = discover_managed_runtime_at(&root, true).unwrap_err();
     assert!(error.contains("checksum mismatch"));
+    fs::write(runtime_dir.join("yt-dlp.exe"), []).unwrap();
+    assert!(discover_managed_runtime_at(&root, false).is_err());
     let _ = fs::remove_dir_all(root);
 }
 
@@ -458,6 +394,17 @@ fn marker_owned_runtime_requires_signed_auth_contract() {
     write_test_runtime_tree(&root, "2026.06.09", true, true);
     let error = discover_managed_runtime_at(&root, true).unwrap_err();
     assert!(error.contains("installed runtime descriptor"));
+
+    let dir = root.join("2026.06.09");
+    let marker = dir.join(manifest::RUNTIME_INSTALL_OWNER_MARKER);
+    fs::write(&marker, b"incomplete").unwrap();
+    assert!(discover_managed_runtime_at(&root, false).is_err());
+    fs::remove_file(marker).unwrap();
+    for name in [RUNTIME_AUTH_DESCRIPTOR, RUNTIME_AUTH_SIGNATURE] {
+        fs::write(dir.join(name), b"incomplete").unwrap();
+        assert!(discover_managed_runtime_at(&root, false).is_err());
+        fs::remove_file(dir.join(name)).unwrap();
+    }
     let _ = fs::remove_dir_all(root);
 }
 
@@ -502,7 +449,7 @@ fn managed_runtime_pointer_rejects_content_beyond_its_read_limit() {
     .unwrap();
 
     let error = discover_managed_runtime_at(&root, true).unwrap_err();
-    assert!(error.contains("pointer exceeds the 64 KiB limit"));
+    assert!(error.contains("managed runtime pointer") && error.contains("no larger than 64 KiB"));
     let _ = fs::remove_dir_all(root);
 }
 
@@ -544,14 +491,18 @@ fn installed_runtime_owner_marker_rejects_oversized_content_without_mutation() {
     fs::write(&marker, oversized.as_bytes()).unwrap();
 
     assert!(!installed_runtime_is_owned(&runtime_dir, version).unwrap());
+    let damaged = discover_managed_runtime_at(&root, false);
     assert_eq!(fs::read(&marker).unwrap(), oversized.as_bytes());
+    assert!(damaged.is_err(), "damaged install was treated as legacy");
     let _ = fs::remove_dir_all(root);
 }
 
 #[test]
 fn unmarked_legacy_runtime_has_a_bounded_migration_path() {
     let root = unique_test_root("runtime-legacy-migration");
-    write_test_runtime_tree(&root, "2026.06.09", false, false);
+    for version in ["2026.6.8", "2026.06.09", "2026.5.30"] {
+        write_test_runtime_tree(&root, version, false, false);
+    }
     let discovered = discover_managed_runtime_at(&root, true)
         .unwrap()
         .expect("legacy runtime");
@@ -723,25 +674,22 @@ fn runtime_manifest_rejects_unknown_manifest_and_tool_fields() {
 #[cfg(windows)]
 #[test]
 fn runtime_manifest_rejects_a_reparse_runtime_root() {
-    use std::os::windows::fs::symlink_dir;
-
     let root = unique_test_root("runtime-reparse-root");
     let actual = root.join("actual");
     let linked = root.join("linked");
     fs::create_dir_all(&actual).unwrap();
-    if symlink_dir(&actual, &linked).is_err() {
-        let _ = fs::remove_dir_all(root);
-        return;
-    }
-
+    crate::windows_file::test_directory_link(&actual, &linked);
     let error = validate_manifest_at(&linked, false).unwrap_err();
     assert!(error.contains("reparse point"));
+    fs::remove_dir(&actual).unwrap();
+    let broken = ensure_no_reparse_components(&linked.join("missing"));
     fs::remove_dir(&linked).unwrap();
+    assert!(broken.unwrap_err().contains("reparse point"));
     let _ = fs::remove_dir_all(root);
 }
 
-#[tokio::test]
-async fn atomic_runtime_promotion_restores_existing_destination_on_publish_failure() {
+#[test]
+fn atomic_runtime_promotion_restores_existing_destination_on_publish_failure() {
     let root = unique_test_root("runtime-promote-failure");
     fs::create_dir_all(&root).unwrap();
     let mut transaction = RuntimeTransaction::new(
@@ -753,9 +701,8 @@ async fn atomic_runtime_promotion_restores_existing_destination_on_publish_failu
     let paths = transaction.paths(&root);
     fs::create_dir_all(&paths.final_dir).unwrap();
     fs::write(paths.final_dir.join("marker.txt"), "original").unwrap();
-    runtime_transaction::store(&root, &transaction).unwrap();
 
-    let result = promote_runtime_atomically(&root, &mut transaction, &paths.candidate).await;
+    let result = promote_runtime_atomically(&root, &mut transaction);
 
     assert!(result.is_err());
     assert_eq!(
@@ -767,13 +714,51 @@ async fn atomic_runtime_promotion_restores_existing_destination_on_publish_failu
     let _ = fs::remove_dir_all(root);
 }
 
+#[test]
+fn runtime_retention_preserves_manual_copies_and_unfinished_transactions() {
+    let root = unique_test_root("runtime-retention");
+    let previous = write_test_runtime_tree(&root, "2.0.0", true, false);
+    let old = write_test_runtime_tree(&root, "1.0.0", true, false);
+    let active = write_test_runtime_tree(&root, "3.0.0", true, true);
+    let copy = |name: &str| {
+        let source = write_test_runtime_tree(&root, "1.1.0", true, false);
+        let path = root.join(name);
+        fs::rename(source, &path).unwrap();
+        path
+    };
+    let manual = copy(".backup-my-runtime");
+    let mismatch = copy(&format!(".backup-1.2.0-{}", uuid::Uuid::new_v4()));
+    let transaction = runtime_transaction::RuntimeTransaction::new(
+        uuid::Uuid::new_v4().to_string(),
+        "1.1.0".into(),
+        true,
+    )
+    .unwrap();
+    let backup = transaction.paths(&root).backup;
+    copy(backup.file_name().unwrap().to_str().unwrap());
+    runtime_transaction::store(&root, &transaction).unwrap();
+    promotion::prune_runtime_versions(&root, "3.0.0").unwrap();
+    assert!(manual.exists() && mismatch.exists());
+    assert!(backup.exists() && old.exists());
+
+    runtime_transaction::clear(&root).unwrap();
+    promotion::prune_runtime_versions(&root, "3.0.0").unwrap();
+    assert!(manual.exists() && mismatch.exists());
+    assert!(active.exists() && previous.exists());
+    assert!(!backup.exists() && !old.exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[tokio::test]
 async fn verified_candidate_publication_uses_the_transaction_and_refreshes_its_cache() {
     let root = unique_test_root("runtime-publisher-entry");
     let managed_root = root.join("managed");
-    let update_id = uuid::Uuid::new_v4().to_string();
-    let work_root = managed_root.join(".updates").join(&update_id);
-    fs::create_dir_all(&work_root).unwrap();
+    let id = uuid::Uuid::new_v4();
+    let workspace = UpdateWorkspace::create(managed_root.clone(), id).unwrap();
+    let update_id = workspace.id.clone();
+    let work_root = workspace.path.clone();
+    assert!(UpdateWorkspace::create(managed_root.clone(), id).is_err());
+    assert!(workspace::runtime_update_work_root_is_owned(&work_root));
     let fixture_dir = write_phase4_signed_runtime_fixture(&work_root);
     let candidate_dir = work_root.join("extracted");
     fs::rename(&fixture_dir, &candidate_dir).unwrap();
@@ -786,6 +771,43 @@ async fn verified_candidate_publication_uses_the_transaction_and_refreshes_its_c
             crate::models::OperationKind::RuntimeUpdate,
         )
         .unwrap();
+
+    // Exercise the same preparation as a downloaded archive, starting with
+    // the unpacked manifest and tools, before any install records exist.
+    let descriptor = parse_runtime_descriptor(PHASE4_FIXTURE_DESCRIPTOR.as_bytes()).unwrap();
+    let release = release_with_assets(vec![(&descriptor.archive_name, descriptor.compressed_size)]);
+    let selection = select_runtime_archive(
+        &release,
+        descriptor,
+        PHASE4_FIXTURE_DESCRIPTOR.as_bytes().to_vec(),
+        PHASE4_FIXTURE_SIGNATURE.as_bytes().to_vec(),
+    )
+    .unwrap();
+    for name in [
+        RUNTIME_AUTH_DESCRIPTOR,
+        RUNTIME_AUTH_SIGNATURE,
+        manifest::RUNTIME_INSTALL_OWNER_MARKER,
+    ] {
+        fs::remove_file(candidate_dir.join(name)).unwrap();
+    }
+    let tool = candidate_dir.join("yt-dlp.exe");
+    let original = fs::read(&tool).unwrap();
+    fs::write(&tool, b"partial").unwrap();
+    let prepare = || {
+        prepare_extracted_runtime(
+            &candidate_dir,
+            &selection,
+            &context,
+            verify_phase4_fixture_signature,
+        )
+    };
+    assert!(prepare().is_err());
+    assert!(!candidate_dir
+        .join(manifest::RUNTIME_INSTALL_OWNER_MARKER)
+        .exists());
+    assert!(!candidate_dir.join(RUNTIME_AUTH_DESCRIPTOR).exists());
+    fs::write(&tool, original).unwrap();
+    prepare().unwrap();
 
     let outcome = publish_verified_candidate_with_cache(
         RuntimePublicationRequest {
@@ -805,12 +827,102 @@ async fn verified_candidate_publication_uses_the_transaction_and_refreshes_its_c
     assert_eq!(outcome.installed_version, PHASE4_FIXTURE_VERSION);
     assert!(outcome.warnings.is_empty());
     assert!(runtime_transaction::load(&managed_root).unwrap().is_none());
+    workspace.finish().unwrap();
+    assert!(!work_root.exists());
     let cached = cache.get_initialized().unwrap().unwrap();
     assert_eq!(
         cached.runtime_version.as_deref(),
         Some(PHASE4_FIXTURE_VERSION)
     );
     drop(cached);
+    cache.begin_mutation().await.publish(Ok(None));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn locked_runtime_pointer_rolls_back_and_immediately_restores_verified_tools() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
+    let root = unique_test_root("runtime-pointer-locked");
+    let workspace = UpdateWorkspace::create(root.clone(), uuid::Uuid::new_v4()).unwrap();
+    let original = write_phase4_signed_runtime_fixture(&root);
+    fs::write(original.join("previous"), b"keep").unwrap();
+    let candidate = workspace.path.join("extracted");
+    fs::rename(
+        write_phase4_signed_runtime_fixture(&workspace.path),
+        &candidate,
+    )
+    .unwrap();
+    let cache = RuntimeCache::new();
+    drop(
+        initialize_runtime_cache_at(
+            &cache,
+            root.clone(),
+            None,
+            verify_phase4_fixture_signature,
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap()
+        .unwrap(),
+    );
+    let coordinator = crate::lifecycle::LifecycleCoordinator::new(1, 1, 1);
+    let (_tracked, context) = coordinator
+        .register_update(
+            workspace.id.clone(),
+            crate::models::OperationKind::RuntimeUpdate,
+        )
+        .unwrap();
+    let publish = || {
+        publish_verified_candidate_with_cache(
+            RuntimePublicationRequest {
+                managed_root: root.clone(),
+                candidate_dir: candidate.clone(),
+                update_id: workspace.id.clone(),
+                runtime_version: PHASE4_FIXTURE_VERSION.into(),
+                bundled_root: None,
+                signature_verifier: verify_phase4_fixture_signature,
+            },
+            &context,
+            &cache,
+        )
+    };
+    let pending =
+        RuntimeTransaction::new(uuid::Uuid::new_v4().to_string(), "1.0.1".into(), false).unwrap();
+    runtime_transaction::store(&root, &pending).unwrap();
+    assert!(matches!(publish().await, Err(UpdateRunError::Failed(_))));
+    assert_eq!(runtime_transaction::load(&root).unwrap(), Some(pending));
+    runtime_transaction::clear(&root).unwrap();
+
+    let reader = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(root.join(RUNTIME_CURRENT_POINTER))
+        .unwrap();
+    let result = publish().await;
+    drop(reader);
+    assert!(
+        matches!(result, Err(UpdateRunError::Failed(ref e)) if e.summary.contains("runtime pointer"))
+    );
+    assert_eq!(fs::read(original.join("previous")).unwrap(), b"keep");
+    assert!(candidate.is_dir());
+    assert!(runtime_transaction::load(&root).unwrap().is_none());
+    let lease = resolve_tool_lease_from_cache("yt-dlp", &cache, false)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        lease.path().canonicalize().unwrap(),
+        original.join("yt-dlp.exe").canonicalize().unwrap()
+    );
+    drop(lease);
+
+    assert!(publish().await.unwrap().warnings.is_empty());
+    assert!(!original.join("previous").exists());
+    assert!(!candidate.exists());
+    assert!(runtime_transaction::load(&root).unwrap().is_none());
+    workspace.finish().unwrap();
     cache.begin_mutation().await.publish(Ok(None));
     fs::remove_dir_all(root).unwrap();
 }
@@ -869,6 +981,7 @@ async fn cancellation_while_waiting_for_cache_does_not_publish_a_transaction_rec
         crate::lifecycle::UpdateCancellation::Requested
     );
     assert!(matches!(publication.await, Err(UpdateRunError::Cancelled)));
+    assert!(context.child_cancellation_token().is_cancelled());
     assert!(runtime_transaction::load(&managed_root).unwrap().is_none());
 
     drop(held);
@@ -900,8 +1013,8 @@ fn unowned_same_version_directory_is_preserved() {
     let _ = fs::remove_dir_all(root);
 }
 
-#[tokio::test]
-async fn runtime_publication_rollback_restores_previous_directory() {
+#[test]
+fn runtime_publication_rollback_restores_previous_directory() {
     let root = unique_test_root("runtime-publication-rollback");
     let final_dir = root.join("2026.06.09");
     let candidate_dir = root.join("candidate");
@@ -911,9 +1024,7 @@ async fn runtime_publication_rollback_restores_previous_directory() {
     fs::write(final_dir.join("payload.txt"), "new").unwrap();
     fs::write(backup_dir.join("payload.txt"), "previous").unwrap();
 
-    rollback_runtime_promotion(&candidate_dir, &final_dir, &backup_dir, true)
-        .await
-        .unwrap();
+    rollback_runtime_promotion(&candidate_dir, &final_dir, &backup_dir, true).unwrap();
 
     assert_eq!(
         fs::read_to_string(final_dir.join("payload.txt")).unwrap(),
@@ -939,8 +1050,8 @@ fn recovery_fixture_is_valid(path: &Path, version: &str) -> bool {
         && fs::read(path.join("valid")).ok().as_deref() == Some(b"yes")
 }
 
-#[tokio::test]
-async fn recovery_is_idempotent_after_every_durable_checkpoint() {
+#[test]
+fn recovery_is_idempotent_after_every_durable_checkpoint() {
     for checkpoint in [
         RuntimeTransactionCheckpoint::CandidateVerified,
         RuntimeTransactionCheckpoint::OldMoved,
@@ -997,12 +1108,19 @@ async fn recovery_is_idempotent_after_every_durable_checkpoint() {
         }
         runtime_transaction::store(&root, &transaction).unwrap();
 
-        recover_runtime_update_transaction_at(&root, &recovery_fixture_is_valid)
-            .await
-            .unwrap();
-        recover_runtime_update_transaction_at(&root, &recovery_fixture_is_valid)
-            .await
-            .unwrap();
+        let validations = std::cell::Cell::new(0);
+        let validate = |path: &Path, version: &str| {
+            validations.set(validations.get() + 1);
+            recovery_fixture_is_valid(path, version)
+        };
+        recover_runtime_update_transaction_at(&root, &validate).unwrap();
+        recover_runtime_update_transaction_at(&root, &validate).unwrap();
+        let expected = match checkpoint {
+            RuntimeTransactionCheckpoint::CandidateVerified
+            | RuntimeTransactionCheckpoint::OldMoved => 2,
+            _ => 1,
+        };
+        assert_eq!(validations.get(), expected, "{checkpoint:?}");
 
         assert_eq!(
             fs::read_to_string(paths.final_dir.join("payload.txt")).unwrap(),
@@ -1017,8 +1135,74 @@ async fn recovery_is_idempotent_after_every_durable_checkpoint() {
     }
 }
 
-#[tokio::test]
-async fn recovery_resumes_after_rollback_succeeds_but_journal_clear_fails() {
+#[test]
+fn recovery_preserves_a_committed_runtime_when_unexpected_staging_reappears() {
+    let root = unique_test_root("runtime-recovery-conflict");
+    let mut transaction =
+        RuntimeTransaction::new(uuid::Uuid::new_v4().to_string(), "2026.06.09".into(), true)
+            .unwrap();
+    transaction.set_checkpoint(RuntimeTransactionCheckpoint::CurrentPointerCommitted);
+    let paths = transaction.paths(&root);
+    fs::create_dir_all(&paths.candidate).unwrap();
+    fs::write(paths.candidate.join("unrelated"), "keep").unwrap();
+    write_recovery_fixture(&paths.backup, &transaction.runtime_version, "previous");
+    write_recovery_fixture(&paths.final_dir, &transaction.runtime_version, "committed");
+    promotion::write_current_pointer(&root, &transaction.runtime_version).unwrap();
+    runtime_transaction::store(&root, &transaction).unwrap();
+    let result = recover_runtime_update_transaction_at(&root, &recovery_fixture_is_valid);
+    assert_eq!(
+        fs::read_to_string(paths.final_dir.join("payload.txt")).unwrap(),
+        "committed"
+    );
+    assert_eq!(
+        fs::read_to_string(paths.backup.join("payload.txt")).unwrap(),
+        "previous"
+    );
+    assert_eq!(
+        fs::read_to_string(paths.candidate.join("unrelated")).unwrap(),
+        "keep"
+    );
+    assert!(result.is_err());
+    assert!(runtime_transaction::protected_update_ids(&root)
+        .unwrap()
+        .contains(&transaction.update_id));
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn recovery_restores_a_verified_backup_and_retains_the_damaged_installation() {
+    let root = unique_test_root("runtime-recovery-backup");
+    let mut transaction =
+        RuntimeTransaction::new(uuid::Uuid::new_v4().to_string(), "2026.06.09".into(), true)
+            .unwrap();
+    transaction.set_checkpoint(RuntimeTransactionCheckpoint::NewPublished);
+    let paths = transaction.paths(&root);
+    let version = &transaction.runtime_version;
+    write_recovery_fixture(&paths.backup, version, "previous");
+    write_recovery_fixture(&paths.final_dir, version, "damaged");
+    fs::remove_file(paths.final_dir.join("valid")).unwrap();
+    runtime_transaction::store(&root, &transaction).unwrap();
+
+    recover_runtime_update_transaction_at(&root, &recovery_fixture_is_valid).unwrap();
+    let quarantine = root.join(format!(
+        ".runtime-quarantine-{version}-{}",
+        transaction.update_id
+    ));
+    assert_eq!(
+        fs::read_to_string(quarantine.join("payload.txt")).unwrap(),
+        "damaged"
+    );
+    assert_eq!(
+        fs::read_to_string(paths.final_dir.join("payload.txt")).unwrap(),
+        "previous"
+    );
+    assert!(runtime_transaction::load(&root).unwrap().is_none());
+    assert!(root.join(RUNTIME_CURRENT_POINTER).is_file());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn recovery_resumes_after_rollback_succeeds_but_journal_clear_fails() {
     let root = unique_test_root("runtime-rollback-journal-retained");
     fs::create_dir_all(&root).unwrap();
     let mut transaction = RuntimeTransaction::new(
@@ -1039,9 +1223,7 @@ async fn recovery_resumes_after_rollback_succeeds_but_journal_clear_fails() {
     write_recovery_fixture(&paths.candidate, &transaction.runtime_version, "candidate");
     runtime_transaction::store(&root, &transaction).unwrap();
 
-    recover_runtime_update_transaction_at(&root, &recovery_fixture_is_valid)
-        .await
-        .unwrap();
+    recover_runtime_update_transaction_at(&root, &recovery_fixture_is_valid).unwrap();
 
     assert_eq!(
         fs::read_to_string(paths.final_dir.join("payload.txt")).unwrap(),
@@ -1051,8 +1233,8 @@ async fn recovery_resumes_after_rollback_succeeds_but_journal_clear_fails() {
     let _ = fs::remove_dir_all(root);
 }
 
-#[tokio::test]
-async fn quarantined_transaction_remains_fail_closed_and_preserves_unowned_directory() {
+#[test]
+fn quarantined_transaction_remains_fail_closed_and_preserves_unowned_directory() {
     let root = unique_test_root("runtime-quarantine-preservation");
     fs::create_dir_all(&root).unwrap();
     let transaction = RuntimeTransaction::new(
@@ -1073,16 +1255,8 @@ async fn quarantined_transaction_remains_fail_closed_and_preserves_unowned_direc
     fs::write(paths.final_dir.join("sentinel.txt"), b"keep").unwrap();
     runtime_transaction::store(&root, &transaction).unwrap();
 
-    assert!(
-        recover_runtime_update_transaction_at(&root, &recovery_fixture_is_valid)
-            .await
-            .is_err()
-    );
-    assert!(
-        recover_runtime_update_transaction_at(&root, &recovery_fixture_is_valid)
-            .await
-            .is_err()
-    );
+    assert!(recover_runtime_update_transaction_at(&root, &recovery_fixture_is_valid).is_err());
+    assert!(recover_runtime_update_transaction_at(&root, &recovery_fixture_is_valid).is_err());
     assert_eq!(
         fs::read(paths.final_dir.join("sentinel.txt")).unwrap(),
         b"keep"
@@ -1203,6 +1377,24 @@ async fn corrupt_managed_runtime_is_cached_as_repair_condition() {
     let root = unique_test_root("runtime-cache-corrupt");
     fs::create_dir_all(&root).unwrap();
     let runtime_dir = write_phase4_signed_runtime_fixture(&root);
+    let path = runtime_dir.join("runtime-manifest.json");
+    let original = fs::read(&path).unwrap();
+    let mut changed = original.clone();
+    changed.push(b' ');
+    fs::write(&path, changed).unwrap();
+    reset_runtime_hash_counters_for_root(&root);
+    let error =
+        discover_managed_runtime_at_with_verifier(&root, true, verify_phase4_fixture_signature)
+            .unwrap_err();
+    assert!(error.contains("integrity validation"));
+    let counts = runtime_hash_counters_for_root(&root);
+    assert_eq!(counts.manifest_invocations, 1);
+    assert_eq!(
+        counts.tool_invocations, 0,
+        "hashes must follow signed manifest verification"
+    );
+    fs::write(path, original).unwrap();
+
     fs::write(runtime_dir.join("yt-dlp.exe"), b"corrupt").unwrap();
     let cache = RuntimeCache::new();
     reset_runtime_hash_counters_for_root(&root);
@@ -1254,7 +1446,14 @@ async fn verified_snapshot_allows_optional_deno_to_resolve_as_absent() {
         runtime_dir: Some(root.clone()),
         runtime_version: Some("2026.09.08".into()),
         source: "managed".into(),
-        tools: HashMap::from([("yt-dlp".into(), VerifiedRuntimeTool { path, file })]),
+        tools: HashMap::from([(
+            "yt-dlp".into(),
+            VerifiedRuntimeTool {
+                path,
+                version: "test".into(),
+                _file: file,
+            },
+        )]),
     };
     let cache = RuntimeCache::new();
     drop(
@@ -1303,13 +1502,15 @@ fn bundled_snapshot_verifies_pinned_sidecars_once() {
     });
     reset_runtime_hash_counters_for_root(&root);
 
-    let snapshot = build_verified_bundled_snapshot_from_lock_at(
-        Some(&root),
-        &serde_json::to_string(&lock).unwrap(),
-        &CancellationToken::new(),
-    )
-    .unwrap()
-    .unwrap();
+    let lock = serde_json::to_string(&lock).unwrap();
+    let check = |token: &CancellationToken| {
+        build_verified_bundled_snapshot_from_lock_at(Some(&root), &lock, token)
+    };
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    assert!(check(&cancelled).unwrap_err().contains("cancelled"));
+    assert_eq!(runtime_hash_counters_for_root(&root).tool_invocations, 0);
+    let snapshot = check(&CancellationToken::new()).unwrap().unwrap();
     assert_eq!(snapshot.source, "bundled");
     assert_eq!(snapshot.runtime_version, None);
     assert_eq!(snapshot.tools.len(), REQUIRED_TOOLS.len());
@@ -1323,7 +1524,38 @@ fn bundled_snapshot_verifies_pinned_sidecars_once() {
     );
 
     drop(snapshot);
+    let changed = root.join(tool_exe_name("ffprobe"));
+    fs::write(&changed, b"unexpected content").unwrap();
+    assert!(check(&CancellationToken::new())
+        .unwrap_err()
+        .contains("integrity"));
+    // The failed group must release every lease, including successful peers.
     fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "Requires all four pinned sidecars in the Cargo profile directory"]
+fn verify_real_bundled_runtime() {
+    let test = std::env::current_exe().unwrap();
+    let root = test.parent().unwrap().parent().unwrap();
+    let started = std::time::Instant::now();
+    let snapshot =
+        verified::build_verified_bundled_snapshot_at(Some(root), &CancellationToken::new())
+            .unwrap()
+            .expect("pinned sidecars must be staged by the build");
+    let elapsed = started.elapsed();
+    let mut bytes = 0;
+    for spec in REQUIRED_TOOLS {
+        let tool = &snapshot.tools[spec.name];
+        assert_eq!(tool.path, root.join(tool_exe_name(spec.name)));
+        bytes += tool._file.metadata().unwrap().len();
+    }
+    assert_eq!(snapshot.tools.len(), REQUIRED_TOOLS.len());
+    println!(
+        "Verified {bytes} bundled bytes in {} us",
+        elapsed.as_micros()
+    );
 }
 
 #[test]
@@ -1344,9 +1576,16 @@ async fn cached_runtime_tool_lease_pins_verified_file_identity() {
             .await
             .unwrap()
             .unwrap();
-    let lease = resolve_tool_lease_from_cache("yt-dlp", &cache, false)
-        .unwrap()
-        .unwrap();
+    let leases: Vec<_> = REQUIRED_TOOLS
+        .iter()
+        .cycle()
+        .take(32)
+        .map(|tool| {
+            resolve_tool_lease_from_cache(tool.name, &cache, false)
+                .unwrap()
+                .unwrap()
+        })
+        .collect();
     drop(snapshot);
 
     let original = runtime_dir.join("yt-dlp.exe");
@@ -1361,7 +1600,7 @@ async fn cached_runtime_tool_lease_pins_verified_file_identity() {
             "a returned tool lease must keep cache mutation pending"
         );
         assert!(fs::rename(&original, &moved).is_err());
-        drop(lease);
+        drop(leases);
         tokio::time::timeout(Duration::from_secs(1), mutation)
             .await
             .expect("cache mutation should acquire after the tool lease is released")

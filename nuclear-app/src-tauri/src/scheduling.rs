@@ -1,68 +1,57 @@
-use crate::downloader;
+use crate::app_error::AppError;
+use crate::downloader::process::DownloadJob;
+use crate::downloader::{DownloadFailure, DownloadResult, Transfer};
 use crate::lifecycle::DownloadManager;
 use crate::models::OperationState;
 use crate::state::StateStore;
 use futures_util::FutureExt;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
+
 pub(crate) async fn run_registered_download<F, Fut>(
     store: &StateStore,
     manager: &DownloadManager,
     operation_id: &str,
-    job: downloader::process::DownloadJob,
+    job: &DownloadJob,
     run: F,
-) -> downloader::DownloadOutcome
+) -> DownloadResult<Transfer>
 where
-    F: FnOnce(downloader::process::DownloadJob) -> Fut,
-    Fut: Future<Output = downloader::DownloadOutcome>,
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = DownloadResult<Transfer>>,
 {
-    if job.is_cancelled() {
-        return downloader::DownloadOutcome::Cancelled;
-    }
-    let permit = tokio::select! {
+    let _permit = tokio::select! {
         biased;
-        _ = job.cancelled() => Ok(None),
-        permit = manager.acquire_download_slot() => permit.map(Some),
+        _ = job.cancelled() => return Err(DownloadFailure::Cancelled),
+        permit = manager.acquire_download_slot() => permit.map_err(|summary| {
+            DownloadFailure::Failed(AppError::new("download_scheduler_failed", summary))
+        })?,
     };
-    let _permit = match permit {
-        Ok(Some(permit)) if !job.is_cancelled() => permit,
-        Ok(_) => return downloader::DownloadOutcome::Cancelled,
-        Err(summary) => {
-            return downloader::DownloadOutcome::Failed {
-                code: "download_scheduler_failed".into(),
-                message: summary,
-                detail: String::new(),
-            }
-        }
-    };
-    let _deltas = match store
+    if job.is_cancelled() {
+        return Err(DownloadFailure::Cancelled);
+    }
+    if let Err(error) = store
         .set_operation_state(operation_id, OperationState::Running, None)
         .await
     {
-        Ok(deltas) => deltas,
-        Err(_)
-            if job.is_cancelled()
-                || store.operation_state(operation_id) == Some(OperationState::Cancelling) =>
+        return if job.is_cancelled()
+            || store.operation_state(operation_id) == Some(OperationState::Cancelling)
         {
-            return downloader::DownloadOutcome::Cancelled
-        }
-        Err(error) => {
-            return downloader::DownloadOutcome::Failed {
-                code: error.code,
-                message: error.summary,
-                detail: error.detail.unwrap_or_default(),
-            }
-        }
-    };
-    if job.is_cancelled() {
-        return downloader::DownloadOutcome::Cancelled;
+            Err(DownloadFailure::Cancelled)
+        } else {
+            Err(DownloadFailure::Failed(error))
+        };
     }
-    AssertUnwindSafe(run(job))
+    if job.is_cancelled() {
+        return Err(DownloadFailure::Cancelled);
+    }
+    // Catch both request construction and polling the transfer future.
+    AssertUnwindSafe(async { run().await })
         .catch_unwind()
         .await
-        .unwrap_or_else(|_| downloader::DownloadOutcome::Failed {
-            code: "download_task_failed".into(),
-            message: "The download worker stopped unexpectedly.".into(),
-            detail: String::new(),
+        .unwrap_or_else(|_| {
+            Err(DownloadFailure::Failed(AppError::new(
+                "download_task_failed",
+                "The download worker stopped unexpectedly.",
+            )))
         })
 }

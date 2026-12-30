@@ -7,6 +7,7 @@ async fn outputs_are_independent_and_survive_restart() {
     let open = || StateStore::open_at(root.join("queue.dpapi"), root.join("logs")).unwrap();
     let store = open();
     let (item, _) = add_item(&store, 0).await;
+    let middle = add_item(&store, 1).await.0.id;
     let ids = store
         .edit_outputs(std::slice::from_ref(&item.id), OutputEdit::Duplicate)
         .await
@@ -26,12 +27,69 @@ async fn outputs_are_independent_and_survive_restart() {
         .edit_outputs(&ids, OutputEdit::Folder(root.to_string_lossy().to_string()))
         .await
         .unwrap();
+    let trailing = add_item(&store, 2).await.0.id;
+    // Removing the middle row cannot reorder the updated copy or original.
+    store.remove_queue_items(&[middle]).await.unwrap();
     drop(store);
     let restored = open().snapshot().unwrap();
-    assert_eq!(restored.queue.len(), 2);
+    assert_eq!(restored.queue.len(), 3);
+    assert_eq!(restored.queue[2].id, trailing);
+    assert_eq!(restored.queue[0].id, item.id);
+    assert_eq!(restored.queue[1].id, ids[0]);
     assert_eq!(restored.queue[0].format, item.format);
     assert_eq!(restored.queue[1].format, "flac");
     assert_ne!(restored.queue[0].output_dir, restored.queue[1].output_dir);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn repeated_edits_skip_writes_and_mixed_edits_only_change_different_rows() {
+    let store = test_store();
+    let ids = [
+        add_item(&store, 1).await.0.id,
+        add_item(&store, 2).await.0.id,
+    ];
+    let before = store.snapshot().unwrap();
+    store.reset_save_attempts_for_test();
+    let same = store
+        .edit_outputs(&ids, OutputEdit::Format("mp4".into()))
+        .await
+        .unwrap();
+    assert_eq!(same, ids);
+    store
+        .update_queue_item(
+            &ids[0],
+            UpdateQueueItemInput {
+                quality: Some("720p".into()),
+                filename_override: Some(None),
+                cookie_config: Some(None),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(store.save_attempts_for_test(), 0);
+    assert_eq!(
+        store.snapshot().unwrap().latest_sequence,
+        before.latest_sequence
+    );
+
+    store
+        .edit_outputs(&ids[..1], OutputEdit::Format("mkv".into()))
+        .await
+        .unwrap();
+    let partial = store.snapshot().unwrap();
+    store.reset_save_attempts_for_test();
+    let selected = store
+        .edit_outputs(&ids, OutputEdit::Format("mkv".into()))
+        .await
+        .unwrap();
+    assert_eq!(selected, ids);
+    let after = store.snapshot().unwrap();
+    assert!(Arc::ptr_eq(&after.queue[0], &partial.queue[0]));
+    assert_eq!(after.queue[1].format, "mkv");
+    assert_eq!(after.latest_sequence, partial.latest_sequence + 1);
+    assert_eq!(store.save_attempts_for_test(), 1);
 }
 
 #[tokio::test]

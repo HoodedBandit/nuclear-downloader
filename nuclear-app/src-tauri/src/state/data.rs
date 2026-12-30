@@ -1,11 +1,12 @@
 use crate::app_error::AppError;
 use crate::journal::PersistentJournal;
+use crate::models::SharedRecord;
 use crate::models::{
-    OperationSnapshot, PendingAppUpdateRecovery, PersistenceHealth, PlaylistEntry, QueueItemRecord,
-    RuntimeReadiness, UrlInspection, APP_SCHEMA_VERSION,
+    MediaSelection, OperationSnapshot, PendingAppUpdateRecovery, PersistenceHealth, PlaylistEntry,
+    QueueItemRecord, RuntimeReadiness, UrlInspection, VideoInfo, APP_SCHEMA_VERSION,
 };
+use indexmap::IndexMap;
 use std::collections::{HashMap, VecDeque};
-use std::ops::{Deref, DerefMut};
 use std::sync::{Arc, Weak};
 
 pub(super) const MAX_RETAINED_INSPECTION_BYTES: usize = 16 * 1024 * 1024;
@@ -45,47 +46,12 @@ impl InspectionRetentionBudget {
 }
 
 #[derive(Clone)]
-pub(super) struct SharedRecord<T>(Arc<T>);
-
-impl<T> SharedRecord<T> {
-    fn new(value: T) -> Self {
-        Self(Arc::new(value))
-    }
-}
-
-impl<T: Clone> SharedRecord<T> {
-    pub(super) fn snapshot(&self) -> T {
-        self.0.as_ref().clone()
-    }
-}
-
-impl<T> Deref for SharedRecord<T> {
-    type Target = T;
-
-    fn deref(&self) -> &Self::Target {
-        self.0.as_ref()
-    }
-}
-
-impl<T: Clone> DerefMut for SharedRecord<T> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        Arc::make_mut(&mut self.0)
-    }
-}
-
-impl<T> From<T> for SharedRecord<T> {
-    fn from(value: T) -> Self {
-        Self::new(value)
-    }
-}
-
-#[derive(Clone)]
 pub(super) struct StateData {
     pub(super) sequence: u64,
-    pub(super) queue_order: Vec<String>,
-    pub(super) queue: HashMap<String, SharedRecord<QueueItemRecord>>,
-    pub(super) operation_order: Vec<String>,
-    pub(super) operations: HashMap<String, SharedRecord<OperationSnapshot>>,
+    // Snapshots and journal records use insertion order. Worker priority
+    // stays independent in the pending deques below.
+    pub(super) queue: IndexMap<String, SharedRecord<QueueItemRecord>>,
+    pub(super) operations: IndexMap<String, SharedRecord<OperationSnapshot>>,
     pub(super) pending_downloads: VecDeque<String>,
     pub(super) pending_preparations: VecDeque<String>,
     pub(super) runtime_readiness: RuntimeReadiness,
@@ -93,7 +59,6 @@ pub(super) struct StateData {
     pub(super) draining: bool,
     pub(super) maintenance_owner: Option<String>,
     pub(super) persistence_health: PersistenceHealth,
-    pub(super) persistence_dirty: bool,
     pub(super) pending_app_update: Option<PendingAppUpdateRecovery>,
 }
 
@@ -103,34 +68,36 @@ impl StateData {
             schema_version: APP_SCHEMA_VERSION,
             revision: self.sequence,
             queue: self
-                .queue_order
-                .iter()
-                .filter_map(|id| self.queue.get(id).map(SharedRecord::snapshot))
+                .queue
+                .values()
+                .cloned()
                 .map(|mut item| {
-                    if item.preparation == Some(crate::models::QueuePreparation::Pending) {
-                        if let Some(operation_id) = item.latest_operation_id.take() {
-                            if self.operations.get(&operation_id).is_some_and(|operation| {
+                    // Preparation links have a separate field on disk. Leave
+                    // ordinary downloads completely shared with live state.
+                    if item.preparation == Some(crate::models::QueuePreparation::Pending)
+                        && item
+                            .latest_operation_id
+                            .as_ref()
+                            .and_then(|id| self.operations.get(id))
+                            .is_some_and(|operation| {
                                 operation.kind == crate::models::OperationKind::Inspection
-                                    && operation.queue_item_id.as_deref() == Some(item.id.as_str())
-                            }) {
-                                item.preparation_operation_id = Some(operation_id);
-                            } else {
-                                item.latest_operation_id = Some(operation_id);
-                            }
-                        }
+                                    && operation.queue_item_id.as_ref() == Some(&item.id)
+                            })
+                    {
+                        item.preparation_operation_id = item.latest_operation_id.take();
                     }
                     item
                 })
                 .collect(),
             operations: self
-                .operation_order
-                .iter()
-                .filter_map(|id| {
-                    self.operations.get(id).map(|operation| {
-                        let mut operation = operation.snapshot();
+                .operations
+                .values()
+                .cloned()
+                .map(|mut operation| {
+                    if operation.inspection_result.is_some() {
                         operation.inspection_result = None;
-                        operation
-                    })
+                    }
+                    operation
                 })
                 .collect(),
             pending_app_update: self.pending_app_update.clone(),
@@ -138,57 +105,44 @@ impl StateData {
     }
 }
 
+// Keep the existing conservative fixed allowance for each nested video.
+// Measure the stored capacities, since cloning can discard spare capacity.
+const INSPECTION_BASE: usize = size_of::<UrlInspection>() + 2 * size_of::<usize>();
+
+fn selection_bytes(selection: &MediaSelection) -> usize {
+    selection
+        .entry_id
+        .capacity()
+        .saturating_add(selection.extractor_key.capacity())
+}
+
+fn estimate_video_allocation(video: &VideoInfo) -> usize {
+    [
+        video.id.capacity(),
+        video.title.capacity(),
+        video.channel.as_ref().map_or(0, String::capacity),
+        video.thumbnail.as_ref().map_or(0, String::capacity),
+        video.url.capacity(),
+        video.selection.as_ref().map_or(0, selection_bytes),
+        video
+            .available_qualities
+            .capacity()
+            .saturating_mul(size_of::<String>()),
+        video
+            .available_qualities
+            .iter()
+            .map(String::capacity)
+            .fold(0usize, usize::saturating_add),
+    ]
+    .into_iter()
+    .fold(INSPECTION_BASE, usize::saturating_add)
+}
+
 pub(crate) fn estimate_inspection_allocation(inspection: &UrlInspection) -> usize {
-    let fixed =
-        std::mem::size_of::<UrlInspection>().saturating_add(2 * std::mem::size_of::<usize>());
     match inspection {
-        UrlInspection::Video { video } => [
-            video.id.capacity(),
-            video.title.capacity(),
-            video.channel.as_ref().map_or(0, String::capacity),
-            video.thumbnail.as_ref().map_or(0, String::capacity),
-            video.url.capacity(),
-            video.selection.as_ref().map_or(0, |selection| {
-                selection
-                    .entry_id
-                    .capacity()
-                    .saturating_add(selection.extractor_key.capacity())
-            }),
-            video
-                .available_qualities
-                .capacity()
-                .saturating_mul(std::mem::size_of::<String>()),
-            video
-                .available_qualities
-                .iter()
-                .map(String::capacity)
-                .fold(0usize, usize::saturating_add),
-        ]
-        .into_iter()
-        .fold(fixed, usize::saturating_add),
+        UrlInspection::Video { video } => estimate_video_allocation(video),
         UrlInspection::Playlist { playlist } => {
-            let entry_heap = playlist.entries.iter().fold(0usize, |total, entry| {
-                [
-                    entry.id.capacity(),
-                    entry.title.as_ref().map_or(0, String::capacity),
-                    entry.url.capacity(),
-                    entry.thumbnail.as_ref().map_or(0, String::capacity),
-                    entry.selection.as_ref().map_or(0, |selection| {
-                        selection
-                            .entry_id
-                            .capacity()
-                            .saturating_add(selection.extractor_key.capacity())
-                    }),
-                    entry.video.as_ref().map_or(0, |video| {
-                        estimate_inspection_allocation(&UrlInspection::Video {
-                            video: video.as_ref().clone(),
-                        })
-                    }),
-                ]
-                .into_iter()
-                .fold(total, usize::saturating_add)
-            });
-            [
+            let base = [
                 playlist.title.capacity(),
                 playlist.channel.as_ref().map_or(0, String::capacity),
                 playlist
@@ -198,11 +152,22 @@ pub(crate) fn estimate_inspection_allocation(inspection: &UrlInspection) -> usiz
                 playlist
                     .entries
                     .capacity()
-                    .saturating_mul(std::mem::size_of::<PlaylistEntry>()),
-                entry_heap,
+                    .saturating_mul(size_of::<PlaylistEntry>()),
             ]
             .into_iter()
-            .fold(fixed, usize::saturating_add)
+            .fold(INSPECTION_BASE, usize::saturating_add);
+            playlist.entries.iter().fold(base, |total, entry| {
+                [
+                    entry.id.capacity(),
+                    entry.title.as_ref().map_or(0, String::capacity),
+                    entry.url.capacity(),
+                    entry.thumbnail.as_ref().map_or(0, String::capacity),
+                    entry.selection.as_ref().map_or(0, selection_bytes),
+                    entry.video.as_deref().map_or(0, estimate_video_allocation),
+                ]
+                .into_iter()
+                .fold(total, usize::saturating_add)
+            })
         }
     }
 }

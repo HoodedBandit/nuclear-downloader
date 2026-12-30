@@ -123,16 +123,24 @@ export class PulseController {
       document.querySelector('[aria-modal=true]')
     )
       return;
+    if (e.ctrlKey && e.key.toLowerCase() === 'f') {
+      if (
+        e.target instanceof HTMLElement &&
+        e.target.closest('input,select,textarea,[contenteditable]') &&
+        e.target.id !== 'video-url'
+      )
+        return;
+      e.preventDefault();
+      if (this.deps.searchState.open) this.deps.searchInput?.focus();
+      else void this.deps.toggleSearch();
+      return;
+    }
     if (
       e.target instanceof HTMLElement &&
       e.target.closest('input,select,textarea,[contenteditable]')
     )
       return;
-    if (e.ctrlKey && e.key.toLowerCase() === 'f') {
-      e.preventDefault();
-      if (this.deps.searchState.open) this.deps.searchInput?.focus();
-      else void this.deps.toggleSearch();
-    } else if (e.ctrlKey && e.key.toLowerCase() === 'a') {
+    if (e.ctrlKey && e.key.toLowerCase() === 'a') {
       e.preventDefault();
       this.deps.selectVisible();
     } else if (!e.ctrlKey && e.key === 'n') {

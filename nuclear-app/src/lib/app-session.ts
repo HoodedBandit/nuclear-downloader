@@ -110,23 +110,21 @@ export class AppSessionController {
       this.connectionError(error);
     }
     if (!this.isActive) return;
-    await this.installOptional('download-progress', (payload) =>
-      this.options.queue.applyProgress(payload)
-    );
-    if (!this.isActive) return;
-    await this.installOptional('update-install-progress', (payload) =>
-      workflows.appUpdate.applyProgress(payload)
-    );
-    if (!this.isActive) return;
-    await this.installOptional('downloader-runtime-update-progress', (payload) =>
-      workflows.runtime.applyProgress(payload)
-    );
-    if (!this.isActive) return;
     this.updateListenerReadiness();
+    performance.mark('nd:connected');
     await Promise.all([
-      workflows.appUpdate.initializeAppVersion(),
+      this.installOptional('download-progress', (payload) =>
+        this.options.queue.applyProgress(payload)
+      ),
+      this.installOptional('update-install-progress', (payload) =>
+        workflows.appUpdate.applyProgress(payload)
+      ),
+      this.installOptional('downloader-runtime-update-progress', (payload) =>
+        workflows.runtime.applyProgress(payload)
+      ),
       workflows.runtime.initialize(),
       workflows.initializeOutputDirectory(),
+      workflows.appUpdate.initializeAppVersion(),
       workflows.appUpdate.initializeUpdateCheck()
     ]);
   }
@@ -167,6 +165,7 @@ export class AppSessionController {
     } catch (error) {
       if (!this.isActive) return;
       this.state.optionalListenerFailures += 1;
+      this.updateListenerReadiness();
       this.reportStartupIssue(event, error);
     }
   }
@@ -192,7 +191,7 @@ export class AppSessionController {
     this.state.synchronized = true;
     this.connectionFailure = null;
     this.options.errors.resolve('backend');
-    this.updateListenerReadiness();
+    if (this.state.criticalSubscribed) this.updateListenerReadiness();
     if (snapshot.persistenceHealth.degraded) {
       this.persistenceFailure ??= this.options.errors.begin('persistence', 'Saving queue history');
       this.state.persistenceHealthError = this.persistenceFailure.fail(

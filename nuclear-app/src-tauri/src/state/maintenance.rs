@@ -1,18 +1,19 @@
-use super::reducers::{canonical_app_version, next_delta, next_operation_delta};
+use super::reducers::{canonical_app_version, next_delta, next_operation_delta, queue_operation};
 use super::StateStore;
 use crate::app_error::AppError;
 use crate::journal::now_ms;
 use crate::models::{
     OperationKind, OperationSnapshot, OperationState, PendingAppUpdateRecovery, StateDelta,
-    StateDeltaValue, APP_SCHEMA_VERSION,
+    StateDeltaValue,
 };
+use crate::outbox::DeltaBatch;
 
 impl StateStore {
     pub(crate) async fn begin_maintenance_operation_with_id(
         &self,
         kind: OperationKind,
         operation_id: String,
-    ) -> Result<(OperationSnapshot, Vec<StateDelta>), AppError> {
+    ) -> Result<(OperationSnapshot, DeltaBatch), AppError> {
         if !matches!(
             kind,
             OperationKind::AppUpdate | OperationKind::RuntimeUpdate
@@ -45,31 +46,8 @@ impl StateStore {
             ));
         }
         state.maintenance_active = true;
-        let operation = OperationSnapshot {
-            schema_version: APP_SCHEMA_VERSION,
-            id: operation_id.clone(),
-            queue_item_id: None,
-            kind,
-            state: OperationState::Queued,
-            progress: 0.0,
-            phase: None,
-            sequence: 0,
-            created_at_ms: now,
-            updated_at_ms: now,
-            finished_at_ms: None,
-            error: None,
-            inspection_result: None,
-            published_output: None,
-            intended_terminal_outcome: None,
-            playlist_admission: None,
-            correlation_id: uuid::Uuid::new_v4().to_string(),
-        };
-        state.operation_order.push(operation_id.clone());
-        state
-            .operations
-            .insert(operation_id, operation.clone().into());
-        state.maintenance_owner = Some(operation.id.clone());
-        let operation_delta = next_operation_delta(&mut state, operation.clone());
+        state.maintenance_owner = Some(operation_id.clone());
+        let operation = queue_operation(&mut state, &mut deltas, operation_id, kind, None, now);
         let maintenance_delta = next_delta(
             &mut state,
             StateDeltaValue::MaintenanceChanged {
@@ -77,23 +55,24 @@ impl StateStore {
                 draining: false,
             },
         );
-        deltas.extend([operation_delta, maintenance_delta]);
-        self.commit_candidate(state, mutation, retention_now, deltas.clone())
+        deltas.push(maintenance_delta);
+        let deltas = self
+            .commit_candidate(state, mutation, retention_now, deltas)
             .await?;
-        Ok((operation, deltas))
+        Ok((operation.as_ref().clone(), deltas))
     }
 
     pub async fn prepare_app_update_handoff(
         &self,
         operation_id: &str,
         expected_version: &str,
-    ) -> Result<Vec<StateDelta>, AppError> {
+    ) -> Result<DeltaBatch, AppError> {
         let expected_version = canonical_app_version(expected_version)?;
         let mutation = self.inner.mutation_gate.clone().lock_owned().await;
         if let Some(pending) = &self.lock()?.pending_app_update {
             if pending.operation_id == operation_id && pending.expected_version == expected_version
             {
-                return Ok(Vec::new());
+                return Ok(DeltaBatch::default());
             }
             return Err(AppError::busy(
                 "Another application update handoff is already pending.",
@@ -121,26 +100,24 @@ impl StateStore {
         operation.phase = Some("installing".to_string());
         operation.updated_at_ms = now;
         operation.error = None;
-        let operation = operation.snapshot();
         state.pending_app_update = Some(PendingAppUpdateRecovery {
             operation_id: operation_id.to_string(),
             expected_version,
             prepared_at_ms: now,
         });
-        deltas.push(next_operation_delta(&mut state, operation));
-        self.commit_candidate(state, mutation, retention_now, deltas.clone())
-            .await?;
-        Ok(deltas)
+        deltas.push(next_operation_delta(&mut state.sequence, operation));
+        self.commit_candidate(state, mutation, retention_now, deltas)
+            .await
     }
 
     pub async fn reconcile_pending_app_update(
         &self,
         current_version: &str,
-    ) -> Result<Vec<StateDelta>, AppError> {
+    ) -> Result<DeltaBatch, AppError> {
         let current_version = canonical_app_version(current_version)?;
         let mutation = self.inner.mutation_gate.clone().lock_owned().await;
         if self.lock()?.pending_app_update.is_none() {
-            return Ok(Vec::new());
+            return Ok(DeltaBatch::default());
         }
         let (mut state, mut deltas, retention_now) = self.durable_candidate()?;
         let pending = state
@@ -179,12 +156,10 @@ impl StateStore {
         operation.phase = None;
         operation.updated_at_ms = now;
         operation.finished_at_ms = Some(now);
-        let operation = operation.snapshot();
         state.pending_app_update = None;
-        deltas.push(next_operation_delta(&mut state, operation));
-        self.commit_candidate(state, mutation, retention_now, deltas.clone())
-            .await?;
-        Ok(deltas)
+        deltas.push(next_operation_delta(&mut state.sequence, operation));
+        self.commit_candidate(state, mutation, retention_now, deltas)
+            .await
     }
 
     pub async fn set_maintenance(
@@ -212,6 +187,7 @@ impl StateStore {
             .enqueue(vec![delta.clone()], latest_sequence);
         if !active && !draining {
             self.inner.pending_notify.notify_waiters();
+            self.inner.preparation_notify.notify_waiters();
         }
         Ok(delta)
     }

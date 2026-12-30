@@ -46,6 +46,7 @@ type SetupOverrides = Omit<Partial<InspectionWorkflowDependencies>, 'queue'> & {
 function setup(overrides: SetupOverrides = {}) {
   const state = createInspectionState();
   const settings: InspectionSettings = {
+    inspectionPhase: 'ready',
     canStartDownloads: true,
     startupState: 'ready',
     runtimeCanDownload: true,
@@ -156,6 +157,7 @@ describe('InspectionWorkflow', () => {
     expect(context.state.urlError).toBe('URL already in queue');
 
     context.settings.canStartDownloads = false;
+    context.settings.inspectionPhase = 'blocked';
     context.settings.startupState = 'error';
     await context.workflow.addToQueue();
     expect(context.state.urlError).toBe(
@@ -529,20 +531,58 @@ describe('InspectionWorkflow', () => {
 });
 
 it('waits for the selected folder before admitting an inspected link', async () => {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const context = setup({ waitForFolder: () => gate });
+  const context = setup();
+  context.settings.canStartDownloads = false;
   context.state.urlInput = 'https://example.com/video';
   const admission = context.workflow.addToQueue();
   await vi.waitFor(() => expect(context.waitForOperation).toHaveBeenCalled());
   expect(context.invoke).toHaveBeenCalledTimes(1);
   context.settings.outputDir = 'D:\\New';
-  release();
+  context.settings.canStartDownloads = true;
+  context.workflow.readinessChanged();
   await admission;
   expect(context.invoke).toHaveBeenLastCalledWith(
     'add_inspection_result_to_queue',
     expect.objectContaining({ input: expect.objectContaining({ outputDir: 'D:\\New' }) })
   );
+});
+
+it.each(['ready', 'cancel'])(
+  'keeps successful metadata while the destination is unavailable: %s',
+  async (action) => {
+    const c = setup();
+    c.settings.inspectionPhase = 'ready';
+    c.settings.canStartDownloads = false;
+    c.state.urlInput = 'https://example.com/video';
+    const adding = c.workflow.addToQueue();
+    await vi.waitFor(() => expect(c.state.waitingFor).toBe('folder'));
+    expect(c.invoke).toHaveBeenCalledTimes(1);
+    if (action === 'cancel') await c.workflow.cancelInspection();
+    c.settings.canStartDownloads = true;
+    c.settings.outputDir = 'D:/chosen';
+    c.workflow.readinessChanged();
+    await adding;
+    expect(c.invoke.mock.calls.map(([name]) => name)).toEqual([
+      'begin_inspection',
+      action === 'ready' ? 'add_inspection_result_to_queue' : 'dismiss_operation'
+    ]);
+    if (action === 'ready')
+      expect(c.invoke.mock.calls[1][1]).toMatchObject({ input: { outputDir: 'D:/chosen' } });
+    expect(c.state.waitingFor).toBeNull();
+  }
+);
+
+it('checks restored queue identities before replaying an early link', async () => {
+  const items: { url: string }[] = [];
+  const c = setup({ queue: { getItems: () => items as never } });
+  c.settings.inspectionPhase = 'starting';
+  c.settings.canStartDownloads = false;
+  c.state.urlInput = 'https://example.com/video';
+  const pending = c.workflow.addToQueue();
+  items.push({ url: c.state.urlInput });
+  c.settings.inspectionPhase = 'ready';
+  c.workflow.readinessChanged();
+  await pending;
+  expect(c.invoke).not.toHaveBeenCalled();
+  expect(c.state.urlError).toBe('URL already in queue');
 });

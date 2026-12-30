@@ -111,9 +111,6 @@ export class SettingsDiagnosticsWorkflow {
   private folderRevision = 0;
   private changing: Promise<void> | null = null;
 
-  async waitForFolder(): Promise<void> {
-    while (this.changing) await this.changing;
-  }
   constructor(
     readonly state: SettingsDiagnosticsState,
     private readonly options: SettingsDiagnosticsWorkflowOptions
@@ -213,12 +210,12 @@ export class SettingsDiagnosticsWorkflow {
     const { commands, ui, errors, startup } = this.options;
     if (!commands.isActive() || this.state.outputDirChanging) return;
     this.state.outputDirChanging = true;
-    this.state.outputDirError = null;
     const attempt = errors.begin('folder', 'Changing the download folder');
     try {
       const dir = pickFirstPath(await ui.dialogs.open({ directory: true }));
       if (!commands.isActive() || !dir) return;
       this.folderRevision += 1;
+      this.state.outputDirError = null;
       const result =
         scope === 'new'
           ? { outputDir: await commands.invoke('validate_output_directory', { path: dir }) }

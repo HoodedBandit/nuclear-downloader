@@ -1,12 +1,8 @@
-use super::inspection::{bounded_inspection, execute_inspection, finalize_inspection_result};
+use super::inspection::{finalize_inspection_result, run_inspection};
 use crate::app_error::AppError;
-use crate::downloader;
-use crate::downloader::process::DownloadJob;
 use crate::lifecycle::{DownloadManager, TrackedTaskKind};
-use crate::models::{BeginInspectionInput, OperationKind, OperationState, UrlInspection};
+use crate::models::{BeginInspectionInput, OperationKind, OperationState};
 use crate::state::StateStore;
-use futures_util::FutureExt;
-use std::panic::AssertUnwindSafe;
 
 // One lifecycle-owned worker consumes the bounded durable preparation queue.
 // It shares the ordinary inspection permit, so playlist preparation cannot
@@ -47,12 +43,12 @@ pub(crate) fn spawn_preparation_worker(
             let result = match registered {
                 Ok(job) => {
                     let input = BeginInspectionInput {
-                        url: work.queue_item.source_url,
-                        cookie_config: work.queue_item.cookie_config,
-                        compat_config_path: work.queue_item.compat_config_path,
-                        selection: work.queue_item.selection,
+                        url: work.queue_item.source_url.clone(),
+                        cookie_config: work.queue_item.cookie_config.clone(),
+                        compat_config_path: work.queue_item.compat_config_path.clone(),
+                        selection: work.queue_item.selection.clone(),
                     };
-                    prepare(&store, &manager, &work.operation_id, input, &job).await
+                    run_inspection(&store, &manager, &work.operation_id, &input, &job).await
                 }
                 Err(error) => Err(error),
             };
@@ -68,31 +64,6 @@ pub(crate) fn spawn_preparation_worker(
             manager.finish(&work.operation_id).await;
         }
     })
-}
-
-async fn prepare(
-    store: &StateStore,
-    manager: &DownloadManager,
-    operation_id: &str,
-    input: BeginInspectionInput,
-    job: &DownloadJob,
-) -> Result<Option<UrlInspection>, AppError> {
-    match AssertUnwindSafe(bounded_inspection(
-        job,
-        execute_inspection(store, manager, operation_id, input, job),
-        downloader::inspection::INSPECTION_TIMEOUT,
-    ))
-    .catch_unwind()
-    .await
-    {
-        Ok(result) => result,
-        Err(_) => {
-            job.terminate_processes();
-            Err(AppError::internal(
-                "The inspection worker stopped unexpectedly.",
-            ))
-        }
-    }
 }
 
 // Used by cancellation and shutdown for work that has not been claimed. A
@@ -126,15 +97,21 @@ pub(crate) async fn finalize_pending_cancellations(
     let deltas = store
         .finalize_pending_batch(ids, OperationState::Cancelled, None)
         .await?;
-    for delta in deltas {
-        let crate::models::StateDeltaValue::OperationUpserted(operation) = delta.delta else {
+    // The outbox already published the entire terminal batch. When the
+    // desktop refreshes from that snapshot, replaying up to 1,000 legacy
+    // events would make the renderer process the same changes twice.
+    if deltas.len() >= crate::notifications::SNAPSHOT_THRESHOLD_DELTAS {
+        return Ok(());
+    }
+    for delta in deltas.iter() {
+        let crate::models::StateDeltaValue::OperationUpserted(operation) = &delta.delta else {
             continue;
         };
         if operation.kind != OperationKind::Download || !operation.state.is_terminal() {
             continue;
         }
         publish_progress(&crate::models::DownloadProgress {
-            download_id: operation.id,
+            download_id: operation.id.clone(),
             status: if operation.state == OperationState::Cancelled {
                 "cancelled"
             } else {
@@ -149,7 +126,10 @@ pub(crate) async fn finalize_pending_cancellations(
             eta: None,
             error: operation.error.as_ref().map(|error| error.summary.clone()),
             error_code: operation.error.as_ref().map(|error| error.code.clone()),
-            error_detail: operation.error.and_then(|error| error.detail),
+            error_detail: operation
+                .error
+                .as_ref()
+                .and_then(|error| error.detail.clone()),
             filename: None,
         });
     }

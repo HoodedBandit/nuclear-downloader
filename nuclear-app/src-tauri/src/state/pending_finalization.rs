@@ -1,10 +1,10 @@
-use super::reducers::{apply_operation_transition, next_delta};
+use super::reducers::{prune_live_operations, set_persistence_error};
+use super::transition::Transition;
 use super::StateStore;
 use crate::app_error::AppError;
 use crate::journal::now_ms;
-use crate::models::{
-    IntendedTerminalOutcome, OperationState, PersistenceHealth, StateDelta, StateDeltaValue,
-};
+use crate::models::{IntendedTerminalOutcome, OperationState, StateDelta};
+use crate::outbox::DeltaBatch;
 use futures_util::FutureExt;
 use std::collections::HashSet;
 use std::panic::AssertUnwindSafe;
@@ -15,56 +15,45 @@ impl StateStore {
         ids: &[String],
         operation_state: OperationState,
         error: Option<AppError>,
-    ) -> Result<Vec<StateDelta>, AppError> {
+    ) -> Result<DeltaBatch, AppError> {
         validate_terminal_state(operation_state)?;
         let mutation = self.inner.mutation_gate.clone().lock_owned().await;
         let (mut candidate, mut deltas, retention_now) = self.durable_candidate()?;
         let transition_ids = collect_transition_ids(&candidate, ids)?;
         if transition_ids.is_empty() {
-            return Ok(Vec::new());
+            return Ok(DeltaBatch::default());
         }
         apply_batch_outcome(
             &mut candidate,
             &mut deltas,
             &transition_ids,
             operation_state,
-            error.clone(),
+            error.as_ref(),
         )?;
+        // A drain can finish entirely in this batch. Apply the same retention
+        // as the saved journal now instead of waiting for another operation
+        // to finish and trigger a second renderer refresh.
+        deltas.extend(prune_live_operations(&mut candidate, retention_now));
         let candidate_sequence = candidate.sequence;
         let store = self.clone();
         let finalizer = tokio::spawn(async move {
             let _mutation = mutation;
-            let result = AssertUnwindSafe(async {
-                #[cfg(test)]
-                store.pause_commit_for_test().await;
-                match store
-                    .persist_candidate_with_retry(&candidate, retention_now)
-                    .await
-                {
-                    Ok(()) => publish_candidate(&store, candidate, deltas),
-                    Err(save_error) => store.install_degraded_pending_batch(
-                        &transition_ids,
-                        operation_state,
-                        error.clone(),
-                        candidate_sequence,
-                        &save_error,
-                    ),
-                }
-            })
-            .catch_unwind()
-            .await;
-            result.unwrap_or_else(|_| {
-                store.install_degraded_pending_batch(
-                    &transition_ids,
-                    operation_state,
-                    error,
-                    candidate_sequence,
-                    &AppError::new(
-                        "state_finalizer_failed",
-                        "The pending batch finalizer stopped unexpectedly.",
-                    ),
-                )
-            })
+            let commit = store.commit_terminal(candidate, retention_now, deltas, None);
+            let cause = match AssertUnwindSafe(commit).catch_unwind().await {
+                Ok(Ok(deltas)) => return Ok(deltas),
+                Ok(Err(error)) => error,
+                Err(_) => AppError::new(
+                    "state_finalizer_failed",
+                    "The pending batch finalizer stopped unexpectedly.",
+                ),
+            };
+            store.install_degraded_pending_batch(
+                &transition_ids,
+                operation_state,
+                error.as_ref(),
+                candidate_sequence,
+                &cause,
+            )
         });
         finalizer.await.map_err(|error| {
             AppError::new(
@@ -80,10 +69,10 @@ impl StateStore {
         &self,
         ids: &[String],
         intended_state: OperationState,
-        intended_error: Option<AppError>,
+        intended_error: Option<&AppError>,
         candidate_sequence: u64,
         cause: &AppError,
-    ) -> Result<Vec<StateDelta>, AppError> {
+    ) -> Result<DeltaBatch, AppError> {
         let mut fallback = self.lock()?.clone();
         fallback.sequence = fallback.sequence.max(candidate_sequence);
         let degraded_error = AppError::new(
@@ -93,13 +82,13 @@ impl StateStore {
         .retryable(true)
         .with_detail(cause.summary.clone());
         for id in ids {
-            fallback
+            let operation = fallback
                 .operations
                 .get_mut(id)
-                .ok_or_else(|| AppError::not_found("operation"))?
-                .intended_terminal_outcome = Some(Box::new(IntendedTerminalOutcome {
+                .ok_or_else(|| AppError::not_found("operation"))?;
+            operation.intended_terminal_outcome = Some(Box::new(IntendedTerminalOutcome {
                 state: intended_state,
-                error: intended_error.clone(),
+                error: intended_error.cloned(),
             }));
         }
         let mut deltas = Vec::with_capacity(ids.len() * 2 + 1);
@@ -108,19 +97,10 @@ impl StateStore {
             &mut deltas,
             ids,
             OperationState::Failed,
-            Some(degraded_error.clone()),
+            Some(&degraded_error),
         )?;
-        fallback.persistence_dirty = true;
-        fallback.persistence_health = PersistenceHealth {
-            degraded: true,
-            error: Some(degraded_error),
-        };
-        let health = fallback.persistence_health.clone();
-        deltas.push(next_delta(
-            &mut fallback,
-            StateDeltaValue::PersistenceHealthChanged(health),
-        ));
-        publish_candidate(self, fallback, deltas)
+        deltas.push(set_persistence_error(&mut fallback, Some(degraded_error)));
+        self.publish_terminal(fallback, deltas, None)
     }
 }
 
@@ -138,6 +118,16 @@ fn collect_transition_ids(
     state: &super::data::StateData,
     ids: &[String],
 ) -> Result<Vec<String>, AppError> {
+    // A prior finalizer may already have saved the batch. A terminal
+    // operation can then leave history before its registration is released.
+    // Only that outstanding registration permits replay of a missing ID.
+    let pending = std::cell::LazyCell::new(|| {
+        state
+            .pending_downloads
+            .iter()
+            .chain(&state.pending_preparations)
+            .collect::<HashSet<_>>()
+    });
     let mut unique = HashSet::with_capacity(ids.len());
     let mut transitions = Vec::with_capacity(ids.len());
     for id in ids {
@@ -146,10 +136,12 @@ fn collect_transition_ids(
                 "A pending operation was requested more than once.",
             ));
         }
-        let operation = state
-            .operations
-            .get(id)
-            .ok_or_else(|| AppError::not_found("operation"))?;
+        let Some(operation) = state.operations.get(id) else {
+            if pending.contains(id) {
+                continue;
+            }
+            return Err(AppError::not_found("operation"));
+        };
         if operation.state.is_terminal() {
             continue;
         }
@@ -169,31 +161,12 @@ fn apply_batch_outcome(
     deltas: &mut Vec<StateDelta>,
     ids: &[String],
     outcome: OperationState,
-    error: Option<AppError>,
+    error: Option<&AppError>,
 ) -> Result<(), AppError> {
     let now = now_ms();
+    deltas.reserve(ids.len() * 2);
     for id in ids {
-        deltas.extend(apply_operation_transition(
-            state,
-            id,
-            outcome,
-            error.clone(),
-            None,
-            None,
-            now,
-        )?);
+        Transition::new(outcome, error.cloned()).apply(state, deltas, id, now)?;
     }
     Ok(())
-}
-
-fn publish_candidate(
-    store: &StateStore,
-    candidate: super::data::StateData,
-    deltas: Vec<StateDelta>,
-) -> Result<Vec<StateDelta>, AppError> {
-    let latest_sequence = candidate.sequence;
-    store.install_candidate(candidate)?;
-    store.inner.outbox.enqueue(deltas.clone(), latest_sequence);
-    store.inner.operation_notify.notify_waiters();
-    Ok(deltas)
 }

@@ -39,27 +39,23 @@ async fn five_progress_producers_publish_one_contiguous_authoritative_stream() {
         producers.push(tokio::spawn(async move {
             for round in 1..=20 {
                 producer_barrier.wait().await;
-                producer_store
-                    .apply_download_progress(
-                        &operation.operation_id,
-                        &DownloadProgress {
-                            download_id: operation.operation_id.clone(),
-                            status: "downloading".into(),
-                            progress: f64::from(round),
-                            phase: Some("download".into()),
-                            download_progress: Some(f64::from(round)),
-                            conversion_progress: None,
-                            speed: None,
-                            eta: None,
-                            error: None,
-                            error_code: None,
-                            error_detail: None,
-                            filename: None,
-                        },
-                    )
+                assert!(producer_store
+                    .apply_download_progress(&DownloadProgress {
+                        download_id: operation.operation_id.clone(),
+                        status: "downloading".into(),
+                        progress: f64::from(round),
+                        phase: Some("download".into()),
+                        download_progress: Some(f64::from(round)),
+                        conversion_progress: None,
+                        speed: None,
+                        eta: None,
+                        error: None,
+                        error_code: None,
+                        error_detail: None,
+                        filename: None,
+                    },)
                     .await
-                    .unwrap()
-                    .unwrap();
+                    .unwrap());
                 producer_barrier.wait().await;
             }
         }));
@@ -72,7 +68,8 @@ async fn five_progress_producers_publish_one_contiguous_authoritative_stream() {
     .await
     .unwrap();
     let mut observed_sequence = initial_sequence;
-    let mut delta_count = 0;
+    let mut reports = std::collections::HashMap::new();
+    let mut started = std::collections::HashSet::new();
     while let Some(publication) = reader.try_recv() {
         let outbox::StatePublication::Deltas(deltas) = publication else {
             panic!("The controlled workload fits within the outbox budget.");
@@ -80,10 +77,23 @@ async fn five_progress_producers_publish_one_contiguous_authoritative_stream() {
         for delta in deltas.iter() {
             observed_sequence += 1;
             assert_eq!(delta.sequence, observed_sequence);
-            delta_count += 1;
+            match &delta.delta {
+                models::StateDeltaValue::OperationUpserted(op) => {
+                    let count = reports.entry(op.id.clone()).or_insert(0_u32);
+                    *count += 1;
+                    assert_eq!(op.progress, f64::from(*count));
+                }
+                models::StateDeltaValue::QueueItemUpserted(item) => {
+                    assert_eq!(item.state, models::QueueItemState::Running);
+                    assert!(started.insert(item.id.clone()), "duplicate running row");
+                }
+                _ => panic!("unexpected progress delta"),
+            }
         }
     }
-    assert_eq!(delta_count, 200);
+    assert_eq!(started.len(), 5);
+    assert_eq!(reports.len(), 5);
+    assert!(reports.values().all(|count| *count == 20));
     let snapshot = store.snapshot().unwrap();
     assert_eq!(snapshot.latest_sequence, observed_sequence);
     assert_eq!(
@@ -218,6 +228,47 @@ async fn panic_after_durable_inspection_before_publish_is_cleaned_up() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+#[tokio::test]
+async fn interrupted_inspection_rollback_still_releases_the_published_job() {
+    let (backend, root) =
+        crate::services::test_support::started_backend("inspection-rollback").await;
+    let store = &backend.state_store;
+    let manager = &backend.download_manager;
+    let (operation, _) = store
+        .begin_operation(OperationKind::Inspection, None)
+        .await
+        .unwrap();
+    let job = manager.register(&operation.id).await.unwrap();
+    let cleanup = crate::lifecycle_cleanup::InspectionAdmissionGuard::new(
+        store.clone(),
+        manager.clone(),
+        operation.id.clone(),
+    );
+    store.reset_save_attempts_for_test();
+    manager.begin_shutdown().await;
+    let pause = store.pause_next_journal_save_for_test();
+    let error = crate::app_error::AppError::internal("inspection worker rejected");
+    tokio::select! {
+        _ = pause.wait_entered() => {}
+        _ = cleanup.finalize(error) => panic!("cleanup returned before the save"),
+        _ = tokio::time::sleep(Duration::from_secs(5)) => panic!("cleanup did not start"),
+    }
+    pause.release();
+    manager
+        .wait_for_shutdown_tasks(Duration::from_secs(5))
+        .await
+        .unwrap();
+    assert!(job.is_cancelled());
+    assert!(manager.active_ids().await.is_empty());
+    assert_eq!(store.save_attempts_for_test(), 1);
+    assert_eq!(
+        store.operation_state(&operation.id),
+        Some(OperationState::Failed)
+    );
+    drop(backend);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 pub(crate) async fn coordinator() -> DownloadManager {
     let manager = DownloadManager::new(1, 1, 1);
     let shutdown = manager.shutdown_token();
@@ -292,6 +343,25 @@ async fn tracked_command_waits_for_startup_and_preserves_state_on_startup_failur
     assert_eq!(after_failure.runtime_readiness, initial.runtime_readiness);
     assert_eq!(after_failure.queue.len(), initial.queue.len());
     assert_eq!(after_failure.operations.len(), initial.operations.len());
+
+    // Export and clear must still work when startup itself is the problem.
+    let backend = crate::services::Backend::new(manager.clone(), store.clone());
+    let export = root.join("startup.jsonl");
+    let destination = export.clone();
+    store
+        .diagnostics()
+        .log("error", "startup", "test", "startup failed");
+    crate::services::commands::run_diagnostics(&backend, move |logs| logs.export_to(&destination))
+        .await
+        .unwrap();
+    crate::services::commands::run_diagnostics(&backend, crate::diagnostics::Diagnostics::clear)
+        .await
+        .unwrap();
+    assert!(std::fs::read_to_string(export)
+        .unwrap()
+        .contains("startup failed"));
+    assert!(!root.join("diagnostics/diagnostics.jsonl").exists());
+    drop(backend);
 
     manager.begin_shutdown().await;
     manager
@@ -374,12 +444,15 @@ async fn cancellation_after_dequeue_before_lookup_never_calls_the_process_factor
     let job = claim.registered_job(&operation_id).await.unwrap();
     drop(claim);
     let starts = AtomicUsize::new(0);
-    let outcome = run_registered_download(&store, &manager, &work.operation_id, job, |_| async {
+    let outcome = run_registered_download(&store, &manager, &work.operation_id, &job, || async {
         starts.fetch_add(1, Ordering::SeqCst);
-        downloader::DownloadOutcome::Completed { filename: None }
+        Ok(downloader::Transfer::Published("unexpected.mp4".into()))
     })
     .await;
-    assert_eq!(outcome, downloader::DownloadOutcome::Cancelled);
+    assert!(matches!(
+        outcome,
+        Err(downloader::DownloadFailure::Cancelled)
+    ));
     assert_eq!(starts.load(Ordering::SeqCst), 0);
     store
         .finalize_download(&operation_id, state::DownloadTerminalOutcome::Cancelled)

@@ -9,13 +9,16 @@ mod playlist;
 mod preparation;
 mod queue;
 mod queue_destination;
-pub(crate) use outputs::OutputEdit;
 mod reducers;
+mod transition;
+
+pub(crate) use outputs::OutputEdit;
+pub(crate) use queue::QueueRemoval;
 
 pub(crate) use self::data::estimate_inspection_allocation;
 #[cfg(test)]
 use self::data::MAX_RETAINED_INSPECTION_BYTES;
-use self::data::{InspectionRetentionBudget, SharedRecord, StateData};
+use self::data::{InspectionRetentionBudget, StateData};
 #[cfg(test)]
 use self::reducers::MAX_UI_FIELD_BYTES;
 #[cfg(test)]
@@ -23,6 +26,7 @@ use self::tests::TestCommitPause;
 use crate::app_error::AppError;
 use crate::diagnostics::Diagnostics;
 use crate::journal::{JournalStore, PersistentJournal};
+use crate::models::SharedRecord;
 use crate::models::{
     AppSnapshot, DownloadProgress, PersistenceHealth, QueueItemRecord, RuntimeReadiness,
     APP_SCHEMA_VERSION,
@@ -61,7 +65,7 @@ struct StateStoreInner {
 #[derive(Debug, Clone)]
 pub struct QueuedDownload {
     pub operation_id: String,
-    pub queue_item: QueueItemRecord,
+    pub queue_item: Arc<QueueItemRecord>,
 }
 
 #[derive(Debug, Clone)]
@@ -110,29 +114,21 @@ impl StateStore {
                 item.latest_operation_id = item.preparation_operation_id.take();
             }
         }
-        let queue_order = loaded.queue.iter().map(|item| item.id.clone()).collect();
         let queue = loaded
             .queue
             .into_iter()
-            .map(|item| (item.id.clone(), item.into()))
-            .collect();
-        let operation_order = loaded
-            .operations
-            .iter()
-            .map(|operation| operation.id.clone())
+            .map(|item| (item.id.clone(), item))
             .collect();
         let operations = loaded
             .operations
             .into_iter()
-            .map(|operation| (operation.id.clone(), operation.into()))
+            .map(|operation| (operation.id.clone(), operation))
             .collect();
         Self {
             inner: Arc::new(StateStoreInner {
                 state: Mutex::new(StateData {
                     sequence,
-                    queue_order,
                     queue,
-                    operation_order,
                     operations,
                     pending_downloads: VecDeque::new(),
                     pending_preparations: VecDeque::new(),
@@ -141,7 +137,6 @@ impl StateStore {
                     draining: false,
                     maintenance_owner: None,
                     persistence_health: PersistenceHealth::default(),
-                    persistence_dirty: false,
                     pending_app_update,
                 }),
                 mutation_gate: Arc::new(AsyncMutex::new(())),
@@ -163,49 +158,22 @@ impl StateStore {
     }
 
     pub fn snapshot(&self) -> Result<AppSnapshot, AppError> {
-        let (
-            queue,
-            operations,
-            runtime_readiness,
-            maintenance_active,
-            draining,
-            persistence_health,
-            latest_sequence,
-        ) = {
-            let state = self.lock()?;
-            (
-                state
-                    .queue_order
-                    .iter()
-                    .filter_map(|id| state.queue.get(id).cloned())
-                    .collect::<Vec<_>>(),
-                state
-                    .operation_order
-                    .iter()
-                    .filter_map(|id| state.operations.get(id).cloned())
-                    .collect::<Vec<_>>(),
-                state.runtime_readiness,
-                state.maintenance_active,
-                state.draining,
-                state.persistence_health.clone(),
-                state.sequence,
-            )
-        };
+        // SharedRecord uses copy-on-write for mutations. Pin each version
+        // once under the lock and let the caller serialize it after release.
+        let state = self.lock()?;
         Ok(AppSnapshot {
             schema_version: APP_SCHEMA_VERSION,
-            queue: queue.into_iter().map(|item| item.snapshot()).collect(),
-            operations: operations
-                .into_iter()
-                .map(|operation| operation.snapshot())
-                .collect(),
-            runtime_readiness,
-            maintenance_active,
-            draining,
-            persistence_health,
-            latest_sequence,
+            queue: state.queue.values().map(SharedRecord::share).collect(),
+            operations: state.operations.values().map(SharedRecord::share).collect(),
+            runtime_readiness: state.runtime_readiness,
+            maintenance_active: state.maintenance_active,
+            draining: state.draining,
+            persistence_health: state.persistence_health.clone(),
+            latest_sequence: state.sequence,
         })
     }
 
+    #[cfg(test)]
     pub fn queue_item(&self, id: &str) -> Result<QueueItemRecord, AppError> {
         self.lock()?
             .queue

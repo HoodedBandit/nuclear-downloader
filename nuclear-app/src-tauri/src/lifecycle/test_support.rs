@@ -16,11 +16,21 @@ impl LifecycleCoordinator {
             .begin_job_admission(1)
             .await
             .map_err(|error| error.summary)?;
-        let mut jobs = admission
-            .publish(&[id.to_string()])
+        admission
+            .publish_started(id.to_owned())
             .await
-            .map_err(|error| error.summary)?;
-        Ok(jobs.remove(0))
+            .map_err(|error| error.summary)
+    }
+
+    pub(crate) async fn initialized_job_count(&self) -> usize {
+        self.inner
+            .state
+            .lock()
+            .await
+            .jobs
+            .values()
+            .flatten()
+            .count()
     }
 
     pub(crate) async fn active_count(&self) -> usize {

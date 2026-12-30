@@ -255,6 +255,69 @@ async fn playlist_indices_address_retained_entries_and_allow_plain_child_urls() 
 }
 
 #[tokio::test]
+async fn playlist_deduplicates_by_media_identity_and_preserves_selection_order() {
+    let store = test_store();
+    let child = |id, index| PlaylistEntry {
+        url: "https://example.com/shared".into(),
+        ..entry(id, Some(index), false)
+    };
+    let initial = completed_playlist(&store, vec![child("old", 1)]).await;
+    store
+        .add_playlist_items(playlist_input(&initial, "old", vec![0]))
+        .await
+        .unwrap();
+
+    // A new ordinal does not turn an existing media ID into a new child.
+    let parent = completed_playlist(
+        &store,
+        vec![child("old", 7), child("a", 2), child("b", 4), child("a", 8)],
+    )
+    .await;
+    let input = playlist_input(&parent, "shared", vec![0, 2, 3, 1]);
+    let (result, preparations) = store.add_playlist_items(input.clone()).await.unwrap();
+    assert_eq!(result.skipped_count, 2);
+    assert_eq!(preparations.len(), 2);
+    let order = result
+        .item_ids
+        .iter()
+        .map(|id| {
+            let item = store.queue_item(id).unwrap();
+            let selection = item.selection.unwrap();
+            (selection.entry_id, selection.playlist_index)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(order, [("b".into(), 4), ("a".into(), 8)]);
+    let replay = store
+        .check_playlist_admission(&input)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(replay.item_ids, result.item_ids);
+    assert_eq!(replay.skipped_count, result.skipped_count);
+}
+
+#[test]
+fn inspection_budget_counts_spare_capacity_of_nested_metadata() {
+    let mut ready = entry("ready", Some(1), true);
+    let video = ready.video.as_mut().unwrap();
+    video.title.reserve(64 * 1024);
+    let retained = video.title.capacity();
+    let inspection = UrlInspection::Playlist {
+        playlist: PlaylistInfo {
+            title: "playlist".into(),
+            channel: None,
+            entry_count: 1,
+            entries: vec![ready],
+            truncated: false,
+            inspection_settings_fingerprint: None,
+        },
+    };
+    assert!(crate::state::estimate_inspection_allocation(&inspection) >= retained);
+    let compact = crate::state::reducers::normalize_inspection(inspection).unwrap();
+    assert!(crate::state::estimate_inspection_allocation(&compact) < retained);
+}
+
+#[tokio::test]
 async fn full_metadata_is_ready_without_creating_preparation_operations() {
     let store = test_store();
     let parent = completed_playlist(&store, vec![entry("ready", Some(1), true)]).await;
@@ -396,12 +459,25 @@ async fn hundred_row_playlist_admission_uses_exactly_one_journal_save_attempt() 
 async fn thousand_pending_finalizations_use_one_durable_save() {
     let store = test_store();
     let ids = admitted_pending_batch(&store, 1_000, "terminal-batch").await;
+    use crate::models::StateDeltaValue::{OperationUpserted, QueueItemUpserted};
     store.reset_save_attempts_for_test();
-    store
+    let changes = store
         .finalize_pending_batch(&ids, OperationState::Cancelled, None)
         .await
         .unwrap();
     assert_eq!(store.save_attempts_for_test(), 1);
+    assert_eq!(changes.len(), ids.len() * 2);
+    for (pair, id) in changes.chunks_exact(2).zip(&ids) {
+        let (OperationUpserted(op), QueueItemUpserted(row)) = (&pair[0].delta, &pair[1].delta)
+        else {
+            panic!("missing operation and row pair");
+        };
+        assert_eq!(&op.id, id);
+        assert_eq!(op.queue_item_id.as_ref(), Some(&row.id));
+        assert_eq!(op.sequence, pair[0].sequence);
+        assert_eq!(op.sequence + 1, pair[1].sequence);
+        assert_eq!(row.state, QueueItemState::Cancelled);
+    }
     assert!(ids
         .iter()
         .all(|id| store.operation_state(id) == Some(OperationState::Cancelled)));
@@ -412,6 +488,74 @@ async fn thousand_pending_finalizations_use_one_durable_save() {
         .unwrap()
         .is_empty());
     assert!(store.take_next_preparation().await.is_none());
+}
+
+#[tokio::test]
+async fn drain_owns_pending_work_until_deregistration() {
+    let store = test_store();
+    let ids = admitted_pending_batch(&store, 2, "drain-owners").await;
+    store.set_maintenance(true, true).await.unwrap();
+    assert!(store.take_next_preparation().await.is_none());
+    assert!(!store.mark_cancelling(&ids[0], true).await.unwrap().1);
+    let rows: Vec<_> = store
+        .snapshot()
+        .unwrap()
+        .queue
+        .iter()
+        .map(|row| row.id.clone())
+        .collect();
+    assert!(store.remove_queue_items(&rows).await.is_err());
+    assert_eq!(store.pending_operation_ids(), ids);
+    store
+        .finalize_pending_batch(&ids, OperationState::Cancelled, None)
+        .await
+        .unwrap();
+    store.release_pending(&ids[..1]).await.unwrap();
+    assert_eq!(store.pending_operation_ids(), &ids[1..]);
+    store.release_pending(&ids).await.unwrap();
+    assert!(store.pending_operation_ids().is_empty());
+}
+
+#[tokio::test]
+async fn replaying_a_saved_drain_does_not_lose_registrations_to_history_limits() {
+    let store = test_store();
+    let count = MAX_TERMINAL_ATTEMPTS + 1;
+    let entries = (0..count)
+        .map(|index| entry(&format!("ready-{index}"), None, true))
+        .collect();
+    let parent = completed_playlist(&store, entries).await;
+    let (receipt, _) = store
+        .add_playlist_items(playlist_input(&parent, "ready-drain", (0..count).collect()))
+        .await
+        .unwrap();
+    store
+        .enqueue(&receipt.item_ids, QueuePriority::Normal)
+        .await
+        .unwrap();
+    store.set_maintenance(true, true).await.unwrap();
+    let ids = store.pending_operation_ids();
+    assert_eq!(ids.len(), count);
+    assert!(store.take_next_pending().await.is_none());
+    store.reset_save_attempts_for_test();
+    store
+        .finalize_pending_batch(&ids, OperationState::Cancelled, None)
+        .await
+        .unwrap();
+    // A cleanup continuation can run after publication, before deregistration.
+    let replay = store
+        .finalize_pending_batch(&ids, OperationState::Cancelled, None)
+        .await
+        .unwrap();
+    assert!(replay.is_empty());
+    assert_eq!(store.save_attempts_for_test(), 1);
+    assert_eq!(store.pending_operation_ids(), ids);
+    let unknown = store
+        .finalize_pending_batch(&["unknown".into()], OperationState::Cancelled, None)
+        .await
+        .unwrap_err();
+    assert_eq!(unknown.code, "not_found");
+    store.release_pending(&ids).await.unwrap();
+    assert!(store.pending_operation_ids().is_empty());
 }
 
 #[tokio::test]
@@ -513,18 +657,31 @@ async fn receipt_replays_after_restart_and_rejects_changed_payload() {
     let diagnostics = root.join("diagnostics");
     let store = StateStore::open_at(journal.clone(), diagnostics.clone()).unwrap();
     let parent = completed_playlist(&store, vec![entry("one", Some(1), false)]).await;
-    let input = playlist_input(&parent, "restart-request", vec![0]);
+    let config = root.join("compat.conf");
+    let mut input = playlist_input(&parent, "restart-request", vec![0]);
+    input.compat_config_path = Some(config.to_string_lossy().into_owned());
+    assert!(store.add_playlist_items(input.clone()).await.is_err());
+    std::fs::write(&config, b"# fixture").unwrap();
     let first = store.add_playlist_items(input.clone()).await.unwrap().0;
     drop(store);
+    std::fs::remove_file(config).unwrap();
     let reopened = StateStore::open_at(journal, diagnostics).unwrap();
     let replay = reopened
-        .playlist_admission_receipt(&input)
+        .check_playlist_admission(&input)
+        .await
         .unwrap()
         .unwrap();
     assert_eq!(replay.item_ids, first.item_ids);
+    reopened.reset_save_attempts_for_test();
+    let (again, work) = reopened.add_playlist_items(input.clone()).await.unwrap();
+    assert_eq!(again.item_ids, first.item_ids);
+    assert!(work.is_empty());
+    assert_eq!(reopened.save_attempts_for_test(), 0);
     let mut changed = input;
     changed.quality = "1080p".into();
-    assert!(reopened.playlist_admission_receipt(&changed).is_err());
+    assert!(reopened.check_playlist_admission(&changed).await.is_err());
+    drop(reopened);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[tokio::test]
@@ -735,12 +892,38 @@ async fn interrupted_preparation_stays_explicit_across_two_restarts() {
     assert_eq!(item.source_media_id.as_deref(), Some("pending"));
     assert_eq!(item.source_url, "https://example.com/pending");
     drop(first);
-    let second = StateStore::open_at(journal, diagnostics).unwrap();
+    let second = StateStore::open_at(journal.clone(), diagnostics.clone()).unwrap();
     let item = second.queue_item(&result.item_ids[0]).unwrap();
     assert_eq!(item.state, QueueItemState::Interrupted);
     assert_eq!(item.preparation, Some(QueuePreparation::Pending));
     assert_eq!(item.source_media_id.as_deref(), Some("pending"));
     assert_eq!(item.source_url, "https://example.com/pending");
+
+    // An older interrupted inspection must not overwrite a later retry.
+    let (retry, _) = second
+        .enqueue(&result.item_ids, QueuePriority::Normal)
+        .await
+        .unwrap();
+    let latest = &retry[0].operation_id;
+    second
+        .finalize_pending_batch(
+            std::slice::from_ref(latest),
+            OperationState::Cancelled,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        second.queue_item(&item.id).unwrap().state,
+        QueueItemState::Cancelled
+    );
+    drop(second);
+    let reopened = StateStore::open_at(journal, diagnostics).unwrap();
+    let restored = reopened.queue_item(&item.id).unwrap();
+    assert_eq!(restored.latest_operation_id.as_ref(), Some(latest));
+    assert_eq!(restored.state, QueueItemState::Cancelled);
+    drop(reopened);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[tokio::test]
@@ -793,7 +976,6 @@ async fn playlist_capacity_failure_adds_nothing() {
         let mut state = store.lock().unwrap();
         for index in 0..super::super::MAX_QUEUE_ITEMS {
             let id = uuid::Uuid::new_v4().to_string();
-            state.queue_order.push(id.clone());
             state.queue.insert(
                 id.clone(),
                 crate::models::QueueItemRecord {
@@ -991,7 +1173,6 @@ async fn full_playlist_receipt_and_history_survive_download_all_and_restart() {
             op.queue_item_id = Some(item.clone());
             op.playlist_admission = None;
             op.finished_at_ms = Some(crate::journal::now_ms() + 1);
-            state.operation_order.push(op.id.clone());
             state.operations.insert(op.id.clone(), op.into());
         }
     }
@@ -1002,9 +1183,16 @@ async fn full_playlist_receipt_and_history_survive_download_all_and_restart() {
     assert_eq!(store.snapshot().unwrap().operations.len(), 1201);
     drop(store);
     let reopened = open();
-    assert_eq!(reopened.snapshot().unwrap().queue.len(), 1000);
+    let restored = reopened.snapshot().unwrap();
+    assert_eq!(restored.queue.len(), 1000);
+    assert!(restored
+        .queue
+        .iter()
+        .map(|item| &item.id)
+        .eq(&receipt.item_ids));
     assert!(reopened
-        .playlist_admission_receipt(&input)
+        .check_playlist_admission(&input)
+        .await
         .unwrap()
         .is_some());
     drop(reopened);
@@ -1014,16 +1202,52 @@ async fn full_playlist_receipt_and_history_survive_download_all_and_restart() {
 #[tokio::test]
 async fn bulk_removal_reserves_only_pending_preparations() {
     let store = test_store();
-    let ids = admitted_pending_batch(&store, 100, "remove").await;
+    let ids = admitted_pending_batch(&store, crate::state::MAX_QUEUE_ITEMS, "remove").await;
+    let rows: Vec<_> = store
+        .snapshot()
+        .unwrap()
+        .queue
+        .iter()
+        .map(|row| row.id.clone())
+        .collect();
     let claimed = store.take_next_preparation().await.unwrap();
-    let taken = store.take_pending_preparations(&ids).await.unwrap();
-    assert_eq!(taken.len(), 99);
-    assert!(!taken.contains(&claimed.operation_id));
-    assert!(store.take_next_preparation().await.is_none());
     store.reset_save_attempts_for_test();
-    store
-        .finalize_pending_batch(&taken, OperationState::Cancelled, None)
+    assert!(matches!(store.remove_queue_items(&rows).await.unwrap(),
+        crate::state::QueueRemoval::Waiting(waiting) if waiting == [claimed.operation_id.clone()]));
+    assert_eq!(store.save_attempts_for_test(), 0);
+    assert_eq!(store.pending_operation_ids(), &ids[1..]);
+    assert!(store
+        .remove_queue_items(&[rows[1].clone(), rows[1].clone()])
         .await
-        .unwrap();
+        .is_err());
+    assert!(store
+        .remove_queue_items(&[rows[1].clone(), "missing".into()])
+        .await
+        .is_err());
+    assert!(store.remove_queue_items(&[]).await.is_err());
+    assert_eq!(store.save_attempts_for_test(), 0);
+    let before = store.snapshot().unwrap().latest_sequence;
+    store.fail_next_persistence_for_test();
+    assert!(store.remove_queue_items(&rows[1..]).await.is_err());
+    assert_eq!(store.snapshot().unwrap().latest_sequence, before);
+    assert_eq!(store.pending_operation_ids(), &ids[1..]);
+    store.reset_save_attempts_for_test();
+    assert!(
+        matches!(store.remove_queue_items(&rows[1..]).await.unwrap(),
+        crate::state::QueueRemoval::Removed(finished) if finished == ids[1..])
+    );
+    let after = store.snapshot().unwrap();
+    assert_eq!(after.queue.len(), 1);
+    assert_eq!(after.queue[0].id, claimed.queue_item.id);
+    let retained = after
+        .operations
+        .iter()
+        .filter(|op| op.state == OperationState::Cancelled)
+        .count();
+    assert!(retained <= MAX_TERMINAL_ATTEMPTS);
+    assert!(after.operations.len() <= MAX_TERMINAL_ATTEMPTS + 2);
+    let evicted = ids.len() + 1 - after.operations.len();
+    assert_eq!(after.latest_sequence - before, (ids.len() + evicted) as u64);
+    assert!(store.take_next_preparation().await.is_none());
     assert_eq!(store.save_attempts_for_test(), 1);
 }

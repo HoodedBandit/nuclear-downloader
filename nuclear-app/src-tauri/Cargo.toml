@@ -1,6 +1,6 @@
 [package]
 name = "nuclear"
-version = "0.8.1"
+version = "0.8.3"
 description = "Nuclear Downloader is an easy-to-use Windows desktop downloader for YouTube, X, and other yt-dlp-supported sites."
 authors = ["HoodedBandit"]
 edition = "2021"
@@ -11,11 +11,17 @@ publish = false
 [features]
 local-preview = []
 
+# Queue saves and ZIP extraction run the same codec in local builds.
+# Keep the app debuggable without paying for unoptimized compression.
+[profile.dev.package.zlib-rs]
+opt-level = 2
+
 [lib]
 name = "nuclear_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
+base64 = "0.22"
 tauri-build = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -23,11 +29,14 @@ sha2 = "0.10"
 minisign-verify = "=0.2.5"
 
 [dependencies]
+base64 = "0.22"
+indexmap = "2"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "=2.4.3"
 serde = { version = "1", features = ["derive", "rc"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 tokio = { version = "1", features = ["process", "io-util", "sync", "time", "rt", "fs", "macros"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 uuid = { version = "1", features = ["v4", "serde"] }
@@ -45,6 +54,7 @@ ts-rs = { version = "=12.0.1", features = ["uuid-impl"] }
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
+  "Win32_Security_Cryptography",
   "Win32_Storage_FileSystem",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_JobObjects",

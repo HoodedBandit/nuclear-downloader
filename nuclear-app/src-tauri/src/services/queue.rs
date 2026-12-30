@@ -4,9 +4,10 @@ use crate::app_error::AppError;
 use crate::downloader;
 use crate::lifecycle::TrackedTaskKind;
 use crate::models::{
-    AddQueueItemInput, AddQueueItemResult, BeginOperationResult, DownloadRequest, OperationKind,
-    OutputDirectoryUpdateResult, QueuePriority, UpdateQueueItemInput,
+    AddQueueItemInput, AddQueueItemResult, BeginOperationResult, OutputDirectoryUpdateResult,
+    QueuePriority, UpdateQueueItemInput,
 };
+use crate::state::StateStore;
 
 #[cfg(test)]
 mod tests;
@@ -28,7 +29,7 @@ pub(crate) async fn update_queue_output_directory(
 ) -> Result<OutputDirectoryUpdateResult, AppError> {
     let coordinator = backend.download_manager.clone();
     run_tracked_command(&coordinator, TrackedTaskKind::Admission, async move {
-        let canonical = downloader::validate_output_directory(&output_dir)?;
+        let canonical = downloader::validate_output_directory(&output_dir).await?;
         let updated_item_ids = backend
             .state_store
             .update_queue_output_directory(canonical.clone())
@@ -52,32 +53,21 @@ pub(crate) async fn add_inspection_result_to_queue(
         if input.playlist.is_some() {
             return admit_playlist(&backend, input).await;
         }
-        input.output_dir = downloader::validate_output_directory(&input.output_dir)?;
-        let inspection = backend
-            .state_store
-            .completed_inspection_video(&input.inspection_operation_id)?;
-        let request = DownloadRequest {
-            expected_media_id: Some(inspection.id.clone()),
-            url: inspection.url.clone(),
-            quality: input.quality.clone(),
-            format: input.format.clone(),
-            output_dir: input.output_dir.clone(),
-            cookie_config: input.cookie_config.clone(),
-            filename_override: input.filename_override.clone(),
-            compat_config_path: input.compat_config_path.clone(),
-            selection: inspection.selection.clone(),
-        };
-        downloader::validate_download_request(&request).map_err(AppError::invalid)?;
-        if !inspection.has_audio
-            && matches!(
-                input.format.as_str(),
-                "mp3" | "flac" | "wav" | "aac" | "opus"
-            )
-        {
-            return Err(AppError::invalid(
-                "Audio-only output is unavailable because this item has no audio stream.",
-            ));
-        }
+        backend.state_store.validate_video_admission(&input)?;
+        downloader::validate_output_settings(
+            Some(&input.format),
+            Some(&input.quality),
+            Some(&input.output_dir),
+            input.filename_override.as_deref(),
+        )
+        .map_err(AppError::invalid)?;
+        downloader::validate_access_settings(
+            input.cookie_config.as_ref(),
+            input.compat_config_path.as_deref(),
+        )
+        .await
+        .map_err(AppError::invalid)?;
+        input.output_dir = downloader::validate_output_directory(&input.output_dir).await?;
         let (item, _deltas) = backend.state_store.add_queue_item(input).await?;
         Ok(AddQueueItemResult::Single(Box::new(item)))
     })
@@ -88,32 +78,21 @@ async fn admit_playlist(
     backend: &Backend,
     input: AddQueueItemInput,
 ) -> Result<AddQueueItemResult, AppError> {
-    if let Some(receipt) = backend.state_store.playlist_admission_receipt(&input)? {
+    if let Some(receipt) = backend.state_store.check_playlist_admission(&input).await? {
         return Ok(AddQueueItemResult::Playlist(receipt));
     }
-    let count = input
-        .playlist
-        .as_ref()
-        .ok_or_else(|| AppError::invalid("Missing playlist selection."))?
-        .entry_indices
-        .len();
-    if count == 0 || count > crate::state::MAX_QUEUE_ITEMS {
-        return Err(AppError::invalid(
-            "Select between 1 and 1,000 playlist entries.",
-        ));
-    }
-    let canonical_output = downloader::validate_output_directory(&input.output_dir)?;
-    let admission = backend.download_manager.begin_job_admission(count).await?;
+    let canonical_output = downloader::validate_output_directory(&input.output_dir).await?;
+    let admission = backend.download_manager.reserve_job_capacity().await?;
     let (receipt, ids) = backend
         .state_store
-        .add_playlist_items_at_output(input, canonical_output)
+        .add_playlist_items_at_output(input, canonical_output, admission.capacity())
         .await?;
     let cleanup = crate::lifecycle_cleanup::QueueAdmissionGuard::new(
-        backend.state_store.clone(),
-        backend.download_manager.clone(),
-        ids.clone(),
+        &backend.state_store,
+        &backend.download_manager,
+        ids,
     );
-    if let Err(error) = admission.publish_subset(&ids).await {
+    if let Err(error) = admission.publish_subset(cleanup.operation_ids()).await {
         return Err(cleanup.finalize(error).await);
     }
     cleanup.disarm();
@@ -127,42 +106,26 @@ pub(crate) async fn update_queue_item(
 ) -> Result<(), AppError> {
     let coordinator = backend.download_manager.clone();
     run_tracked_command(&coordinator, TrackedTaskKind::Admission, async move {
-        let current = backend.state_store.queue_item(&item_id)?;
-        let mut request = current.to_download_request();
-        if let Some(format) = input.format.as_ref() {
-            request.format.clone_from(format);
-        }
-        if let Some(quality) = input.quality.as_ref() {
-            request.quality.clone_from(quality);
-        }
-        if let Some(output_dir) = input.output_dir.as_ref() {
-            request.output_dir.clone_from(output_dir);
-        }
-        if let Some(filename_override) = input.filename_override.as_ref() {
-            request.filename_override.clone_from(filename_override);
-        }
-        if let Some(cookie_config) = input.cookie_config.as_ref() {
-            request.cookie_config.clone_from(cookie_config);
-        }
-        if let Some(compat_config_path) = input.compat_config_path.as_ref() {
-            request.compat_config_path.clone_from(compat_config_path);
-        }
-        downloader::validate_download_request(&request).map_err(AppError::invalid)?;
-        let canonical_output = downloader::validate_output_directory(&request.output_dir)?;
-        request.output_dir.clone_from(&canonical_output);
-        if input.output_dir.is_some() {
-            input.output_dir = Some(canonical_output);
-        }
-        if current.preparation.is_none()
-            && !current.has_audio
-            && matches!(
-                request.format.as_str(),
-                "mp3" | "flac" | "wav" | "aac" | "opus"
-            )
-        {
-            return Err(AppError::invalid(
-                "Audio-only output is unavailable because this item has no audio stream.",
-            ));
+        // Validate replacements independently. A missing old cookie file or
+        // disconnected volume must not prevent repairing a different field.
+        downloader::validate_output_settings(
+            input.format.as_deref(),
+            input.quality.as_deref(),
+            input.output_dir.as_deref(),
+            input.filename_override.as_ref().and_then(Option::as_deref),
+        )
+        .map_err(AppError::invalid)?;
+        downloader::validate_access_settings(
+            input.cookie_config.as_ref().and_then(Option::as_ref),
+            input.compat_config_path.as_ref().and_then(Option::as_deref),
+        )
+        .await
+        .map_err(AppError::invalid)?;
+        if let Some(folder) = &input.output_dir {
+            backend
+                .state_store
+                .check_queue_item_update(&item_id, &input)?;
+            input.output_dir = Some(downloader::validate_output_directory(folder).await?);
         }
         let _deltas = backend
             .state_store
@@ -179,58 +142,43 @@ pub(crate) async fn remove_queue_items(
 ) -> Result<(), AppError> {
     let coordinator = backend.download_manager.clone();
     run_tracked_command(&coordinator, TrackedTaskKind::Admission, async move {
-        // Validate the complete removal before cancelling anything. Only
-        // preparation attempts may be cancelled by removal; active downloads
-        // retain the existing explicit-cancellation requirement.
-        let mut preparations = Vec::new();
-        for id in &item_ids {
-            let item = backend.state_store.queue_item(id)?;
-            if item.preparation.is_some() {
-                if let Some(operation_id) = item.latest_operation_id.filter(|id| {
-                    backend
-                        .state_store
-                        .operation_state(id)
-                        .is_some_and(|state| !state.is_terminal())
-                }) {
-                    preparations.push(operation_id);
+        // Keep the same barrier as admission. No selected preparation can
+        // start between inspection of the batch and its durable removal.
+        let manager = &backend.download_manager;
+        let store = &backend.state_store;
+        let (claim, _) = manager.claim_queue_change().await?;
+        loop {
+            match store.remove_queue_items(&item_ids).await? {
+                crate::state::QueueRemoval::Removed(cancelled) => {
+                    manager
+                        .finish_jobs(cancelled.iter().map(String::as_str))
+                        .await;
+                    return Ok(());
                 }
-            } else if !item.state.is_editable() {
-                return Err(AppError::new(
-                    "queue_item_active",
-                    "A queued or running item cannot be removed.",
-                ));
+                crate::state::QueueRemoval::Waiting(claimed) => {
+                    // The metadata worker releases its claim before running.
+                    // Never call manager.cancel here: its absent-job fallback
+                    // would acquire the same barrier that we already hold.
+                    for id in claimed {
+                        let job = super::operations::normalize_after_known_operation(
+                            store,
+                            &id,
+                            claim.registered_job(&id).await,
+                        )?;
+                        if let Some(job) = job {
+                            job.cancel();
+                            let result = store
+                                .wait_for_terminal(
+                                    &id,
+                                    crate::cancellation::CANCELLATION_WAIT_TIMEOUT,
+                                )
+                                .await;
+                            super::operations::normalize_after_known_operation(store, &id, result)?;
+                        }
+                    }
+                }
             }
         }
-        let no_download_progress: crate::notifications::DownloadProgressSink =
-            std::sync::Arc::new(|_| {});
-        let pending = backend
-            .state_store
-            .take_pending_preparations(&preparations)
-            .await?;
-        if !pending.is_empty() {
-            super::preparation::finalize_pending_cancellations(
-                &backend.state_store,
-                &pending,
-                &no_download_progress,
-            )
-            .await?;
-            for id in &pending {
-                backend.download_manager.finish(id).await;
-            }
-            let finished = pending.iter().collect::<std::collections::HashSet<_>>();
-            preparations.retain(|id| !finished.contains(id));
-        }
-        for operation_id in preparations {
-            super::operations::cancel_known_operation(
-                &no_download_progress,
-                &backend,
-                &operation_id,
-                OperationKind::Inspection,
-            )
-            .await?;
-        }
-        let _deltas = backend.state_store.remove_queue_items(&item_ids).await?;
-        Ok(())
     })
     .await
 }
@@ -242,27 +190,59 @@ pub(crate) async fn enqueue_queue_items(
 ) -> Result<Vec<BeginOperationResult>, AppError> {
     let coordinator = backend.download_manager.clone();
     run_tracked_command(&coordinator, TrackedTaskKind::Admission, async move {
-        let admission = backend
-            .download_manager
-            .begin_job_admission(item_ids.len())
+        let admission = backend.download_manager.reserve_job_capacity().await?;
+        let (batch, _) = backend
+            .state_store
+            .enqueue_available(&item_ids, priority, admission.capacity())
             .await?;
-        let (work, _deltas) = backend.state_store.enqueue(&item_ids, priority).await?;
-        let ids: Vec<_> = work.iter().map(|item| item.operation_id.clone()).collect();
+        let ids = batch
+            .created
+            .into_iter()
+            .map(|item| item.operation_id)
+            .collect();
         let cleanup = crate::lifecycle_cleanup::QueueAdmissionGuard::new(
-            backend.state_store.clone(),
-            backend.download_manager.clone(),
-            ids.clone(),
+            &backend.state_store,
+            &backend.download_manager,
+            ids,
         );
-        if let Err(error) = admission.publish(&ids).await {
+        if let Err(error) = admission.publish_subset(cleanup.operation_ids()).await {
             return Err(cleanup.finalize(error).await);
         }
-        cleanup.disarm();
-        Ok(ids
+        // Return one acknowledgement per requested row in caller order.
+        let mut created = cleanup
+            .disarm()
             .into_iter()
-            .map(|operation_id| BeginOperationResult { operation_id })
-            .collect())
+            .map(|operation_id| BeginOperationResult { operation_id });
+        let mut result = Vec::with_capacity(item_ids.len());
+        for (index, operation_id) in batch.reused {
+            result.extend(created.by_ref().take(index - result.len()));
+            result.push(BeginOperationResult { operation_id });
+        }
+        result.extend(created);
+        Ok(result)
     })
     .await
+}
+
+pub(crate) async fn reveal_download(
+    store: &StateStore,
+    item_id: &str,
+    reveal: impl FnOnce(&std::path::Path) -> Result<(), AppError> + Send + 'static,
+) -> Result<(), AppError> {
+    let path = store.published_path(item_id)?;
+    // A disconnected volume can block metadata lookup. Keep both disk
+    // access and the shell launch off the window and async runtime threads.
+    tokio::task::spawn_blocking(move || {
+        if !path.is_absolute() || !path.is_file() {
+            return Err(AppError::new(
+                "output_missing",
+                "The downloaded file was moved or removed.",
+            ));
+        }
+        reveal(&path)
+    })
+    .await
+    .map_err(|_| AppError::internal("Could not show the downloaded file in Explorer."))?
 }
 
 pub(crate) fn default_download_dir() -> Result<String, AppError> {
@@ -272,8 +252,10 @@ pub(crate) fn default_download_dir() -> Result<String, AppError> {
         .ok_or_else(|| AppError::internal("Could not determine a default downloads folder."))
 }
 
-pub(crate) fn validate_output_directory(path: String) -> Result<String, AppError> {
-    downloader::validate_output_directory(&path).map(display_output_directory)
+pub(crate) async fn validate_output_directory(path: String) -> Result<String, AppError> {
+    downloader::validate_output_directory(&path)
+        .await
+        .map(display_output_directory)
 }
 
 pub(crate) fn display_output_directory(path: String) -> String {

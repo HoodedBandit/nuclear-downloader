@@ -1,5 +1,7 @@
 use super::artifact::INSTALLER_LIMIT;
-use super::network::{download_bounded_success_body, GitHubRelease, GitHubReleaseAsset};
+use super::network::{
+    download_signed_metadata, GitHubRelease, GitHubReleaseAsset, SIGNATURE_LIMIT,
+};
 use minisign_verify::Signature;
 use reqwest::Client;
 use semver::Version;
@@ -11,8 +13,6 @@ const UPDATE_KEY_ID: Option<&str> = option_env!("NUCLEAR_UPDATE_KEY_ID");
 const UPDATE_NEXT_PUBLIC_KEY: Option<&str> = option_env!("NUCLEAR_UPDATE_NEXT_PUBLIC_KEY");
 const UPDATE_NEXT_KEY_ID: Option<&str> = option_env!("NUCLEAR_UPDATE_NEXT_KEY_ID");
 const WINDOWS_PLATFORM: &str = "windows-x86_64";
-const MANIFEST_LIMIT: u64 = 64 * 1024;
-const SIGNATURE_LIMIT: u64 = 8 * 1024;
 
 pub(super) fn signed_update_minimum() -> Version {
     Version::new(0, 6, 0)
@@ -50,18 +50,11 @@ pub(super) async fn verify_release_contract<'a>(
 ) -> Result<VerifiedUpdate<'a>, String> {
     let (manifest_asset, signature_asset, installer_asset) =
         select_signed_update_assets(release, release_version)?;
-    let manifest_bytes = download_bounded_success_body(
+    let (manifest_bytes, signature_bytes) = download_signed_metadata(
         client,
-        &manifest_asset.browser_download_url,
-        MANIFEST_LIMIT,
+        manifest_asset,
+        signature_asset,
         "app update manifest",
-    )
-    .await?;
-    let signature_bytes = download_bounded_success_body(
-        client,
-        &signature_asset.browser_download_url,
-        SIGNATURE_LIMIT,
-        "app update signature",
     )
     .await?;
     let untrusted_manifest: SignedAppManifest = serde_json::from_slice(&manifest_bytes)
@@ -228,9 +221,9 @@ pub(super) fn select_signed_update_assets<'a>(
     let manifest_name = format!("nuclear-downloader-v{version}-update.json");
     let signature_name = format!("{manifest_name}.sig");
     let installer_name = expected_installer_name(version);
-    let manifest = select_one_exact_asset(release, &manifest_name)?;
-    let signature = select_one_exact_asset(release, &signature_name)?;
-    let installer = select_one_exact_asset(release, &installer_name)?;
+    let manifest = release.asset(&manifest_name)?;
+    let signature = release.asset(&signature_name)?;
+    let installer = release.asset(&installer_name)?;
     let installer_candidates = release
         .assets
         .iter()
@@ -252,23 +245,6 @@ pub(super) fn select_signed_update_assets<'a>(
         );
     }
     Ok((manifest, signature, installer))
-}
-
-fn select_one_exact_asset<'a>(
-    release: &'a GitHubRelease,
-    expected_name: &str,
-) -> Result<&'a GitHubReleaseAsset, String> {
-    let mut matches = release
-        .assets
-        .iter()
-        .filter(|asset| asset.name == expected_name);
-    let selected = matches
-        .next()
-        .ok_or_else(|| format!("Required release asset {expected_name} was not found."))?;
-    if matches.next().is_some() {
-        return Err(format!("Release asset {expected_name} is ambiguous."));
-    }
-    Ok(selected)
 }
 
 pub(super) fn parse_release_tag(raw: &str) -> Result<Version, String> {

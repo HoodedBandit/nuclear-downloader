@@ -2,10 +2,13 @@ mod filesystem;
 mod journal;
 mod lock;
 
+use crate::runtime::validate_runtime_version;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub(crate) use journal::{clear, load, protected_update_ids, quarantine, store};
+pub(crate) use journal::{
+    clear, load, protected_update_ids, quarantine, quarantined_update_ids, store,
+};
 #[cfg(test)]
 use journal::{JOURNAL_LIMIT, QUARANTINE_PREFIX};
 pub(crate) use lock::RuntimeMutationLock;
@@ -88,20 +91,6 @@ fn validate_update_id(update_id: &str) -> Result<(), String> {
     uuid::Uuid::parse_str(update_id)
         .map(|_| ())
         .map_err(|_| "Runtime transaction update ID is invalid.".to_string())
-}
-
-fn validate_runtime_version(version: &str) -> Result<(), String> {
-    let mut parts = version.split('.');
-    let valid = (0..3).all(|_| {
-        parts
-            .next()
-            .is_some_and(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
-    }) && parts.next().is_none();
-    if valid && version.trim() == version {
-        Ok(())
-    } else {
-        Err("Runtime transaction version is invalid.".into())
-    }
 }
 
 #[cfg(test)]

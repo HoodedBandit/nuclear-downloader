@@ -158,7 +158,8 @@ fn validate_operation_records<'a>(
     journal: &'a PersistentJournal,
     queue_ids: &HashSet<&str>,
 ) -> Result<HashMap<&'a str, &'a OperationSnapshot>, AppError> {
-    let mut operation_ids = HashMap::with_capacity(journal.operations.len());
+    let mut operation_ids: HashMap<&str, &OperationSnapshot> =
+        HashMap::with_capacity(journal.operations.len());
     for operation in &journal.operations {
         if uuid::Uuid::parse_str(&operation.id).is_err()
             || uuid::Uuid::parse_str(&operation.correlation_id).is_err()

@@ -1,6 +1,5 @@
 use crate::app_error::AppError;
 use crate::journal::JournalStore;
-use crate::models::{AppSnapshot, OperationKind, OperationState, QueueItemState};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
@@ -109,70 +108,6 @@ fn write_json(path: &Path, theme: impl Serialize) -> Result<(), AppError> {
         ));
     }
     Ok(())
-}
-
-pub fn published_file(snapshot: &AppSnapshot, item_id: &str) -> Result<PathBuf, AppError> {
-    let item = snapshot
-        .queue
-        .iter()
-        .find(|item| item.id == item_id)
-        .ok_or_else(|| AppError::new("item_missing", "This download is no longer in the queue."))?;
-    if item.state != QueueItemState::Completed {
-        return Err(AppError::new(
-            "output_unavailable",
-            "This download has no completed output to show.",
-        ));
-    }
-    let output = item
-        .published_output
-        .as_ref()
-        .or_else(|| {
-            snapshot
-                .operations
-                .iter()
-                .find(|operation| {
-                    Some(&operation.id) == item.latest_operation_id.as_ref()
-                        && operation.queue_item_id.as_deref() == Some(item_id)
-                        && operation.state == OperationState::Completed
-                        && operation.kind == OperationKind::Download
-                })
-                .and_then(|operation| operation.published_output.as_ref())
-        })
-        .ok_or_else(|| {
-            AppError::new(
-                "output_unavailable",
-                "This download has no recorded output file.",
-            )
-        })?;
-    let path = PathBuf::from(&output.path);
-    if !path.is_absolute() || !path.is_file() {
-        return Err(AppError::new(
-            "output_missing",
-            "The downloaded file was moved or removed.",
-        ));
-    }
-    Ok(path)
-}
-
-pub fn reveal_file(path: &Path) -> Result<(), AppError> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // The destination comes from an authoritative completed operation, never a renderer path.
-        std::process::Command::new("explorer.exe")
-            .arg(format!("/select,{}", path.display()))
-            .creation_flags(0x08000000)
-            .spawn()
-            .map_err(|_| AppError::internal("Could not show the downloaded file in Explorer."))?;
-        Ok(())
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = path;
-        Err(AppError::internal(
-            "Showing downloaded files is available on Windows.",
-        ))
-    }
 }
 
 #[cfg(test)]

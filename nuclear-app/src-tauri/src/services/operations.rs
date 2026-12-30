@@ -2,22 +2,25 @@ use super::commands::run_tracked_command;
 use super::Backend;
 use crate::app_error::AppError;
 use crate::cancellation::CANCELLATION_WAIT_TIMEOUT;
+use crate::lifecycle;
 use crate::lifecycle::TrackedTaskKind;
 use crate::models::{CancelAllResult, OperationKind};
 use crate::notifications::DownloadProgressSink;
-use crate::{cancellation, lifecycle};
 
 pub(crate) async fn cancel_all_downloads(
     backend: Backend,
     publish_progress: DownloadProgressSink,
 ) -> Result<CancelAllResult, AppError> {
-    cancellation::cancel_all(
-        backend.state_store,
-        backend.download_manager,
-        publish_progress,
-    )
-    .await
+    backend
+        .cancellations
+        .cancel_all(
+            backend.state_store,
+            backend.download_manager,
+            publish_progress,
+        )
+        .await
 }
+
 pub(crate) async fn cancel_operation(
     publish_progress: DownloadProgressSink,
     backend: Backend,
@@ -27,15 +30,11 @@ pub(crate) async fn cancel_operation(
         .map_err(|_| AppError::invalid("Invalid operation ID."))?;
     let coordinator = backend.download_manager.clone();
     run_tracked_command(&coordinator, TrackedTaskKind::Drain, async move {
-        let kind = backend
+        let (kind, status) = backend
             .state_store
-            .operation_kind(&operation_id)
+            .operation_status(&operation_id)?
             .ok_or_else(|| AppError::not_found("operation"))?;
-        if backend
-            .state_store
-            .operation_state(&operation_id)
-            .is_some_and(|state| state.is_terminal())
-        {
+        if status.is_terminal() {
             return Ok(());
         }
         let result = cancel_known_operation(&publish_progress, &backend, &operation_id, kind).await;
@@ -44,7 +43,7 @@ pub(crate) async fn cancel_operation(
     .await
 }
 
-pub(super) async fn cancel_known_operation(
+async fn cancel_known_operation(
     publish_progress: &DownloadProgressSink,
     backend: &Backend,
     operation_id: &str,
@@ -101,24 +100,17 @@ pub(super) async fn cancel_known_operation(
 
 // The caller has already proved that `operation_id` existed. `None` is
 // reserved for an operation that finished after that proof.
-fn normalize_after_known_operation<T>(
+pub(super) fn normalize_after_known_operation<T>(
     store: &crate::state::StateStore,
     operation_id: &str,
     result: Result<T, AppError>,
 ) -> Result<Option<T>, AppError> {
     match result {
         Ok(value) => Ok(Some(value)),
-        Err(error) if error.code == "not_found" => {
-            let snapshot = store.snapshot()?;
-            match snapshot
-                .operations
-                .iter()
-                .find(|operation| operation.id == operation_id)
-            {
-                Some(operation) if !operation.state.is_terminal() => Err(error),
-                Some(_) | None => Ok(None),
-            }
-        }
+        Err(error) if error.code == "not_found" => match store.operation_status(operation_id)? {
+            Some((_, state)) if !state.is_terminal() => Err(error),
+            _ => Ok(None),
+        },
         Err(error) => Err(error),
     }
 }

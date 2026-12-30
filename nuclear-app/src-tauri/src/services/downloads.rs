@@ -1,12 +1,14 @@
 use crate::app_error::AppError;
-use crate::downloader;
+use crate::downloader::process::DownloadJob;
+use crate::downloader::{self, ConversionWork, DownloadFailure, DownloadResult, Transfer};
 use crate::lifecycle::{DownloadManager, TrackedTaskKind, DOWNLOAD_CAPACITY};
 use crate::models::DownloadProgress;
 use crate::notifications::{DownloadNotifications, DownloadProgressSink};
 use crate::scheduling::run_registered_download;
-use crate::state::{self, StateStore};
+use crate::state::{self, QueuedDownload, StateStore};
 use futures_util::FutureExt;
 use std::sync::Arc;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 pub(crate) fn download_notifications(
     store: &StateStore,
@@ -35,16 +37,13 @@ pub(crate) fn download_notifications(
         }),
     }
 }
+
 pub(crate) async fn record_download_progress(
     store: &StateStore,
     progress: &DownloadProgress,
 ) -> bool {
-    match store
-        .apply_download_progress(&progress.download_id, progress)
-        .await
-    {
-        Ok(Some(_deltas)) => true,
-        Ok(None) => false,
+    match store.apply_download_progress(progress).await {
+        Ok(accepted) => accepted,
         Err(error) => {
             store.diagnostics().log(
                 "error",
@@ -61,25 +60,16 @@ pub(crate) async fn finalize_download(
     publish_progress: &DownloadProgressSink,
     store: &StateStore,
     operation_id: &str,
-    outcome: downloader::DownloadOutcome,
+    outcome: DownloadResult<String>,
 ) {
     let outcome = match outcome {
-        downloader::DownloadOutcome::WebmReady(_) => {
-            unreachable!("Staged media must go through the conversion scheduler")
+        Ok(filename) => state::DownloadTerminalOutcome::Completed {
+            filename: Some(filename),
+        },
+        Err(DownloadFailure::Cancelled) => state::DownloadTerminalOutcome::Cancelled,
+        Err(DownloadFailure::Failed(error)) => {
+            state::DownloadTerminalOutcome::Failed(error.retryable(true))
         }
-        downloader::DownloadOutcome::Completed { filename } => {
-            state::DownloadTerminalOutcome::Completed { filename }
-        }
-        downloader::DownloadOutcome::Cancelled => state::DownloadTerminalOutcome::Cancelled,
-        downloader::DownloadOutcome::Failed {
-            code,
-            message,
-            detail,
-        } => state::DownloadTerminalOutcome::Failed(
-            AppError::new(code, message)
-                .with_detail(detail)
-                .retryable(true),
-        ),
     };
     match store.finalize_download(operation_id, outcome).await {
         Ok(receipt) => {
@@ -107,163 +97,155 @@ pub(crate) fn spawn_download_workers(
     store: &StateStore,
     manager: &DownloadManager,
 ) -> Result<(), AppError> {
-    // Limit staged media (including WebM transfers) independently of FFmpeg.
-    // When all slots are taken, workers can still serve other formats.
-    let stages = Arc::new(tokio::sync::Semaphore::new(DOWNLOAD_CAPACITY));
+    let workers = Arc::new(DownloadWorkers {
+        manager: manager.clone(),
+        store: store.clone(),
+        notifications: download_notifications(store, publish_progress.clone()),
+        publish_progress,
+        stages: Arc::new(Semaphore::new(DOWNLOAD_CAPACITY)),
+    });
     for _ in 0..DOWNLOAD_CAPACITY {
-        let stages = stages.clone();
-        let publish_progress = publish_progress.clone();
-        let notifications = download_notifications(store, publish_progress.clone());
-        let store = store.clone();
-        let worker_manager = manager.clone();
-        manager.spawn_tracked(TrackedTaskKind::Worker, async move {
-            let manager = worker_manager;
-            let shutdown = manager.shutdown_token();
-            loop {
-                tokio::select! {
-                    biased;
-                    _ = shutdown.cancelled() => return,
-                    _ = wait_for_transfer(&store,&stages)=>{},
-                }
-                let claim = match manager.wait_worker_claim().await {
-                    Ok(Some(claim)) => claim,
-                    Ok(None) => return,
-                    Err(summary) => {
-                        store.diagnostics().log(
-                            "error",
-                            "download_scheduler_failed",
-                            &uuid::Uuid::new_v4().to_string(),
-                            &summary,
-                        );
-                        return;
-                    }
-                };
-                let slot = stages.clone().try_acquire_owned().ok();
-                let Some(work) = store.take_transfer(slot.is_some()).await else {
-                    continue;
-                };
-                let slot = slot.filter(|_| work.queue_item.format == "webm");
-                let registered = claim.registered_job(&work.operation_id).await;
-                drop(claim);
-                let job = match registered {
-                    Ok(job) => job,
-                    Err(error) => {
-                        finalize_download(
-                            &publish_progress,
-                            &store,
-                            &work.operation_id,
-                            downloader::DownloadOutcome::Failed {
-                                code: "download_registration_missing".into(),
-                                message: error.summary,
-                                detail: String::new(),
-                            },
-                        )
-                        .await;
-                        manager.finish(&work.operation_id).await;
-                        continue;
-                    }
-                };
-                let outcome = run_registered_download(
-                    &store,
-                    &manager,
-                    &work.operation_id,
-                    job.clone(),
-                    |job| {
-                        downloader::start_download(
-                            notifications.clone(),
-                            work.operation_id.clone(),
-                            work.queue_item.to_download_request(),
-                            job,
-                        )
-                    },
-                )
-                .await;
-                let outcome = if let downloader::DownloadOutcome::WebmReady(stage) = outcome {
-                    let conversion = Conversion {
-                        stage: *stage,
-                        job,
-                        id: work.operation_id.clone(),
-                        notifications: notifications.clone(),
-                        publish_progress: publish_progress.clone(),
-                        store: store.clone(),
-                        manager: manager.clone(),
-                    };
-                    if conversion.schedule(slot) {
-                        continue;
-                    }
-                    downloader::DownloadOutcome::Cancelled
-                } else {
-                    outcome
-                };
-                finalize_download(&publish_progress, &store, &work.operation_id, outcome).await;
-                manager.finish(&work.operation_id).await;
-            }
-        })?;
+        manager.spawn_tracked(TrackedTaskKind::Worker, workers.clone().run())?;
     }
     Ok(())
 }
 
-async fn wait_for_transfer(store: &StateStore, stages: &tokio::sync::Semaphore) {
-    store.wait_transfer(true).await;
-    if stages.available_permits() == 0 {
-        tokio::select! {
-            _ = stages.acquire()=>{},
-            _ = store.wait_transfer(false)=>{},
-        }
-    }
-}
-
-struct Conversion {
-    stage: downloader::WebmWork,
-    job: downloader::process::DownloadJob,
-    id: String,
+struct DownloadWorkers {
+    manager: DownloadManager,
+    store: StateStore,
     notifications: DownloadNotifications,
     publish_progress: DownloadProgressSink,
-    store: StateStore,
-    manager: DownloadManager,
+    // Bound staged WebM files independently of the FFmpeg permit. Workers
+    // can still serve other formats while all WebM slots are occupied.
+    stages: Arc<Semaphore>,
 }
 
-impl Conversion {
-    fn schedule(self, slot: Option<tokio::sync::OwnedSemaphorePermit>) -> bool {
-        if let Some(slot) = slot {
-            let manager = self.manager.clone();
-            let stage = self.stage.clone();
-            let notifications = self.notifications.clone();
-            let id = self.id.clone();
-            if manager
-                .spawn_tracked(TrackedTaskKind::Conversion, async move {
-                    let _slot = slot;
-                    self.run().await;
-                })
-                .is_ok()
-            {
-                return true;
+impl DownloadWorkers {
+    async fn wait_for_transfer(&self) {
+        self.store.wait_transfer(true).await;
+        if self.stages.available_permits() == 0 {
+            tokio::select! {
+                _ = self.stages.acquire() => {},
+                _ = self.store.wait_transfer(false) => {},
             }
-            // Shutdown won the race with registration. The worker still owns finalization.
-            stage.cleanup(&notifications, &id);
-        } else {
-            self.stage.cleanup(&self.notifications, &self.id);
         }
-        false
     }
 
-    async fn run(self) {
-        let outcome = std::panic::AssertUnwindSafe(self.stage.convert(
+    async fn run(self: Arc<Self>) {
+        let shutdown = self.manager.shutdown_token();
+        loop {
+            tokio::select! {
+                biased;
+                _ = shutdown.cancelled() => return,
+                _ = self.wait_for_transfer() => {},
+            }
+            let claim = match self.manager.wait_worker_claim().await {
+                Ok(Some(claim)) => claim,
+                Ok(None) => return,
+                Err(summary) => {
+                    self.store.diagnostics().log(
+                        "error",
+                        "download_scheduler_failed",
+                        &uuid::Uuid::new_v4().to_string(),
+                        &summary,
+                    );
+                    return;
+                }
+            };
+            let slot = self.stages.clone().try_acquire_owned().ok();
+            let Some(work) = self.store.take_transfer(slot.is_some()).await else {
+                continue;
+            };
+            let slot = slot.filter(|_| work.queue_item.format == "webm");
+            // Dequeue and registration lookup must be atomic with respect
+            // to maintenance. Never hold the claim through network or disk I/O.
+            let registered = claim.registered_job(&work.operation_id).await;
+            drop(claim);
+            match registered {
+                Ok(job) => self.transfer(work, job, slot).await,
+                Err(error) => {
+                    let failure = AppError::new("download_registration_missing", error.summary);
+                    self.finish(&work.operation_id, Err(DownloadFailure::Failed(failure)))
+                        .await;
+                }
+            }
+        }
+    }
+
+    async fn transfer(
+        self: &Arc<Self>,
+        work: QueuedDownload,
+        job: DownloadJob,
+        slot: Option<OwnedSemaphorePermit>,
+    ) {
+        let id = work.operation_id;
+        let outcome = run_registered_download(&self.store, &self.manager, &id, &job, || {
+            downloader::start_download(
+                &self.notifications,
+                &id,
+                work.queue_item.to_download_request(),
+                &work.queue_item.title,
+                &job,
+            )
+        })
+        .await;
+        match outcome {
+            Ok(Transfer::Published(path)) => self.finish(&id, Ok(path)).await,
+            Ok(Transfer::Convert(stage)) => self.schedule_conversion(id, job, stage, slot).await,
+            Err(error) => self.finish(&id, Err(error)).await,
+        }
+    }
+
+    async fn schedule_conversion(
+        self: &Arc<Self>,
+        id: String,
+        job: DownloadJob,
+        stage: Arc<ConversionWork>,
+        slot: Option<OwnedSemaphorePermit>,
+    ) {
+        let Some(slot) = slot else {
+            // MP4 intermediates stay bounded by their tracked transfer
+            // workers and use the same conversion permit as WebM.
+            return self.convert(&id, &job, &stage).await;
+        };
+        let workers = self.clone();
+        let staged = stage.clone();
+        let operation_id = id.clone();
+        let registered = self
+            .manager
+            .spawn_tracked(TrackedTaskKind::Conversion, async move {
+                let _slot = slot;
+                workers.convert(&operation_id, &job, &staged).await;
+            });
+        if registered.is_err() {
+            // Shutdown won registration. This worker still owns the stage and the result.
+            stage.cleanup(&self.notifications).await;
+            self.finish(&id, Err(DownloadFailure::Cancelled)).await;
+        }
+    }
+
+    async fn convert(&self, id: &str, job: &DownloadJob, stage: &ConversionWork) {
+        let outcome = std::panic::AssertUnwindSafe(stage.convert(
             &self.notifications,
-            &self.id,
-            &self.job,
+            id,
+            job,
             &self.manager,
         ))
         .catch_unwind()
         .await
-        .unwrap_or_else(|_| downloader::DownloadOutcome::Failed {
-            code: "conversion_task_failed".into(),
-            message: "The conversion worker stopped unexpectedly.".into(),
-            detail: String::new(),
+        .unwrap_or_else(|_| {
+            Err(DownloadFailure::Failed(AppError::new(
+                "conversion_task_failed",
+                "The conversion worker stopped unexpectedly.",
+            )))
         });
-        self.stage.cleanup(&self.notifications, &self.id);
-        finalize_download(&self.publish_progress, &self.store, &self.id, outcome).await;
-        self.manager.finish(&self.id).await;
+        stage.cleanup(&self.notifications).await;
+        self.finish(id, outcome).await;
+    }
+
+    async fn finish(&self, id: &str, outcome: DownloadResult<String>) {
+        finalize_download(&self.publish_progress, &self.store, id, outcome).await;
+        self.manager.finish(id).await;
     }
 }
 

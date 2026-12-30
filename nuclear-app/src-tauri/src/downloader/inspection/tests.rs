@@ -1,9 +1,7 @@
 use super::metadata::parse_inspection;
-use super::{append_inspection_args, with_inspection_timeout, MAX_INSPECTION_OUTPUT_BYTES};
-use crate::downloader::process::DownloadJob;
+use super::{append_inspection_args, MAX_INSPECTION_OUTPUT_BYTES};
 use crate::models::{MediaSelection, UrlInspection};
 use serde_json::{json, Value};
-use std::time::Duration;
 
 const PARENT_URL: &str = "https://example.com/playlist";
 
@@ -44,6 +42,11 @@ fn playlist_entries_are_deduplicated_and_bounded_at_one_thousand() {
     assert!(playlist.truncated);
     assert_eq!(playlist.entries[0].id, "video-0");
     assert_eq!(playlist.entries[998].id, "video-998");
+    // Ignore even a differently shaped item outside the source-record budget.
+    let beyond = json!({"_type":"playlist","entries":
+        std::iter::repeat_n(json!({"id":"x", "url":"https://example.com/x"}),1000)
+            .chain([json!({"id":false})]).collect::<Vec<_>>()});
+    assert!(parse(&beyond, None).is_ok());
 }
 
 #[test]
@@ -57,7 +60,9 @@ fn playlist_keeps_https_thumbnail_and_parent_metadata_hints() {
                 "thumbnail":"http://example.com/thumb-low.jpg",
                 "thumbnails":[
                     {"url":"http://example.com/thumb-low.jpg"},
-                    {"url":"https://example.com/thumb-hi.jpg"}
+                    {"url":"https://example.com/thumb-hi.jpg"},
+                    null,
+                    {"url":"http://example.com/insecure.jpg"}
                 ]
             }]
         }),
@@ -295,6 +300,61 @@ fn selected_identity_rejects_wrong_id_or_extractor_key() {
 }
 
 #[test]
+fn html5_source_changes_are_detected_even_when_the_ordinal_id_matches() {
+    let clip = |source: &str| {
+        json!({
+            "_type":"playlist", "entries":[{
+                "id":"page-2", "extractor_key":"HTML5MediaEmbed", "playlist_index":2,
+                "webpage_url":PARENT_URL, "formats":[{"url":source}]
+            }]
+        })
+    };
+    let UrlInspection::Playlist { playlist } =
+        parse(&clip("https://cdn.example/two.mp4?token=private"), None).unwrap()
+    else {
+        panic!("expected embedded media")
+    };
+    let selected = playlist.entries[0].selection.as_ref().unwrap();
+    assert_eq!(playlist.entries[0].id, "page-2");
+    assert!(!serde_json::to_string(&playlist)
+        .unwrap()
+        .contains("private"));
+    assert!(parse(
+        &clip("https://cdn.example/two.mp4?token=fresh"),
+        Some(selected)
+    )
+    .is_ok());
+    assert!(parse(&clip("https://cdn.example/one.mp4"), Some(selected)).is_err());
+    assert!(parse(&clip(""), Some(selected)).is_err());
+
+    use crate::downloader::embedded::{media_id, SourceCheck};
+    assert_eq!(media_id(selected), "page-2");
+    let mut check = SourceCheck::new(Some(selected));
+    assert!(!check.observe("[download] 5.0%").unwrap());
+    assert!(!check.confirmed());
+    // WebM preference can flip the extractor's format order without
+    // changing which clip is in this playlist position.
+    assert!(check
+        .observe(
+            r#"nd_source=["https://cdn.example/two.webm","https://cdn.example/two.mp4?token=new"]"#
+        )
+        .unwrap());
+    assert!(check.confirmed());
+    assert!(check
+        .observe(r#"nd_source=["https://cdn.example/two.mp4"]"#)
+        .is_err());
+    let mut changed = SourceCheck::new(Some(selected));
+    assert!(changed
+        .observe(r#"nd_source=["https://cdn.example/one.mp4","https://cdn.example/one.webm"]"#)
+        .is_err());
+    assert!(!changed.confirmed());
+    let mut legacy = selected.clone();
+    legacy.entry_id = "page-2".into();
+    assert!(SourceCheck::new(Some(&legacy)).confirmed());
+    assert!(parse(&clip(""), Some(&legacy)).is_ok());
+}
+
+#[test]
 fn selected_wrapper_rejects_zero_multiple_nested_and_null_entries() {
     let selected = selection("wanted", "Twitter", 1);
     let cases = [
@@ -435,18 +495,4 @@ fn inspection_command_uses_one_bounded_pass_and_selected_ordinal() {
     assert!(selected_args.contains(&"--yes-playlist".into()));
     assert!(selected_args.contains(&"--no-flat-playlist".into()));
     assert!(!selected_args.contains(&"--flat-playlist".into()));
-}
-
-#[tokio::test]
-async fn stalled_inspection_hits_deadline_without_becoming_user_cancelled() {
-    let job = DownloadJob::new().unwrap();
-    let error = with_inspection_timeout(
-        &job,
-        Duration::from_millis(10),
-        std::future::pending::<Result<(), crate::app_error::AppError>>(),
-    )
-    .await
-    .unwrap_err();
-    assert_eq!(error.code, "inspection_timeout");
-    assert!(!job.is_cancelled());
 }

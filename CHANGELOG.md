@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.8.3 - 2026-12-30
+
+- Paste a link and press Enter as soon as the window opens. A pending link
+  stays in memory until the tools are ready. Cancel keeps the URL editable.
+- Verify up to four tools concurrently. Startup reads their pinned versions
+  after integrity checks. The Settings recheck still runs each program.
+- Inspect links while the destination is being validated. Choose a new
+  folder if necessary without repeating an inspection.
+- Stage transfers privately on the app data volume. On a different volume,
+  retire the temporary directory when the last job finishes. Preserve
+  unmarked directories and unrelated files during recovery.
+- Save large queues faster and share active work when Download or Cancel All
+  is pressed repeatedly. Retry cleanup when a cancelled process still has
+  a temporary file open.
+- Verify media before publishing a file. Reuse compatible MP4 and WebM tracks
+  and convert incompatible audio without discarding other language tracks.
+- Read existing queues and compress large saves when space savings justify it.
+  Back up your app data before upgrading if you need to return to an older
+  version. Older versions cannot read compressed queue files.
+
 ## v0.8.1 - 2026-12-12
 
 - Keep **Add link** and search focus outlines inside their controls. Keyboard
